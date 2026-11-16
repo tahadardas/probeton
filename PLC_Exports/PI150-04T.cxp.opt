@@ -1,0 +1,499 @@
+CXProgVer:="1.6";
+DockManager:=
+BEGIN
+ Bar[0]:=
+ BEGIN
+  BarID:=59422;
+  Bars:=6;
+  Bar[0]:=0;
+  Bar[1]:=59414;
+  Bar[2]:=59415;
+  Bar[3]:=59416;
+  Bar[4]:=59412;
+  Bar[5]:=0;
+  Style:=0;
+  ExStyle:=0;
+  PrevFloating:=0;
+  MDIChild:=0;
+  PctWidth:="0";
+  MRUFloat:="0 0";
+  MRUHorzDock:="0 0";
+  MRUVertDock:="0 0";
+  MRUDockingState:=0;
+  DockingStyle:=0;
+  TypeID:=0;
+  ClassName:="";
+  WindowName:="";
+  ResourceID:=0;
+ END;
+ Bar[1]:=
+ BEGIN
+  BarID:=59420;
+  Bars:=3;
+  Bar[0]:=0;
+  Bar[1]:=59413;
+  Bar[2]:=0;
+  Style:=0;
+  ExStyle:=0;
+  PrevFloating:=0;
+  MDIChild:=0;
+  PctWidth:="0";
+  MRUFloat:="0 0";
+  MRUHorzDock:="0 0";
+  MRUVertDock:="0 0";
+  MRUDockingState:=0;
+  DockingStyle:=0;
+  TypeID:=0;
+  ClassName:="";
+  WindowName:="";
+  ResourceID:=0;
+ END;
+ Bar[2]:=
+ BEGIN
+  BarID:=59414;
+  Pos:="1 5";
+  Docking:=1;
+  MRUDockID:=0;
+  MRUDockPos:="1 5 1536 185";
+  MRUFloatStyle:=4;
+  MRUFloatPos:="-2147483648 0";
+  Style:=36756;
+  ExStyle:=3889;
+  PrevFloating:=0;
+  MDIChild:=0;
+  PctWidth:="1000000";
+  MRUFloat:="300 180";
+  MRUHorzDock:="1535 180";
+  MRUVertDock:="300 180";
+  MRUDockingState:=0;
+  DockingStyle:=61440;
+  TypeID:=0;
+  ClassName:="COutputWindow";
+  WindowName:="Output";
+  ResourceID:=0;
+ END;
+ Bar[3]:=
+ BEGIN
+  BarID:=59412;
+  Visible:=0;
+  Pos:="572 5";
+  Docking:=1;
+  MRUDockID:=0;
+  MRUDockPos:="572 5 1136 185";
+  MRUFloatStyle:=4;
+  MRUFloatPos:="-2147483648 0";
+  Style:=36756;
+  ExStyle:=3889;
+  PrevFloating:=0;
+  MDIChild:=0;
+  PctWidth:="500000";
+  MRUFloat:="300 180";
+  MRUHorzDock:="564 180";
+  MRUVertDock:="300 180";
+  MRUDockingState:=0;
+  DockingStyle:=61440;
+  TypeID:=0;
+  ClassName:="CWatchWindowContainer";
+  WindowName:="Watch Window";
+  ResourceID:=0;
+ END;
+ Bar[4]:=
+ BEGIN
+  BarID:=59416;
+  Visible:=0;
+  Pos:="1 5";
+  Docking:=1;
+  MRUDockID:=0;
+  MRUDockPos:="1 5 566 185";
+  MRUFloatStyle:=4;
+  MRUFloatPos:="-2147483648 0";
+  Style:=36756;
+  ExStyle:=3889;
+  PrevFloating:=0;
+  MDIChild:=0;
+  PctWidth:="500000";
+  MRUFloat:="300 180";
+  MRUHorzDock:="565 180";
+  MRUVertDock:="300 180";
+  MRUDockingState:=0;
+  DockingStyle:=61440;
+  TypeID:=0;
+  ClassName:="CPIVWindowContainer";
+  WindowName:="FB/Structure Instance Viewer";
+  ResourceID:=0;
+ END;
+ Bar[5]:=
+ BEGIN
+  BarID:=59413;
+  Pos:="0 -2";
+  Docking:=1;
+  MRUDockID:=0;
+  MRUDockPos:="0 -2 300 447";
+  MRUFloatStyle:=4;
+  MRUFloatPos:="-2147483648 0";
+  Style:=8084;
+  ExStyle:=3889;
+  PrevFloating:=0;
+  MDIChild:=0;
+  PctWidth:="1000000";
+  MRUFloat:="300 180";
+  MRUHorzDock:="300 180";
+  MRUVertDock:="300 449";
+  MRUDockingState:=0;
+  DockingStyle:=61440;
+  TypeID:=0;
+  ClassName:="CWorkspace";
+  WindowName:="Project Workspace";
+  ResourceID:=0;
+ END;
+ Bar[6]:=
+ BEGIN
+  BarID:=59415;
+  Visible:=0;
+  Pos:="0 0";
+  Docking:=1;
+  MRUDockID:=0;
+  MRUDockPos:="0 0 0 0";
+  MRUFloatStyle:=4;
+  MRUFloatPos:="-2147483648 0";
+  Style:=36756;
+  ExStyle:=3889;
+  PrevFloating:=0;
+  MDIChild:=0;
+  PctWidth:="1000000";
+  MRUFloat:="300 180";
+  MRUHorzDock:="300 180";
+  MRUVertDock:="300 180";
+  MRUDockingState:=0;
+  DockingStyle:=61440;
+  TypeID:=0;
+  ClassName:="CCrossReferenceWindow";
+  WindowName:="Address Reference Tool";
+  ResourceID:=0;
+ END;
+ Bars:=7;
+ Screen:="1536 864";
+END;
+ProjectTree:=
+BEGIN
+ Item[0]:=0;
+ Item[1]:=2;
+ Item[2]:=12;
+ Item[3]:=13;
+ ItemCount:=4;
+ Sumcheck:=45;
+ Selected:=17;
+END;
+Frame[0]:=
+BEGIN
+ Norm:="0044 0058 0734 0359";
+ Min:="-001 -001";
+ Access:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG.Sections.PANEL_MOD!PANEL_MOD";
+ Type:=1;
+ Views:=
+ BEGIN
+  View[0]:=
+  BEGIN
+   Yscroll:=203;
+  END;
+  nViews:=1;
+ END;
+END;
+Frame[1]:=
+BEGIN
+ Norm:="0022 0029 0834 0442";
+ Min:="-001 -001";
+ Access:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG.Sections.PANEL_ON!PANEL_ON";
+ Type:=1;
+ Views:=
+ BEGIN
+  View[0]:=
+  BEGIN
+   Yscroll:=19;
+  END;
+  nViews:=1;
+ END;
+END;
+Frame[2]:=
+BEGIN
+ Max:=true;
+ Norm:="0066 0087 0878 0658";
+ Min:="-001 -001";
+ Access:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG.Sections.MAIN!MAIN";
+ Type:=1;
+ Views:=
+ BEGIN
+  View[0]:=
+  BEGIN
+  END;
+  nViews:=1;
+ END;
+END;
+nFrames:=3;
+WatchWindow:=
+BEGIN
+ NumWatch:=2;
+ Watches[0]:=
+ BEGIN
+  SheetName:="sheet2";
+  ColumnWidth[0]:=68;
+  ColumnWidth[1]:=82;
+  ColumnWidth[2]:=86;
+  ColumnWidth[3]:=121;
+  ColumnWidth[4]:=50;
+  ColumnWidth[5]:=140;
+  NumWatches:=1;
+  Watch[0]:=
+  BEGIN
+  END;
+ END;
+ Watches[1]:=
+ BEGIN
+  SheetName:="sheet1";
+  ColumnWidth[0]:=68;
+  ColumnWidth[1]:=82;
+  ColumnWidth[2]:=86;
+  ColumnWidth[3]:=121;
+  ColumnWidth[4]:=50;
+  ColumnWidth[5]:=140;
+  NumWatches:=30;
+  Watch[0]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D703";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[1]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D704";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[2]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D705";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[3]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D706";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[4]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D80";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[5]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D81";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[6]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D82";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[7]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D83";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[8]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D84";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[9]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D85";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[10]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D86";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[11]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D87";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[12]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D96";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[13]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D97";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[14]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D98";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[15]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D99";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[16]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D100";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[17]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D101";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[18]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D102";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[19]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D2035";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[20]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D2036";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[21]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D2037";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[22]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D2038";
+   TypeKnown:=true;
+   Path:="PROJECT:!NC_KUL.Resources.NewResource1.Symbols";
+   Type:=200;
+  END;
+  Watch[23]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D322";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[24]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D323";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[25]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D324";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[26]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D325";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[27]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D326";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[28]:=
+  BEGIN
+   PLC:="ISTON";
+   Reference:="D367";
+   TypeKnown:=true;
+   Path:="PROGRAM:NC_KUL.Resources.NewResource1.Programs.PRG!PRG.Symbols";
+   Type:=200;
+  END;
+  Watch[29]:=
+  BEGIN
+  END;
+ END;
+END;
+PrintPageSettings:=
+BEGIN
+END;

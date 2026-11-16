@@ -1,0 +1,18 @@
+{
+  "product": "Propeton Next",
+  "controllerModel": "OMRON CJ1M-CPU12",
+  "controllerProtocol": "UNVERIFIED_HYPOTHESIS_HOST_LINK",
+  "operatingMode": "SIMULATOR",
+  "allowRealPlcWrites": false,
+  "allowRealPlcReads": false,
+  "legacyCandidateOnly": {
+    "port": "COM6",
+    "baudRate": 19200,
+    "parity": "Even",
+    "dataBits": 7,
+    "stopBits": 2,
+    "station": "00"
+  },
+  "commissioningEvidenceRequired": true,
+  "note": "This file is documentation only. No source code loads this config to enable a physical PLC connection."
+}

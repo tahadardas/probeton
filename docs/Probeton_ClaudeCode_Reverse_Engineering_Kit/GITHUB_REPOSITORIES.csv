@@ -1,0 +1,16 @@
+name,url,role,priority,used_or_reviewed_before,important_caveat
+REA,https://github.com/morluto/rea,Agent orchestration for native reverse engineering,P0,reviewed earlier,Needs external decompiler provider and supported host environment
+FoxLift,https://github.com/foxlift/foxlift,Decompile Visual FoxPro compiled programs,P0,reviewed earlier,Official focus VFP9 not verified with VFP8; never assume source recovery
+Cx-Proggrammer-MCP,https://github.com/BlackUppsss/Cx-Proggrammer-MCP,CXP/CXT parsing cross referencing Ladder,P0,used for codec approach earlier,Do not invoke edit save launch or deploy tools; CJ1M-CPU12 unverified
+Ghidra,https://github.com/NationalSecurityAgency/ghidra,PE and native code inspection,P0,new,Native FoxPro runtime disassembly alone does not recover FoxPro p-code
+GhidraMCP,https://github.com/LaurieWired/GhidraMCP,Connect Claude Code to Ghidra read-only analysis,P0,new,Review plugin config and security
+DBFRead,https://github.com/olemb/dbfread,DBF and FoxPro FPT memo read-only extraction,P0,new,Check encoding and CDX indexes separately
+Detect It Easy,https://github.com/horsicq/Detect-It-Easy,Identify PE compiler packer and file formats,P1,new,Signature results are clues not definitive facts
+pefile,https://github.com/erocarrera/pefile,Windows PE headers resources overlay imports,P1,new,Read-only API only
+FLOSS,https://github.com/mandiant/flare-floss,Extract ASCII UTF16 and decoded strings from executable,P1,new,Native analysis limitations for VFP overlay
+capa,https://github.com/mandiant/capa,Capability triage of PE binaries,P2,new,Not proof of business logic
+Python dbf,https://github.com/ethanfurman/dbf,Second read-only verification of FoxPro tables,P1,new,Do not use writer APIs on originals
+pySerial,https://github.com/pyserial/pyserial,Offline serial trace parsing and simulator loopback,P2,new,Do not open live COM port
+SerialSnooper,https://github.com/cbcGirard/SerialSnooper,USB serial trace visualization - optional,P3,new,USB only and not suitable for inline deployment on plant without engineer review
+Reverse engineer anything alternative,https://github.com/wolfcatalyst/reverse-engineer-anything,Alternative REA fork or counterpart,P3,reviewed earlier,Prefer canonical morluto repo
+RsaCtfTool,https://github.com/RsaCtfTool/RsaCtfTool,RSA cryptanalysis,EXCLUDE,discussed earlier,No reason to run for CXP file compression

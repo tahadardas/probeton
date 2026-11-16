@@ -1,0 +1,55 @@
+﻿SourcePath,RecordNumber,PARENT_ID,NODE_ID,TITLE,CMD,KOD,RIGHT,RawField,InterpretedValue,Confidence,VerificationStatus,NextAction
+FILES/PDT.DBF,1,0,1,Kayıt Giriş,,KM,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,2,0,3,Ayarlar,,KT,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,3,0,4,Üretim,,UA,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,4,0,6,Raporlama,,RP,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,5,0,7,Kullanıcı,,KL,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,6,0,48,Sistem,,YS,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,7,1,8,Reçete,do form scr\recete.scx name frmrecete,,2,CMD,do form scr\recete.scx name frmrecete,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,8,1,9,Müşteri,do form scr\musteri.scx name frmmusteri,,4,CMD,do form scr\musteri.scx name frmmusteri,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,9,1,10,Şantiye,do form scr\santiye.scx name frmsantiye,,6,CMD,do form scr\santiye.scx name frmsantiye,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,10,1,11,Kamyon,do form scr\kamyon.scx name frmkamyon,,8,CMD,do form scr\kamyon.scx name frmkamyon,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,11,1,12,Sürücü,do form scr\surucu.scx name frmsurucu,,10,CMD,do form scr\surucu.scx name frmsurucu,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,12,1,13,Hizmet,do form scr\hizmet.scx name frmhizmet,,12,CMD,do form scr\hizmet.scx name frmhizmet,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,13,1,14,İlave Su,do form scr\su.scx name frmsu,,14,CMD,do form scr\su.scx name frmsu,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,14,2,16,Plan,do form scr\plan.scx name frmplan,,16,CMD,do form scr\plan.scx name frmplan,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,15,2,15,Sipariş,do form scr\siparis.scx name frmsiparis,,18,CMD,do form scr\siparis.scx name frmsiparis,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,16,1,17,Malzeme,do form scr\malzeme.scx name frmmalzeme,,20,CMD,do form scr\malzeme.scx name frmmalzeme,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,17,1,18,Stok,do form scr\stok.scx name frmstok,,22,CMD,do form scr\stok.scx name frmstok,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,18,3,19,Üretim Parametreleri,do form scr\parmetre.scx name frmparmetre,,24,CMD,do form scr\parmetre.scx name frmparmetre,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,19,3,20,Arızalar,do form scr\ariza.scx  name frmariza,,0,CMD,do form scr\ariza.scx  name frmariza,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,20,3,22,Çimento Silo Seçimi,do form scr\cimsec.scx name frmcimsec,,0,CMD,do form scr\cimsec.scx name frmcimsec,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,21,3,23,Silo - Malzeme Tanımlamaları,do form scr\silo.scx name frmsilo,,28,CMD,do form scr\silo.scx name frmsilo,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,22,3,24,Nem,do form scr\nem.scx name frmnem,,30,CMD,do form scr\nem.scx name frmnem,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,23,3,25,Agrega Vibratörleri,do form scr\vibrator.scx name frmvibrator,,31,CMD,do form scr\vibrator.scx name frmvibrator,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,24,3,26,Tesis Bilgileri & Onaylar,do form scr\tesis.scx name frmtesis,,34,CMD,do form scr\tesis.scx name frmtesis,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,25,3,27,Server Tanımı,do form scr\server.scx  name frmserver,,36,CMD,do form scr\server.scx  name frmserver,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,26,4,28,Üretim Başlatma,do form scr\manuret.scx name frmmanuret,,38,CMD,do form scr\manuret.scx name frmmanuret,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,27,4,29,Animasyon,do form aniscr\ani.scx name frmani,,40,CMD,do form aniscr\ani.scx name frmani,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,28,6,30,İrsaliye Ayarları,do form scr\makro.scx name frmmakro,,42,CMD,do form scr\makro.scx name frmmakro,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,29,6,31,Sevkiyat Raporları,do form scr\sevkrap.scx name frmsevkrap,,0,CMD,do form scr\sevkrap.scx name frmsevkrap,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,30,6,32,Stok Raporları,do form scr\stokrap.scx name frmstokrap,,0,CMD,do form scr\stokrap.scx name frmstokrap,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,31,6,33,Harcanan Malzeme Raporları,do form scr\harmalrp.scx name frmharmalrp,,0,CMD,do form scr\harmalrp.scx name frmharmalrp,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,32,6,34,Satış Raporları,do form scr\satrap.scx name frmssatrap,,0,CMD,do form scr\satrap.scx name frmssatrap,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,33,7,35,Kullanıcı,do form scr\user.scx  name frmuser,,48,CMD,do form scr\user.scx  name frmuser,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,34,7,36,Kullanıcı Hakları,do form scr\haklar.scx name frmhaklar,,50,CMD,do form scr\haklar.scx name frmhaklar,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,35,3,41,Üst Sınırlar,do form scr\hrange.scx  name frmhrange,,55,CMD,do form scr\hrange.scx  name frmhrange,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,36,4,42,Manuel Kayıt,do form scr\mankayit.scx name frmmankayit,,57,CMD,do form scr\mankayit.scx name frmmankayit,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,37,5,43,Önceki Üretimler,do form scr\sevkiyat.scx name frmsevkiyat,,59,CMD,do form scr\sevkiyat.scx name frmsevkiyat,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,38,5,45,Günlük Sevkiyat,do form scr\gensee.scx name frmgensee,,61,CMD,do form scr\gensee.scx name frmgensee,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,39,5,47,Input-Output İzleme,do form scr\inout.scx name frminout,,62,CMD,do form scr\inout.scx name frminout,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,40,0,2,Sipariş - Plan,,SP,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,41,0,5,İzleme,,ZL,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,42,5,49,Olay Kayıtları,do form scr\olay.scx  name frmolay,,63,CMD,do form scr\olay.scx  name frmolay,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,43,48,50,Çıkış,Exit_From_Probeton(1),,,CMD,Exit_From_Probeton(1),MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,44,48,51,Yeniden Başlat,Exit_From_Probeton(2),,,CMD,Exit_From_Probeton(2),MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,45,48,52,Bilgisayarı Kapat,Exit_From_Probeton(3),,,CMD,Exit_From_Probeton(3),MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,46,48,53,\-,,,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,47,48,54,Probeton Hakkında,do form scr\about.scx  name frmabout,,,CMD,do form scr\about.scx  name frmabout,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,48,48,55,\-,,,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,49,48,56,Kayıt Göstericisi,RUN_UTILITY(2),,,CMD,RUN_UTILITY(2),MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,50,48,57,Komut Penceresi,do form scr\komut.scx name frmkomut,,63,CMD,do form scr\komut.scx name frmkomut,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,51,48,58,Dosya İşlemleri,RUN_UTILITY(1),,,CMD,RUN_UTILITY(1),MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,52,48,59,Modem Bağlantısı,RUN_UTILITY(3),,,CMD,RUN_UTILITY(3),MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,53,48,60,\-,,,,CMD,,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior
+FILES/PDT.DBF,54,48,61,Server Tanımı,do form scr\server.scx  name frmserver,,36,CMD,do form scr\server.scx  name frmserver,MEDIUM,UNVERIFIED,Locate screen source (SCX/PRG missing) or capture UI behavior

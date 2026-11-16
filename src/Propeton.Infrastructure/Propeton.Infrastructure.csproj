@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
+    <ProjectReference Include="../Propeton.Domain/Propeton.Domain.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Database/schema.sql" />
+    <EmbeddedResource Include="Database/Migrations/*.sql" />
+    <EmbeddedResource Include="Plc/plc_tag_catalog.json" LogicalName="Propeton.Infrastructure.Plc.plc_tag_catalog.json" />
+    <EmbeddedResource Include="Plc/pi150_04t_diagnostics_reference.json" LogicalName="Propeton.Infrastructure.Plc.pi150_04t_diagnostics_reference.json" />
+  </ItemGroup>
+</Project>

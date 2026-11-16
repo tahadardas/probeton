@@ -1,0 +1,55 @@
+﻿ParentID,NodeID,TitleLegacy,CommandLegacy,RightLegacy,Source,Status
+0,1,Kayıt Giriş,,,FILES/PDT.DBF,UNVERIFIED
+0,3,Ayarlar,,,FILES/PDT.DBF,UNVERIFIED
+0,4,Üretim,,,FILES/PDT.DBF,UNVERIFIED
+0,6,Raporlama,,,FILES/PDT.DBF,UNVERIFIED
+0,7,Kullanıcı,,,FILES/PDT.DBF,UNVERIFIED
+0,48,Sistem,,,FILES/PDT.DBF,UNVERIFIED
+1,8,Reçete,do form scr\recete.scx name frmrecete,2,FILES/PDT.DBF,UNVERIFIED
+1,9,Müşteri,do form scr\musteri.scx name frmmusteri,4,FILES/PDT.DBF,UNVERIFIED
+1,10,Şantiye,do form scr\santiye.scx name frmsantiye,6,FILES/PDT.DBF,UNVERIFIED
+1,11,Kamyon,do form scr\kamyon.scx name frmkamyon,8,FILES/PDT.DBF,UNVERIFIED
+1,12,Sürücü,do form scr\surucu.scx name frmsurucu,10,FILES/PDT.DBF,UNVERIFIED
+1,13,Hizmet,do form scr\hizmet.scx name frmhizmet,12,FILES/PDT.DBF,UNVERIFIED
+1,14,İlave Su,do form scr\su.scx name frmsu,14,FILES/PDT.DBF,UNVERIFIED
+2,16,Plan,do form scr\plan.scx name frmplan,16,FILES/PDT.DBF,UNVERIFIED
+2,15,Sipariş,do form scr\siparis.scx name frmsiparis,18,FILES/PDT.DBF,UNVERIFIED
+1,17,Malzeme,do form scr\malzeme.scx name frmmalzeme,20,FILES/PDT.DBF,UNVERIFIED
+1,18,Stok,do form scr\stok.scx name frmstok,22,FILES/PDT.DBF,UNVERIFIED
+3,19,Üretim Parametreleri,do form scr\parmetre.scx name frmparmetre,24,FILES/PDT.DBF,UNVERIFIED
+3,20,Arızalar,do form scr\ariza.scx  name frmariza,0,FILES/PDT.DBF,UNVERIFIED
+3,22,Çimento Silo Seçimi,do form scr\cimsec.scx name frmcimsec,0,FILES/PDT.DBF,UNVERIFIED
+3,23,Silo - Malzeme Tanımlamaları,do form scr\silo.scx name frmsilo,28,FILES/PDT.DBF,UNVERIFIED
+3,24,Nem,do form scr\nem.scx name frmnem,30,FILES/PDT.DBF,UNVERIFIED
+3,25,Agrega Vibratörleri,do form scr\vibrator.scx name frmvibrator,31,FILES/PDT.DBF,UNVERIFIED
+3,26,Tesis Bilgileri & Onaylar,do form scr\tesis.scx name frmtesis,34,FILES/PDT.DBF,UNVERIFIED
+3,27,Server Tanımı,do form scr\server.scx  name frmserver,36,FILES/PDT.DBF,UNVERIFIED
+4,28,Üretim Başlatma,do form scr\manuret.scx name frmmanuret,38,FILES/PDT.DBF,UNVERIFIED
+4,29,Animasyon,do form aniscr\ani.scx name frmani,40,FILES/PDT.DBF,UNVERIFIED
+6,30,İrsaliye Ayarları,do form scr\makro.scx name frmmakro,42,FILES/PDT.DBF,UNVERIFIED
+6,31,Sevkiyat Raporları,do form scr\sevkrap.scx name frmsevkrap,0,FILES/PDT.DBF,UNVERIFIED
+6,32,Stok Raporları,do form scr\stokrap.scx name frmstokrap,0,FILES/PDT.DBF,UNVERIFIED
+6,33,Harcanan Malzeme Raporları,do form scr\harmalrp.scx name frmharmalrp,0,FILES/PDT.DBF,UNVERIFIED
+6,34,Satış Raporları,do form scr\satrap.scx name frmssatrap,0,FILES/PDT.DBF,UNVERIFIED
+7,35,Kullanıcı,do form scr\user.scx  name frmuser,48,FILES/PDT.DBF,UNVERIFIED
+7,36,Kullanıcı Hakları,do form scr\haklar.scx name frmhaklar,50,FILES/PDT.DBF,UNVERIFIED
+3,41,Üst Sınırlar,do form scr\hrange.scx  name frmhrange,55,FILES/PDT.DBF,UNVERIFIED
+4,42,Manuel Kayıt,do form scr\mankayit.scx name frmmankayit,57,FILES/PDT.DBF,UNVERIFIED
+5,43,Önceki Üretimler,do form scr\sevkiyat.scx name frmsevkiyat,59,FILES/PDT.DBF,UNVERIFIED
+5,45,Günlük Sevkiyat,do form scr\gensee.scx name frmgensee,61,FILES/PDT.DBF,UNVERIFIED
+5,47,Input-Output İzleme,do form scr\inout.scx name frminout,62,FILES/PDT.DBF,UNVERIFIED
+0,2,Sipariş - Plan,,,FILES/PDT.DBF,UNVERIFIED
+0,5,İzleme,,,FILES/PDT.DBF,UNVERIFIED
+5,49,Olay Kayıtları,do form scr\olay.scx  name frmolay,63,FILES/PDT.DBF,UNVERIFIED
+48,50,Çıkış,Exit_From_Probeton(1),,FILES/PDT.DBF,UNVERIFIED
+48,51,Yeniden Başlat,Exit_From_Probeton(2),,FILES/PDT.DBF,UNVERIFIED
+48,52,Bilgisayarı Kapat,Exit_From_Probeton(3),,FILES/PDT.DBF,UNVERIFIED
+48,53,\-,,,FILES/PDT.DBF,UNVERIFIED
+48,54,Probeton Hakkında,do form scr\about.scx  name frmabout,,FILES/PDT.DBF,UNVERIFIED
+48,55,\-,,,FILES/PDT.DBF,UNVERIFIED
+48,56,Kayıt Göstericisi,RUN_UTILITY(2),,FILES/PDT.DBF,UNVERIFIED
+48,57,Komut Penceresi,do form scr\komut.scx name frmkomut,63,FILES/PDT.DBF,UNVERIFIED
+48,58,Dosya İşlemleri,RUN_UTILITY(1),,FILES/PDT.DBF,UNVERIFIED
+48,59,Modem Bağlantısı,RUN_UTILITY(3),,FILES/PDT.DBF,UNVERIFIED
+48,60,\-,,,FILES/PDT.DBF,UNVERIFIED
+48,61,Server Tanımı,do form scr\server.scx  name frmserver,36,FILES/PDT.DBF,UNVERIFIED

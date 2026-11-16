@@ -1,0 +1,183 @@
+{
+  "source": "PI150-04T.cxp extracted as CXT from historical Probeton.zip",
+  "cxtSha256": "2776bc4340d8553092a38a118affbe7486d8aa2b72bc42d1ec18b86d7d4d261b",
+  "verification": "OFFLINE_SYMBOL_ONLY_NOT_PLC_COMMISSIONED",
+  "symbols": {
+    "M2BANT": {
+      "address": "D604",
+      "dataType": "UINT"
+    },
+    "M2BANTB": {
+      "address": "225.12",
+      "dataType": "BOOL"
+    },
+    "MBNTKLT": {
+      "address": "50.08",
+      "dataType": "BOOL"
+    },
+    "AG1OLC": {
+      "address": "D128",
+      "dataType": "INT"
+    },
+    "AG1IST": {
+      "address": "D0",
+      "dataType": "INT"
+    },
+    "AG1TARD": {
+      "address": "D112",
+      "dataType": "INT"
+    },
+    "AG1HAS": {
+      "address": "D296",
+      "dataType": "INT"
+    },
+    "AG2OLC": {
+      "address": "D129",
+      "dataType": "INT"
+    },
+    "AG2IST": {
+      "address": "D1",
+      "dataType": "INT"
+    },
+    "QAG11AC": {
+      "address": "72.00",
+      "dataType": "BOOL"
+    },
+    "IAG11AC": {
+      "address": "69.00",
+      "dataType": "BOOL"
+    },
+    "CM1OLC": {
+      "address": "D134",
+      "dataType": "INT"
+    },
+    "CM1IST": {
+      "address": "D6",
+      "dataType": "INT"
+    },
+    "CM1TARD": {
+      "address": "D118",
+      "dataType": "INT"
+    },
+    "CM1HAS": {
+      "address": "D302",
+      "dataType": "INT"
+    },
+    "QCM12ST": {
+      "address": "75.03",
+      "dataType": "BOOL"
+    },
+    "MCM1ST": {
+      "address": "38.11",
+      "dataType": "BOOL"
+    },
+    "SU1OLC": {
+      "address": "D138",
+      "dataType": "INT"
+    },
+    "SU1IST": {
+      "address": "D10",
+      "dataType": "INT"
+    },
+    "SU1TARD": {
+      "address": "D122",
+      "dataType": "INT"
+    },
+    "SU1HAS": {
+      "address": "D306",
+      "dataType": "INT"
+    },
+    "QSU11AC": {
+      "address": "73.14",
+      "dataType": "BOOL"
+    },
+    "KT1OLC": {
+      "address": "D140",
+      "dataType": "INT"
+    },
+    "KT1IST": {
+      "address": "D12",
+      "dataType": "INT"
+    },
+    "KT1TARD": {
+      "address": "D124",
+      "dataType": "INT"
+    },
+    "KT1HAS": {
+      "address": "D308",
+      "dataType": "INT"
+    },
+    "QKT1ST": {
+      "address": "74.01",
+      "dataType": "BOOL"
+    },
+    "AG1NEM": {
+      "address": "D149",
+      "dataType": "INT"
+    },
+    "AG2NEM": {
+      "address": "D150",
+      "dataType": "INT"
+    },
+    "NEMYOK": {
+      "address": "83.00",
+      "dataType": "BOOL"
+    },
+    "IACIL": {
+      "address": "66.08",
+      "dataType": "BOOL"
+    },
+    "GACIL": {
+      "address": "61.14",
+      "dataType": "BOOL"
+    },
+    "MHAZIR": {
+      "address": "59.07",
+      "dataType": "BOOL"
+    },
+    "PHAZIR": {
+      "address": "219.11",
+      "dataType": "BOOL"
+    },
+    "MURTBAS": {
+      "address": "D576",
+      "dataType": "UINT"
+    },
+    "MPLCBAS": {
+      "address": "59.02",
+      "dataType": "BOOL"
+    },
+    "MUPDATE": {
+      "address": "59.05",
+      "dataType": "BOOL"
+    },
+    "MSTART": {
+      "address": "59.01",
+      "dataType": "BOOL"
+    },
+    "MURTSON": {
+      "address": "59.00",
+      "dataType": "BOOL"
+    },
+    "MMIXSTR": {
+      "address": "D589",
+      "dataType": "UINT"
+    },
+    "MMIXSTP": {
+      "address": "D590",
+      "dataType": "UINT"
+    },
+    "MMIXRES": {
+      "address": "D585",
+      "dataType": "UINT"
+    },
+    "MIXERON": {
+      "address": "86.03",
+      "dataType": "BOOL"
+    },
+    "MIXEROFF": {
+      "address": "86.06",
+      "dataType": "BOOL"
+    }
+  }
+}

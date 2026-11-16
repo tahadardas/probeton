@@ -1,0 +1,5374 @@
+{
+ "source": "docs/PI150-04T_extracted_READONLY.cxt",
+ "sha256": "2776bc4340d8553092a38a118affbe7486d8aa2b72bc42d1ec18b86d7d4d261b",
+ "count": 294,
+ "tags": [
+  {
+   "name": "AG1SKIP",
+   "address": "D637",
+   "area": "D",
+   "word": 637,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#263"
+   ],
+   "ladder_readers": [
+    "MAIN#261"
+   ],
+   "legacy_ref": "SYSBIT#413 ADR=057E OM=637/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "AG2SKIP",
+   "address": "D638",
+   "area": "D",
+   "word": 638,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#273"
+   ],
+   "ladder_readers": [
+    "MAIN#271"
+   ],
+   "legacy_ref": "SYSBIT#414 ADR=057F OM=638/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "AG3SKIP",
+   "address": "D639",
+   "area": "D",
+   "word": 639,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#284"
+   ],
+   "ladder_readers": [
+    "MAIN#282"
+   ],
+   "legacy_ref": "SYSBIT#415 ADR=0580 OM=639/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "AG4SKIP",
+   "address": "D640",
+   "area": "D",
+   "word": 640,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#295"
+   ],
+   "ladder_readers": [
+    "MAIN#293"
+   ],
+   "legacy_ref": "SYSBIT#416 ADR=0581 OM=640/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "AG5SKIP",
+   "address": "D641",
+   "area": "D",
+   "word": 641,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#417 ADR=0582 OM=641/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "AG6SKIP",
+   "address": "D642",
+   "area": "D",
+   "word": 642,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#418 ADR=0583 OM=642/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "CM1SKIP",
+   "address": "D643",
+   "area": "D",
+   "word": 643,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#338"
+   ],
+   "ladder_readers": [
+    "MAIN#336"
+   ],
+   "legacy_ref": "SYSBIT#419 ADR=0584 OM=643/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "CM2SKIP",
+   "address": "D644",
+   "area": "D",
+   "word": 644,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#346"
+   ],
+   "ladder_readers": [
+    "MAIN#344"
+   ],
+   "legacy_ref": "SYSBIT#420 ADR=0585 OM=644/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "CM3SKIP",
+   "address": "D645",
+   "area": "D",
+   "word": 645,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#354"
+   ],
+   "ladder_readers": [
+    "MAIN#352"
+   ],
+   "legacy_ref": "SYSBIT#421 ADR=0586 OM=645/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "CM4SKIP",
+   "address": "D646",
+   "area": "D",
+   "word": 646,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#362"
+   ],
+   "ladder_readers": [
+    "MAIN#360"
+   ],
+   "legacy_ref": "SYSBIT#422 ADR=0587 OM=646/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GACIL",
+   "address": "61.14",
+   "area": "CIO",
+   "word": 61,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#617"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#318 ADR=41AE OM=61/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GAGR1DH",
+   "address": "60.12",
+   "area": "CIO",
+   "word": 60,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#250"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#251"
+   ],
+   "legacy_ref": "SYSBIT#300 ADR=41AD OM=60/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GAGR1MX",
+   "address": "61.01",
+   "area": "CIO",
+   "word": 61,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#608"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#613",
+    "MAIN#704"
+   ],
+   "legacy_ref": "SYSBIT#305 ADR=41AE OM=61/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GAGR2DH",
+   "address": "60.13",
+   "area": "CIO",
+   "word": 60,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#301 ADR=41AD OM=60/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GAGR2MX",
+   "address": "61.02",
+   "area": "CIO",
+   "word": 61,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#609"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#306 ADR=41AE OM=61/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GBBCARZ",
+   "address": "63.14",
+   "area": "CIO",
+   "word": 63,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#350 ADR=41B0 OM=63/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GBBOARZ",
+   "address": "63.13",
+   "area": "CIO",
+   "word": 63,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#349 ADR=41B0 OM=63/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GBESARZ",
+   "address": "63.12",
+   "area": "CIO",
+   "word": 63,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#348 ADR=41B0 OM=0/0",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GBESHIZ",
+   "address": "63.07",
+   "area": "CIO",
+   "word": 63,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#341 ADR=41B0 OM=63/11",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GBESKAY",
+   "address": "62.02",
+   "area": "CIO",
+   "word": 62,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#162",
+    "MAIN#618"
+   ],
+   "ladder_readers": [
+    "MAIN#706"
+   ],
+   "legacy_ref": "SYSBIT#322 ADR=41AF OM=62/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM1AZ",
+   "address": "61.07",
+   "area": "CIO",
+   "word": 61,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#395",
+    "MAIN#397"
+   ],
+   "ladder_readers": [
+    "MAIN#396"
+   ],
+   "legacy_ref": "SYSBIT#311 ADR=41AE OM=61/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM1HIZ",
+   "address": "63.08",
+   "area": "CIO",
+   "word": 63,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#342 ADR=41B0 OM=63/10",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM2AZ",
+   "address": "61.08",
+   "area": "CIO",
+   "word": 61,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#395",
+    "MAIN#397"
+   ],
+   "ladder_readers": [
+    "MAIN#396"
+   ],
+   "legacy_ref": "SYSBIT#312 ADR=41AE OM=61/8",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM2HIZ",
+   "address": "63.09",
+   "area": "CIO",
+   "word": 63,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#343 ADR=41B0 OM=63/9",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM3AZ",
+   "address": "61.09",
+   "area": "CIO",
+   "word": 61,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#395",
+    "MAIN#397"
+   ],
+   "ladder_readers": [
+    "MAIN#396"
+   ],
+   "legacy_ref": "SYSBIT#313 ADR=41AE OM=61/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM3HIZ",
+   "address": "63.10",
+   "area": "CIO",
+   "word": 63,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#344 ADR=41B0 OM=63/8",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM3TOL",
+   "address": "62.13",
+   "area": "CIO",
+   "word": 62,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#333 ADR=41AF OM=62/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM4AZ",
+   "address": "61.10",
+   "area": "CIO",
+   "word": 61,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#395",
+    "MAIN#397"
+   ],
+   "ladder_readers": [
+    "MAIN#396"
+   ],
+   "legacy_ref": "SYSBIT#314 ADR=41AE OM=61/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM4HIZ",
+   "address": "63.11",
+   "area": "CIO",
+   "word": 63,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#345 ADR=41B0 OM=63/7",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCM4TOL",
+   "address": "62.14",
+   "area": "CIO",
+   "word": 62,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#334 ADR=41AF OM=62/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCMDH",
+   "address": "60.14",
+   "area": "CIO",
+   "word": 60,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#331"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#332"
+   ],
+   "legacy_ref": "SYSBIT#302 ADR=41AD OM=60/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GCMMX",
+   "address": "61.03",
+   "area": "CIO",
+   "word": 61,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#610"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#613",
+    "MAIN#733",
+    "MAIN#734",
+    "MAIN#735",
+    "MAIN#736"
+   ],
+   "legacy_ref": "SYSBIT#307 ADR=41AE OM=61/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GENRNOT",
+   "address": "61.12",
+   "area": "CIO",
+   "word": 61,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#616"
+   ],
+   "ladder_readers": [
+    "MAIN#621"
+   ],
+   "legacy_ref": "SYSBIT#316 ADR=41AE OM=61/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GHL1ARZ",
+   "address": "63.15",
+   "area": "CIO",
+   "word": 63,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#351 ADR=41B0 OM=63/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GIPLISL",
+   "address": "61.06",
+   "area": "CIO",
+   "word": 61,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#614",
+    "MAIN#618",
+    "MAIN#623"
+   ],
+   "ladder_readers": [
+    "MAIN#143",
+    "MAIN#158",
+    "MAIN#704",
+    "MAIN#706"
+   ],
+   "legacy_ref": "SYSBIT#310 ADR=41AE OM=61/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GKMPFLT",
+   "address": "61.11",
+   "area": "CIO",
+   "word": 61,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#615"
+   ],
+   "ladder_readers": [
+    "MAIN#704"
+   ],
+   "legacy_ref": "SYSBIT#315 ADR=41AE OM=61/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GKOPTU",
+   "address": "61.13",
+   "area": "CIO",
+   "word": 61,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#706"
+   ],
+   "legacy_ref": "SYSBIT#317 ADR=41AE OM=61/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GKT1TOL",
+   "address": "63.01",
+   "area": "CIO",
+   "word": 63,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#337 ADR=41B0 OM=63/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GKT2TOL",
+   "address": "63.02",
+   "area": "CIO",
+   "word": 63,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#338 ADR=41B0 OM=63/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GKTDH",
+   "address": "61.00",
+   "area": "CIO",
+   "word": 61,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#436"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#437"
+   ],
+   "legacy_ref": "SYSBIT#304 ADR=41AE OM=61/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GKTMX",
+   "address": "61.05",
+   "area": "CIO",
+   "word": 61,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#612"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#613",
+    "MAIN#728",
+    "MAIN#729"
+   ],
+   "legacy_ref": "SYSBIT#309 ADR=41AE OM=61/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GKVARZ",
+   "address": "61.15",
+   "area": "CIO",
+   "word": 61,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#319 ADR=41AE OM=61/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GSU1TOL",
+   "address": "62.15",
+   "area": "CIO",
+   "word": 62,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#335 ADR=41AF OM=62/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GSU2TOL",
+   "address": "63.00",
+   "area": "CIO",
+   "word": 63,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#336 ADR=41B0 OM=63/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GSUDH",
+   "address": "60.15",
+   "area": "CIO",
+   "word": 60,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#409"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#410"
+   ],
+   "legacy_ref": "SYSBIT#303 ADR=41AD OM=60/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GSUMX",
+   "address": "61.04",
+   "area": "CIO",
+   "word": 61,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#611"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#613",
+    "MAIN#731"
+   ],
+   "legacy_ref": "SYSBIT#308 ADR=41AE OM=61/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GWB1HIZ",
+   "address": "63.05",
+   "area": "CIO",
+   "word": 63,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#339 ADR=41B0 OM=63/13",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GWB1KAY",
+   "address": "62.03",
+   "area": "CIO",
+   "word": 62,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#618"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#323 ADR=41AF OM=62/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GWB1KOP",
+   "address": "62.00",
+   "area": "CIO",
+   "word": 62,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#320 ADR=41AF OM=62/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GWB2HIZ",
+   "address": "63.06",
+   "area": "CIO",
+   "word": 63,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#340 ADR=41B0 OM=63/12",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GWB2KAY",
+   "address": "62.04",
+   "area": "CIO",
+   "word": 62,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#618"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#324 ADR=41AF OM=62/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "GWB2KOP",
+   "address": "62.01",
+   "area": "CIO",
+   "word": 62,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#321 ADR=41AF OM=62/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IACIL",
+   "address": "66.08",
+   "area": "CIO",
+   "word": 66,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#617"
+   ],
+   "legacy_ref": "SYSBIT#57 ADR=41B3 OM=66/8",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IAG11AC",
+   "address": "69.00",
+   "area": "CIO",
+   "word": 69,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#134"
+   ],
+   "ladder_readers": [
+    "MAIN#613",
+    "MAIN#748",
+    "MAIN#751",
+    "MAIN#752"
+   ],
+   "legacy_ref": "SYSBIT#97 ADR=41B6 OM=69/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IAG1VST",
+   "address": "69.06",
+   "area": "CIO",
+   "word": 69,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#182"
+   ],
+   "ladder_readers": [
+    "MAIN#721"
+   ],
+   "legacy_ref": "SYSBIT#103 ADR=41B6 OM=69/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IAG21AC",
+   "address": "69.01",
+   "area": "CIO",
+   "word": 69,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#136"
+   ],
+   "ladder_readers": [
+    "MAIN#613",
+    "MAIN#748",
+    "MAIN#751",
+    "MAIN#752"
+   ],
+   "legacy_ref": "SYSBIT#98 ADR=41B6 OM=69/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IAG2VST",
+   "address": "69.07",
+   "area": "CIO",
+   "word": 69,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#182"
+   ],
+   "ladder_readers": [
+    "MAIN#722"
+   ],
+   "legacy_ref": "SYSBIT#104 ADR=41B6 OM=69/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IAG31AC",
+   "address": "69.02",
+   "area": "CIO",
+   "word": 69,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#138"
+   ],
+   "ladder_readers": [
+    "MAIN#613",
+    "MAIN#748",
+    "MAIN#751",
+    "MAIN#752"
+   ],
+   "legacy_ref": "SYSBIT#99 ADR=41B6 OM=69/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IAG41AC",
+   "address": "69.03",
+   "area": "CIO",
+   "word": 69,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#140"
+   ],
+   "ladder_readers": [
+    "MAIN#613",
+    "MAIN#748",
+    "MAIN#751",
+    "MAIN#752"
+   ],
+   "legacy_ref": "SYSBIT#100 ADR=41B6 OM=69/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IAG51AC",
+   "address": "69.04",
+   "area": "CIO",
+   "word": 69,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#613",
+    "MAIN#748",
+    "MAIN#751",
+    "MAIN#752"
+   ],
+   "legacy_ref": "SYSBIT#101 ADR=41B6 OM=69/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IAG61AC",
+   "address": "69.05",
+   "area": "CIO",
+   "word": 69,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#102 ADR=41B6 OM=69/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IBBAC",
+   "address": "70.01",
+   "area": "CIO",
+   "word": 70,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#185"
+   ],
+   "ladder_readers": [
+    "MAIN#726"
+   ],
+   "legacy_ref": "SYSBIT#114 ADR=41B7 OM=70/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IBBBOS",
+   "address": "66.09",
+   "area": "CIO",
+   "word": 66,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#508",
+    "MAIN#509"
+   ],
+   "legacy_ref": "SYSBIT#58 ADR=41B3 OM=66/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IBBOF",
+   "address": "64.09",
+   "area": "CIO",
+   "word": 64,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#73"
+   ],
+   "ladder_readers": [
+    "MAIN#74",
+    "MAIN#706"
+   ],
+   "legacy_ref": "SYSBIT#26 ADR=41B1 OM=64/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IBBON",
+   "address": "64.08",
+   "area": "CIO",
+   "word": 64,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "1. SİSTEM",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#74"
+   ],
+   "ladder_readers": [
+    "MAIN#498",
+    "MAIN#500",
+    "MAIN#502",
+    "MAIN#505",
+    "MAIN#727"
+   ],
+   "legacy_ref": "SYSBIT#25 ADR=41B1 OM=64/8",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IBBVST",
+   "address": "70.13",
+   "area": "CIO",
+   "word": 70,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#182"
+   ],
+   "ladder_readers": [
+    "MAIN#727"
+   ],
+   "legacy_ref": "SYSBIT#126 ADR=41B7 OM=70/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IBESKOP",
+   "address": "66.10",
+   "area": "CIO",
+   "word": 66,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#59 ADR=41B3 OM=66/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IBESLOK",
+   "address": "64.07",
+   "area": "CIO",
+   "word": 64,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#71"
+   ],
+   "ladder_readers": [
+    "MAIN#143",
+    "MAIN#706"
+   ],
+   "legacy_ref": "SYSBIT#24 ADR=41B1 OM=64/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IBESLST",
+   "address": "70.00",
+   "area": "CIO",
+   "word": 70,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#159"
+   ],
+   "ladder_readers": [
+    "MAIN#158",
+    "MAIN#158",
+    "MAIN#618",
+    "MAIN#725"
+   ],
+   "legacy_ref": "SYSBIT#113 ADR=41B7 OM=70/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM1MAX",
+   "address": "65.02",
+   "area": "CIO",
+   "word": 65,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#79"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#35 ADR=41B2 OM=65/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM1MIN",
+   "address": "65.03",
+   "area": "CIO",
+   "word": 65,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#80"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#36 ADR=41B2 OM=65/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM1OK",
+   "address": "64.14",
+   "area": "CIO",
+   "word": 64,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#91"
+   ],
+   "ladder_readers": [
+    "MAIN#738"
+   ],
+   "legacy_ref": "SYSBIT#31 ADR=41B1 OM=64/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM1SEC",
+   "address": "64.10",
+   "area": "CIO",
+   "word": 64,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#165"
+   ],
+   "ladder_readers": [
+    "MAIN#169",
+    "MAIN#733",
+    "MAIN#748",
+    "MAIN#756"
+   ],
+   "legacy_ref": "SYSBIT#27 ADR=41B1 OM=64/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM2HIZ",
+   "address": "67.14",
+   "area": "CIO",
+   "word": 67,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#79 ADR=41B4 OM=67/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM2MAX",
+   "address": "65.04",
+   "area": "CIO",
+   "word": 65,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#81"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#37 ADR=41B2 OM=65/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM2MIN",
+   "address": "65.05",
+   "area": "CIO",
+   "word": 65,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#82"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#38 ADR=41B2 OM=65/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM2OK",
+   "address": "64.15",
+   "area": "CIO",
+   "word": 64,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#92"
+   ],
+   "ladder_readers": [
+    "MAIN#738"
+   ],
+   "legacy_ref": "SYSBIT#32 ADR=41B1 OM=64/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM2SEC",
+   "address": "64.11",
+   "area": "CIO",
+   "word": 64,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#166"
+   ],
+   "ladder_readers": [
+    "MAIN#169",
+    "MAIN#734",
+    "MAIN#748",
+    "MAIN#756"
+   ],
+   "legacy_ref": "SYSBIT#28 ADR=41B1 OM=64/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM3HIZ",
+   "address": "67.15",
+   "area": "CIO",
+   "word": 67,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#80 ADR=41B4 OM=67/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM3MAX",
+   "address": "65.06",
+   "area": "CIO",
+   "word": 65,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#83"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#39 ADR=41B2 OM=65/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM3MIN",
+   "address": "65.07",
+   "area": "CIO",
+   "word": 65,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#84"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#40 ADR=41B2 OM=65/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM3OK",
+   "address": "65.00",
+   "area": "CIO",
+   "word": 65,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#93"
+   ],
+   "ladder_readers": [
+    "MAIN#738"
+   ],
+   "legacy_ref": "SYSBIT#33 ADR=41B2 OM=65/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM3SEC",
+   "address": "64.12",
+   "area": "CIO",
+   "word": 64,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#167"
+   ],
+   "ladder_readers": [
+    "MAIN#169",
+    "MAIN#735",
+    "MAIN#748",
+    "MAIN#756"
+   ],
+   "legacy_ref": "SYSBIT#29 ADR=41B1 OM=64/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM4HIZ",
+   "address": "68.00",
+   "area": "CIO",
+   "word": 68,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#81 ADR=41B5 OM=68/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM4MAX",
+   "address": "65.08",
+   "area": "CIO",
+   "word": 65,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#85"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#41 ADR=41B2 OM=65/8",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM4MIN",
+   "address": "65.09",
+   "area": "CIO",
+   "word": 65,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#86"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#42 ADR=41B2 OM=65/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM4OK",
+   "address": "65.01",
+   "area": "CIO",
+   "word": 65,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#94"
+   ],
+   "ladder_readers": [
+    "MAIN#738"
+   ],
+   "legacy_ref": "SYSBIT#34 ADR=41B2 OM=65/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICM4SEC",
+   "address": "64.13",
+   "area": "CIO",
+   "word": 64,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#168"
+   ],
+   "ladder_readers": [
+    "MAIN#169",
+    "MAIN#736",
+    "MAIN#748",
+    "MAIN#756"
+   ],
+   "legacy_ref": "SYSBIT#30 ADR=41B1 OM=64/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICMHELOK",
+   "address": "68.02",
+   "area": "CIO",
+   "word": 68,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#83 ADR=41B5 OM=68/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICMKAY",
+   "address": "71.02",
+   "area": "CIO",
+   "word": 71,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#176"
+   ],
+   "ladder_readers": [
+    "MAIN#738"
+   ],
+   "legacy_ref": "SYSBIT#131 ADR=41B8 OM=71/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICMKLAC",
+   "address": "70.03",
+   "area": "CIO",
+   "word": 70,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "1.SİSTEM ** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#194"
+   ],
+   "ladder_readers": [
+    "MAIN#740"
+   ],
+   "legacy_ref": "SYSBIT#116 ADR=41B7 OM=70/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICMKLOF",
+   "address": "65.10",
+   "area": "CIO",
+   "word": 65,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "1. SİSTEM",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#76"
+   ],
+   "ladder_readers": [
+    "MAIN#733",
+    "MAIN#734",
+    "MAIN#735",
+    "MAIN#736",
+    "MAIN#739"
+   ],
+   "legacy_ref": "SYSBIT#43 ADR=41B2 OM=65/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICMST",
+   "address": "70.02",
+   "area": "CIO",
+   "word": 70,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#169"
+   ],
+   "ladder_readers": [
+    "MAIN#613",
+    "MAIN#748",
+    "MAIN#756"
+   ],
+   "legacy_ref": "SYSBIT#115 ADR=41B7 OM=70/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ICMVST",
+   "address": "70.04",
+   "area": "CIO",
+   "word": 70,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#182"
+   ],
+   "ladder_readers": [
+    "MAIN#739"
+   ],
+   "legacy_ref": "SYSBIT#117 ADR=41B7 OM=70/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IENRJOK",
+   "address": "66.02",
+   "area": "CIO",
+   "word": 66,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#52"
+   ],
+   "ladder_readers": [
+    "MAIN#616"
+   ],
+   "legacy_ref": "SYSBIT#51 ADR=41B3 OM=66/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IFLTOK",
+   "address": "66.07",
+   "area": "CIO",
+   "word": 66,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#56 ADR=41B3 OM=66/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IFLTST",
+   "address": "70.14",
+   "area": "CIO",
+   "word": 70,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#127 ADR=41B7 OM=70/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IIPLI",
+   "address": "64.03",
+   "area": "CIO",
+   "word": 64,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#161"
+   ],
+   "ladder_readers": [
+    "MAIN#614"
+   ],
+   "legacy_ref": "SYSBIT#20 ADR=41B1 OM=64/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKAM1SN",
+   "address": "68.04",
+   "area": "CIO",
+   "word": 68,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#99"
+   ],
+   "ladder_readers": [
+    "MAIN#741"
+   ],
+   "legacy_ref": "SYSBIT#85 ADR=41B5 OM=68/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKAM2SN",
+   "address": "68.05",
+   "area": "CIO",
+   "word": 68,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#240"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#86 ADR=41B5 OM=68/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKMPFLT",
+   "address": "64.04",
+   "area": "CIO",
+   "word": 64,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#51"
+   ],
+   "ladder_readers": [
+    "MAIN#615"
+   ],
+   "legacy_ref": "SYSBIT#21 ADR=41B1 OM=64/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKT1ST",
+   "address": "70.07",
+   "area": "CIO",
+   "word": 70,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#177"
+   ],
+   "ladder_readers": [
+    "MAIN#613",
+    "MAIN#748",
+    "MAIN#766",
+    "MAIN#767"
+   ],
+   "legacy_ref": "SYSBIT#120 ADR=41B7 OM=70/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKT2KOF",
+   "address": "68.01",
+   "area": "CIO",
+   "word": 68,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#82 ADR=41B5 OM=68/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKT2ST",
+   "address": "70.08",
+   "area": "CIO",
+   "word": 70,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#179"
+   ],
+   "ladder_readers": [
+    "MAIN#613",
+    "MAIN#748",
+    "MAIN#766",
+    "MAIN#767"
+   ],
+   "legacy_ref": "SYSBIT#121 ADR=41B7 OM=70/8",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKTKLAC",
+   "address": "70.09",
+   "area": "CIO",
+   "word": 70,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#212"
+   ],
+   "ladder_readers": [
+    "MAIN#730"
+   ],
+   "legacy_ref": "SYSBIT#122 ADR=41B7 OM=70/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKTKLOF",
+   "address": "65.12",
+   "area": "CIO",
+   "word": 65,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#78"
+   ],
+   "ladder_readers": [
+    "MAIN#728",
+    "MAIN#729"
+   ],
+   "legacy_ref": "SYSBIT#45 ADR=41B2 OM=65/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKVARA",
+   "address": "66.12",
+   "area": "CIO",
+   "word": 66,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#61 ADR=41B3 OM=66/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKVDN",
+   "address": "66.11",
+   "area": "CIO",
+   "word": 66,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#60 ADR=41B3 OM=66/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKVDNST",
+   "address": "71.00",
+   "area": "CIO",
+   "word": 71,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#129 ADR=41B8 OM=71/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKVSTOP",
+   "address": "71.01",
+   "area": "CIO",
+   "word": 71,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#130 ADR=41B8 OM=71/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKVUP",
+   "address": "66.13",
+   "area": "CIO",
+   "word": 66,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#62 ADR=41B3 OM=66/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IKVUPST",
+   "address": "70.15",
+   "area": "CIO",
+   "word": 70,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#128 ADR=41B7 OM=70/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMANMOD",
+   "address": "64.02",
+   "area": "CIO",
+   "word": 64,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#64"
+   ],
+   "ladder_readers": [
+    "MAIN#142",
+    "MAIN#157",
+    "MAIN#174",
+    "MAIN#176",
+    "MAIN#185",
+    "MAIN#194",
+    "MAIN#202",
+    "MAIN#212",
+    "MAIN#220",
+    "MAIN#224",
+    "MAIN#228",
+    "MAIN#575",
+    "MAIN#575",
+    "MAIN#613",
+    "MAIN#618",
+    "MAIN#712",
+    "MAIN#714",
+    "MAIN#716",
+    "MAIN#718",
+    "MAIN#719"
+   ],
+   "legacy_ref": "SYSBIT#19 ADR=41B1 OM=64/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMX1OF",
+   "address": "65.14",
+   "area": "CIO",
+   "word": 65,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#88"
+   ],
+   "ladder_readers": [
+    "MAIN#225",
+    "MAIN#494",
+    "MAIN#574",
+    "MAIN#576",
+    "MAIN#726",
+    "MAIN#742",
+    "MAIN#745"
+   ],
+   "legacy_ref": "SYSBIT#47 ADR=41B2 OM=65/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMX1ON",
+   "address": "65.13",
+   "area": "CIO",
+   "word": 65,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#87"
+   ],
+   "ladder_readers": [
+    "MAIN#221",
+    "MAIN#567",
+    "MAIN#575",
+    "MAIN#741"
+   ],
+   "legacy_ref": "SYSBIT#46 ADR=41B2 OM=65/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMX1SEC",
+   "address": "66.05",
+   "area": "CIO",
+   "word": 66,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#99"
+   ],
+   "ladder_readers": [
+    "MAIN#561",
+    "MAIN#566",
+    "MAIN#573",
+    "MAIN#742"
+   ],
+   "legacy_ref": "SYSBIT#54 ADR=41B3 OM=66/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMX2OF",
+   "address": "66.00",
+   "area": "CIO",
+   "word": 66,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#239"
+   ],
+   "ladder_readers": [
+    "MAIN#576"
+   ],
+   "legacy_ref": "SYSBIT#49 ADR=41B3 OM=66/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMX2ON",
+   "address": "65.15",
+   "area": "CIO",
+   "word": 65,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#240"
+   ],
+   "ladder_readers": [
+    "MAIN#575"
+   ],
+   "legacy_ref": "SYSBIT#48 ADR=41B2 OM=65/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMX2SEC",
+   "address": "66.06",
+   "area": "CIO",
+   "word": 66,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#240"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#55 ADR=41B3 OM=66/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMXDOLU",
+   "address": "66.03",
+   "area": "CIO",
+   "word": 66,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#89"
+   ],
+   "ladder_readers": [
+    "MAIN#494"
+   ],
+   "legacy_ref": "SYSBIT#52 ADR=41B3 OM=66/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMXKPAC",
+   "address": "70.10",
+   "area": "CIO",
+   "word": 70,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#222"
+   ],
+   "ladder_readers": [
+    "MAIN#221",
+    "MAIN#221",
+    "MAIN#741"
+   ],
+   "legacy_ref": "SYSBIT#123 ADR=41B7 OM=70/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMXKPKP",
+   "address": "70.11",
+   "area": "CIO",
+   "word": 70,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#226"
+   ],
+   "ladder_readers": [
+    "MAIN#225",
+    "MAIN#225",
+    "MAIN#742"
+   ],
+   "legacy_ref": "SYSBIT#124 ADR=41B7 OM=70/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IMXUCGN",
+   "address": "66.04",
+   "area": "CIO",
+   "word": 66,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "ORTAK",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#72"
+   ],
+   "ladder_readers": [
+    "MAIN#514",
+    "MAIN#525",
+    "MAIN#532",
+    "MAIN#584",
+    "MAIN#606",
+    "MAIN#724",
+    "MAIN#726",
+    "MAIN#741",
+    "MAIN#745"
+   ],
+   "legacy_ref": "SYSBIT#53 ADR=41B3 OM=66/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IOTOMOD",
+   "address": "64.01",
+   "area": "CIO",
+   "word": 64,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#55"
+   ],
+   "ladder_readers": [
+    "MAIN#26",
+    "MAIN#143",
+    "MAIN#158",
+    "MAIN#174",
+    "MAIN#221",
+    "MAIN#225",
+    "MAIN#229",
+    "MAIN#550",
+    "MAIN#584",
+    "MAIN#705",
+    "MAIN#774"
+   ],
+   "legacy_ref": "SYSBIT#18 ADR=41B1 OM=64/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ISIREN",
+   "address": "70.12",
+   "area": "CIO",
+   "word": 70,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#744"
+   ],
+   "legacy_ref": "SYSBIT#125 ADR=41B7 OM=70/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ISU2ST",
+   "address": "71.03",
+   "area": "CIO",
+   "word": 71,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#748",
+    "MAIN#761",
+    "MAIN#762"
+   ],
+   "legacy_ref": "SYSBIT#132 ADR=41B8 OM=71/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ISUKLAC",
+   "address": "70.06",
+   "area": "CIO",
+   "word": 70,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#202"
+   ],
+   "ladder_readers": [
+    "MAIN#732"
+   ],
+   "legacy_ref": "SYSBIT#119 ADR=41B7 OM=70/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ISUKLOF",
+   "address": "65.11",
+   "area": "CIO",
+   "word": 65,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#77"
+   ],
+   "ladder_readers": [
+    "MAIN#731"
+   ],
+   "legacy_ref": "SYSBIT#44 ADR=41B2 OM=65/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ISUPULSE",
+   "address": "68.03",
+   "area": "CIO",
+   "word": 68,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#84 ADR=41B5 OM=68/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ISUST",
+   "address": "70.05",
+   "area": "CIO",
+   "word": 70,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#174"
+   ],
+   "ladder_readers": [
+    "MAIN#613",
+    "MAIN#748",
+    "MAIN#761",
+    "MAIN#762"
+   ],
+   "legacy_ref": "SYSBIT#118 ADR=41B7 OM=70/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ISYSOK",
+   "address": "64.00",
+   "area": "CIO",
+   "word": 64,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#52"
+   ],
+   "ladder_readers": [
+    "MAIN#26",
+    "MAIN#550",
+    "MAIN#584",
+    "MAIN#704",
+    "MAIN#721",
+    "MAIN#722",
+    "MAIN#723",
+    "MAIN#724",
+    "MAIN#725",
+    "MAIN#726",
+    "MAIN#727",
+    "MAIN#728",
+    "MAIN#729",
+    "MAIN#730",
+    "MAIN#731",
+    "MAIN#732",
+    "MAIN#733",
+    "MAIN#734",
+    "MAIN#735",
+    "MAIN#736"
+   ],
+   "legacy_ref": "SYSBIT#17 ADR=41B1 OM=64/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "ITEST",
+   "address": "68.15",
+   "area": "CIO",
+   "word": 68,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#50 ADR=41B3 OM=66/15",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IWB1OK",
+   "address": "64.05",
+   "area": "CIO",
+   "word": 64,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#70"
+   ],
+   "ladder_readers": [
+    "MAIN#704",
+    "MAIN#723"
+   ],
+   "legacy_ref": "SYSBIT#22 ADR=41B1 OM=64/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IWB1ST",
+   "address": "69.12",
+   "area": "CIO",
+   "word": 69,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#144"
+   ],
+   "ladder_readers": [
+    "MAIN#143",
+    "MAIN#143",
+    "MAIN#618",
+    "MAIN#724"
+   ],
+   "legacy_ref": "SYSBIT#109 ADR=41B6 OM=69/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IWB1VST",
+   "address": "69.14",
+   "area": "CIO",
+   "word": 69,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#182"
+   ],
+   "ladder_readers": [
+    "MAIN#723"
+   ],
+   "legacy_ref": "SYSBIT#111 ADR=41B6 OM=69/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IWB2OK",
+   "address": "64.06",
+   "area": "CIO",
+   "word": 64,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#23 ADR=41B1 OM=64/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IWB2ST",
+   "address": "69.13",
+   "area": "CIO",
+   "word": 69,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#618"
+   ],
+   "legacy_ref": "SYSBIT#110 ADR=41B6 OM=69/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "IWB2VST",
+   "address": "69.15",
+   "area": "CIO",
+   "word": 69,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "** MAN **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#112 ADR=41B6 OM=69/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KT1SKIP",
+   "address": "D649",
+   "area": "D",
+   "word": 649,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#443"
+   ],
+   "ladder_readers": [
+    "MAIN#441"
+   ],
+   "legacy_ref": "SYSBIT#425 ADR=058A OM=649/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KT2SKIP",
+   "address": "D650",
+   "area": "D",
+   "word": 650,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#452"
+   ],
+   "ladder_readers": [
+    "MAIN#450"
+   ],
+   "legacy_ref": "SYSBIT#426 ADR=058B OM=650/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV1BEKM",
+   "address": "D615",
+   "area": "D",
+   "word": 615,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV1DEVM",
+   "address": "D617",
+   "area": "D",
+   "word": 617,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV1DONM",
+   "address": "D610",
+   "area": "D",
+   "word": 610,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV1GEM",
+   "address": "D609",
+   "area": "D",
+   "word": 609,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV1ILM",
+   "address": "D608",
+   "area": "D",
+   "word": 608,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV2ACM",
+   "address": "D613",
+   "area": "D",
+   "word": 613,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV2BEKM",
+   "address": "D616",
+   "area": "D",
+   "word": 616,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV2DEVM",
+   "address": "D618",
+   "area": "D",
+   "word": 618,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV2GEM",
+   "address": "D612",
+   "area": "D",
+   "word": 612,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV2ILM",
+   "address": "D611",
+   "area": "D",
+   "word": 611,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "KV2KPM",
+   "address": "D614",
+   "area": "D",
+   "word": 614,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "M2BANT",
+   "address": "D604",
+   "area": "D",
+   "word": 604,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#380 ADR=055D OM=604/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA11PON",
+   "address": "D625",
+   "area": "D",
+   "word": 625,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#401 ADR=0572 OM=625/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA12PON",
+   "address": "D626",
+   "area": "D",
+   "word": 626,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#402 ADR=0573 OM=626/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA21PON",
+   "address": "D627",
+   "area": "D",
+   "word": 627,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#403 ADR=0574 OM=627/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA22PON",
+   "address": "D628",
+   "area": "D",
+   "word": 628,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#404 ADR=0575 OM=628/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA31PON",
+   "address": "D629",
+   "area": "D",
+   "word": 629,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#405 ADR=0576 OM=629/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA32PON",
+   "address": "D630",
+   "area": "D",
+   "word": 630,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#406 ADR=0577 OM=630/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA41PON",
+   "address": "D631",
+   "area": "D",
+   "word": 631,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#407 ADR=0578 OM=631/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA42PON",
+   "address": "D632",
+   "area": "D",
+   "word": 632,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#408 ADR=0579 OM=632/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA51PON",
+   "address": "D633",
+   "area": "D",
+   "word": 633,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#409 ADR=057A OM=633/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA52PON",
+   "address": "D634",
+   "area": "D",
+   "word": 634,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#410 ADR=057B OM=634/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA61PON",
+   "address": "D635",
+   "area": "D",
+   "word": 635,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#411 ADR=057C OM=635/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MA62PON",
+   "address": "D636",
+   "area": "D",
+   "word": 636,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#412 ADR=057D OM=636/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MACTON",
+   "address": "D624",
+   "area": "D",
+   "word": 624,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#400 ADR=0571 OM=624/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG1N10",
+   "address": "D592",
+   "area": "D",
+   "word": 592,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#656"
+   ],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG1V10",
+   "address": "76.00",
+   "area": "CIO",
+   "word": 76,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#384 ADR=0561 OM=608/",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG2N10",
+   "address": "D593",
+   "area": "D",
+   "word": 593,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#657"
+   ],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG2V10",
+   "address": "76.01",
+   "area": "CIO",
+   "word": 76,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#385 ADR=0562 OM=609/",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG3N10",
+   "address": "D594",
+   "area": "D",
+   "word": 594,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#658"
+   ],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG3V10",
+   "address": "76.02",
+   "area": "CIO",
+   "word": 76,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#386 ADR=0563 OM=610/",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG4N10",
+   "address": "D595",
+   "area": "D",
+   "word": 595,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#659"
+   ],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG4V10",
+   "address": "76.03",
+   "area": "CIO",
+   "word": 76,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#387 ADR=0564 OM=611/",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG5N10",
+   "address": "D596",
+   "area": "D",
+   "word": 596,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#660"
+   ],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG5V10",
+   "address": "76.04",
+   "area": "CIO",
+   "word": 76,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#388 ADR=0565 OM=612/",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG6N10",
+   "address": "D597",
+   "area": "D",
+   "word": 597,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#661"
+   ],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAG6V10",
+   "address": "76.05",
+   "area": "CIO",
+   "word": 76,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#389 ADR=0566 OM=613/",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MAGRBAS",
+   "address": "59.06",
+   "area": "CIO",
+   "word": 59,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#7 ADR=41AC OM=59/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MANUYAR",
+   "address": "59.15",
+   "area": "CIO",
+   "word": 59,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#776"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#16 ADR=41AC OM=59/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MBBSONY",
+   "address": "D607",
+   "area": "D",
+   "word": 607,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#383 ADR=0560 OM=607/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MBEKACT",
+   "address": "D602",
+   "area": "D",
+   "word": 602,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#708"
+   ],
+   "legacy_ref": "SYSBIT#378 ADR=055B OM=602/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MBEKCOZ",
+   "address": "D581",
+   "area": "D",
+   "word": 581,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#622"
+   ],
+   "ladder_readers": [
+    "MAIN#593"
+   ],
+   "legacy_ref": "SYSBIT#357 ADR=0546 OM=581/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MBEKLE",
+   "address": "D582",
+   "area": "D",
+   "word": 582,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#68",
+    "MAIN#621"
+   ],
+   "ladder_readers": [
+    "MAIN#620"
+   ],
+   "legacy_ref": "SYSBIT#358 ADR=0547 OM=582/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MBITIR",
+   "address": "D591",
+   "area": "D",
+   "word": 591,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#44"
+   ],
+   "ladder_readers": [
+    "MAIN#413"
+   ],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MBOSALT",
+   "address": "D623",
+   "area": "D",
+   "word": 623,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#44",
+    "MAIN#44",
+    "MAIN#47",
+    "MAIN#561",
+    "MAIN#582"
+   ],
+   "ladder_readers": [
+    "MAIN#559"
+   ],
+   "legacy_ref": "SYSBIT#399 ADR=0570 OM=623/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MCKONAY",
+   "address": "D603",
+   "area": "D",
+   "word": 603,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#390"
+   ],
+   "legacy_ref": "SYSBIT#379 ADR=055C OM=603/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MCM1AL",
+   "address": "D598",
+   "area": "D",
+   "word": 598,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [
+    "MAIN#381"
+   ],
+   "legacy_ref": "SYSBIT#374 ADR=0557 OM=598/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MCM2AL",
+   "address": "D599",
+   "area": "D",
+   "word": 599,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [
+    "MAIN#382"
+   ],
+   "legacy_ref": "SYSBIT#375 ADR=0558 OM=599/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MCM3AL",
+   "address": "D600",
+   "area": "D",
+   "word": 600,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [
+    "MAIN#383"
+   ],
+   "legacy_ref": "SYSBIT#376 ADR=0559 OM=600/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MCM4AL",
+   "address": "D601",
+   "area": "D",
+   "word": 601,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [
+    "MAIN#384"
+   ],
+   "legacy_ref": "SYSBIT#377 ADR=055A OM=601/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MCMPRES",
+   "address": "D586",
+   "area": "D",
+   "word": 586,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#492"
+   ],
+   "ladder_readers": [
+    "MAIN#43"
+   ],
+   "legacy_ref": "SYSBIT#362 ADR=054B OM=586/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MFLTST",
+   "address": "D620",
+   "area": "D",
+   "word": 620,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#44",
+    "MAIN#582",
+    "MAIN#778"
+   ],
+   "ladder_readers": [
+    "MAIN#777"
+   ],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MGENRES",
+   "address": "D584",
+   "area": "D",
+   "word": 584,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#44",
+    "MAIN#47",
+    "MAIN#546"
+   ],
+   "ladder_readers": [
+    "MAIN#594"
+   ],
+   "legacy_ref": "SYSBIT#360 ADR=0549 OM=584/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MHAZIR",
+   "address": "59.07",
+   "area": "CIO",
+   "word": 59,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#44",
+    "MAIN#558",
+    "MAIN#561",
+    "MAIN#582"
+   ],
+   "ladder_readers": [
+    "MAIN#559"
+   ],
+   "legacy_ref": "SYSBIT#8 ADR=41AC OM=59/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MIPLICOZ",
+   "address": "D580",
+   "area": "D",
+   "word": 580,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#623"
+   ],
+   "ladder_readers": [
+    "MAIN#595"
+   ],
+   "legacy_ref": null,
+   "evidence": "CXT",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MKOPCOZ",
+   "address": "D588",
+   "area": "D",
+   "word": 588,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#364 ADR=054D OM=588/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MMANAL",
+   "address": "59.09",
+   "area": "CIO",
+   "word": 59,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "TO PROBETON",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#775",
+    "MAIN#778"
+   ],
+   "ladder_readers": [
+    "MAIN#778"
+   ],
+   "legacy_ref": "SYSBIT#10 ADR=41AC OM=59/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MMANALOK",
+   "address": "D620",
+   "area": "D",
+   "word": 620,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#44",
+    "MAIN#582",
+    "MAIN#778"
+   ],
+   "ladder_readers": [
+    "MAIN#777"
+   ],
+   "legacy_ref": "SYSBIT#396 ADR=056D OM=620/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MMANMOD",
+   "address": "59.13",
+   "area": "CIO",
+   "word": 59,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#64"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#14 ADR=41AC OM=59/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MMANRES",
+   "address": "D579",
+   "area": "D",
+   "word": 579,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#355 ADR=0544 OM=579/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MMIXRES",
+   "address": "D585",
+   "area": "D",
+   "word": 585,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#361 ADR=054A OM=585/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MMIXSTP",
+   "address": "D590",
+   "area": "D",
+   "word": 590,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#366 ADR=054F OM=590/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MMIXSTR",
+   "address": "D589",
+   "area": "D",
+   "word": 589,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#365 ADR=054E OM=589/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MOTOMOD",
+   "address": "59.12",
+   "area": "CIO",
+   "word": 59,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#55"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#13 ADR=41AC OM=59/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MPERF1",
+   "address": "D621",
+   "area": "D",
+   "word": 621,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#44",
+    "MAIN#326",
+    "MAIN#585"
+   ],
+   "ladder_readers": [
+    "MAIN#584"
+   ],
+   "legacy_ref": "SYSBIT#397 ADR=056E OM=621/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MPERF2",
+   "address": "D622",
+   "area": "D",
+   "word": 622,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#44",
+    "MAIN#582",
+    "MAIN#585"
+   ],
+   "ladder_readers": [
+    "MAIN#585"
+   ],
+   "legacy_ref": "SYSBIT#398 ADR=056F OM=622/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MPERFHS",
+   "address": "D619",
+   "area": "D",
+   "word": 619,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#44",
+    "MAIN#582"
+   ],
+   "ladder_readers": [
+    "MAIN#582"
+   ],
+   "legacy_ref": "SYSBIT#395 ADR=056C OM=619/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MPLCBAS",
+   "address": "59.02",
+   "area": "CIO",
+   "word": 59,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#326",
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#3 ADR=41AC OM=59/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MPLCBEK",
+   "address": "59.03",
+   "area": "CIO",
+   "word": 59,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#621",
+    "MAIN#622",
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#4 ADR=41AC OM=59/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MSTART",
+   "address": "59.01",
+   "area": "CIO",
+   "word": 59,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#619",
+    "MAIN#47"
+   ],
+   "ladder_readers": [
+    "PANEL_MOD#33",
+    "PANEL_MOD#36",
+    "PANEL_MOD#41"
+   ],
+   "legacy_ref": "SYSBIT#2 ADR=41AC OM=59/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MSURT",
+   "address": "D605",
+   "area": "D",
+   "word": 605,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#22"
+   ],
+   "legacy_ref": "SYSBIT#381 ADR=055E OM=605/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MSYSOK",
+   "address": "59.11",
+   "area": "CIO",
+   "word": 59,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#52"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#12 ADR=41AC OM=59/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MTOLONY",
+   "address": "D606",
+   "area": "D",
+   "word": 606,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "PC_TO_PLC_CANDIDATE (comment \"M TO PLC\"; no ladder writer)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#588"
+   ],
+   "legacy_ref": "SYSBIT#382 ADR=055F OM=606/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MUPDATE",
+   "address": "59.05",
+   "area": "CIO",
+   "word": 59,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#23",
+    "MAIN#25"
+   ],
+   "ladder_readers": [
+    "MAIN#24"
+   ],
+   "legacy_ref": "SYSBIT#6 ADR=41AC OM=59/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MUPDOK",
+   "address": "D587",
+   "area": "D",
+   "word": 587,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#363 ADR=054C OM=587/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MURTBAS",
+   "address": "D576",
+   "area": "D",
+   "word": 576,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#20",
+    "MAIN#47"
+   ],
+   "ladder_readers": [
+    "MAIN#19",
+    "MAIN#20"
+   ],
+   "legacy_ref": "SYSBIT#352 ADR=0541 OM=576/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MURTBEK",
+   "address": "D577",
+   "area": "D",
+   "word": 577,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#621",
+    "MAIN#622"
+   ],
+   "ladder_readers": [
+    "MAIN#592"
+   ],
+   "legacy_ref": "SYSBIT#353 ADR=0542 OM=577/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MURTBIT",
+   "address": "59.04",
+   "area": "CIO",
+   "word": 59,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#582",
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#5 ADR=41AC OM=59/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MURTRES",
+   "address": "D578",
+   "area": "D",
+   "word": 578,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "PANEL_MOD#39"
+   ],
+   "ladder_readers": [
+    "MAIN#21"
+   ],
+   "legacy_ref": "SYSBIT#354 ADR=0543 OM=578/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "MURTSON",
+   "address": "59.00",
+   "area": "CIO",
+   "word": 59,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#545",
+    "MAIN#47"
+   ],
+   "ladder_readers": [
+    "PANEL_MOD#37",
+    "PANEL_MOD#39"
+   ],
+   "legacy_ref": "SYSBIT#1 ADR=41AC OM=59/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG11AC",
+   "address": "72.00",
+   "area": "CIO",
+   "word": 72,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#712"
+   ],
+   "ladder_readers": [
+    "MAIN#698",
+    "MAIN#720"
+   ],
+   "legacy_ref": "SYSBIT#145 ADR=41B9 OM=72/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG12AC",
+   "address": "72.01",
+   "area": "CIO",
+   "word": 72,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#713"
+   ],
+   "ladder_readers": [
+    "MAIN#698"
+   ],
+   "legacy_ref": "SYSBIT#146 ADR=41B9 OM=72/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG1VST",
+   "address": "72.12",
+   "area": "CIO",
+   "word": 72,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#721"
+   ],
+   "ladder_readers": [
+    "MAIN#183"
+   ],
+   "legacy_ref": "SYSBIT#157 ADR=41B9 OM=72/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG21AC",
+   "address": "72.02",
+   "area": "CIO",
+   "word": 72,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#714"
+   ],
+   "ladder_readers": [
+    "MAIN#699",
+    "MAIN#720"
+   ],
+   "legacy_ref": "SYSBIT#147 ADR=41B9 OM=72/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG22AC",
+   "address": "72.03",
+   "area": "CIO",
+   "word": 72,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#715"
+   ],
+   "ladder_readers": [
+    "MAIN#699"
+   ],
+   "legacy_ref": "SYSBIT#148 ADR=41B9 OM=72/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG2VST",
+   "address": "72.13",
+   "area": "CIO",
+   "word": 72,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#722"
+   ],
+   "ladder_readers": [
+    "MAIN#183"
+   ],
+   "legacy_ref": "SYSBIT#158 ADR=41B9 OM=72/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG31AC",
+   "address": "72.04",
+   "area": "CIO",
+   "word": 72,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#716"
+   ],
+   "ladder_readers": [
+    "MAIN#700",
+    "MAIN#720"
+   ],
+   "legacy_ref": "SYSBIT#149 ADR=41B9 OM=72/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG32AC",
+   "address": "72.05",
+   "area": "CIO",
+   "word": 72,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#717"
+   ],
+   "ladder_readers": [
+    "MAIN#700"
+   ],
+   "legacy_ref": "SYSBIT#150 ADR=41B9 OM=72/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG3VST",
+   "address": "72.14",
+   "area": "CIO",
+   "word": 72,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#159 ADR=41B9 OM=72/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG41AC",
+   "address": "72.06",
+   "area": "CIO",
+   "word": 72,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#718"
+   ],
+   "ladder_readers": [
+    "MAIN#701",
+    "MAIN#720"
+   ],
+   "legacy_ref": "SYSBIT#151 ADR=41B9 OM=72/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG42AC",
+   "address": "72.07",
+   "area": "CIO",
+   "word": 72,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#719"
+   ],
+   "ladder_readers": [
+    "MAIN#701"
+   ],
+   "legacy_ref": "SYSBIT#152 ADR=41B9 OM=72/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG4VST",
+   "address": "72.15",
+   "area": "CIO",
+   "word": 72,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#160 ADR=41B9 OM=72/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG51AC",
+   "address": "72.08",
+   "area": "CIO",
+   "word": 72,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#702"
+   ],
+   "legacy_ref": "SYSBIT#153 ADR=41B9 OM=72/8",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG52AC",
+   "address": "72.09",
+   "area": "CIO",
+   "word": 72,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#702"
+   ],
+   "legacy_ref": "SYSBIT#154 ADR=41B9 OM=72/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG5VST",
+   "address": "73.00",
+   "area": "CIO",
+   "word": 73,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#161 ADR=41BA OM=73/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG61AC",
+   "address": "72.10",
+   "area": "CIO",
+   "word": 72,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#155 ADR=41B9 OM=72/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG62AC",
+   "address": "72.11",
+   "area": "CIO",
+   "word": 72,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#156 ADR=41B9 OM=72/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QAG6VST",
+   "address": "73.01",
+   "area": "CIO",
+   "word": 73,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#162 ADR=41BA OM=73/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QBBAC",
+   "address": "73.07",
+   "area": "CIO",
+   "word": 73,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "1.SİSTEM",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#726"
+   ],
+   "ladder_readers": [
+    "MAIN#186",
+    "MAIN#549",
+    "MAIN#554"
+   ],
+   "legacy_ref": "SYSBIT#168 ADR=41BA OM=73/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QBBVST",
+   "address": "74.14",
+   "area": "CIO",
+   "word": 74,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#727"
+   ],
+   "ladder_readers": [
+    "MAIN#183"
+   ],
+   "legacy_ref": "SYSBIT#191 ADR=41BB OM=74/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QBESLST",
+   "address": "73.06",
+   "area": "CIO",
+   "word": 73,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#725"
+   ],
+   "ladder_readers": [
+    "MAIN#160"
+   ],
+   "legacy_ref": "SYSBIT#167 ADR=41BA OM=73/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM12ST",
+   "address": "75.03",
+   "area": "CIO",
+   "word": 75,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#196 ADR=41BC OM=75/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM1KAY",
+   "address": "74.09",
+   "area": "CIO",
+   "word": 74,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#738"
+   ],
+   "ladder_readers": [
+    "MAIN#173"
+   ],
+   "legacy_ref": "SYSBIT#186 ADR=41BB OM=74/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM1ST",
+   "address": "73.08",
+   "area": "CIO",
+   "word": 73,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#733"
+   ],
+   "ladder_readers": [
+    "MAIN#10",
+    "MAIN#91",
+    "MAIN#389",
+    "MAIN#395",
+    "MAIN#734",
+    "MAIN#735",
+    "MAIN#736"
+   ],
+   "legacy_ref": "SYSBIT#169 ADR=41BA OM=73/8",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM22ST",
+   "address": "75.04",
+   "area": "CIO",
+   "word": 75,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#197 ADR=41BC OM=75/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM2KAY",
+   "address": "74.10",
+   "area": "CIO",
+   "word": 74,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#738"
+   ],
+   "ladder_readers": [
+    "MAIN#173"
+   ],
+   "legacy_ref": "SYSBIT#187 ADR=41BB OM=74/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM2ST",
+   "address": "73.09",
+   "area": "CIO",
+   "word": 73,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#734"
+   ],
+   "ladder_readers": [
+    "MAIN#10",
+    "MAIN#92",
+    "MAIN#389",
+    "MAIN#395",
+    "MAIN#733",
+    "MAIN#735",
+    "MAIN#736"
+   ],
+   "legacy_ref": "SYSBIT#170 ADR=41BA OM=73/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM32ST",
+   "address": "75.05",
+   "area": "CIO",
+   "word": 75,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#198 ADR=41BC OM=75/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM3KAY",
+   "address": "74.11",
+   "area": "CIO",
+   "word": 74,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#738"
+   ],
+   "ladder_readers": [
+    "MAIN#173"
+   ],
+   "legacy_ref": "SYSBIT#188 ADR=41BB OM=74/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM3ST",
+   "address": "73.10",
+   "area": "CIO",
+   "word": 73,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#735"
+   ],
+   "ladder_readers": [
+    "MAIN#10",
+    "MAIN#93",
+    "MAIN#389",
+    "MAIN#395",
+    "MAIN#733",
+    "MAIN#734",
+    "MAIN#736"
+   ],
+   "legacy_ref": "SYSBIT#171 ADR=41BA OM=73/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM42ST",
+   "address": "75.06",
+   "area": "CIO",
+   "word": 75,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#199 ADR=41BC OM=75/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM4KAY",
+   "address": "74.12",
+   "area": "CIO",
+   "word": 74,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#738"
+   ],
+   "ladder_readers": [
+    "MAIN#173"
+   ],
+   "legacy_ref": "SYSBIT#189 ADR=41BB OM=74/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCM4ST",
+   "address": "73.11",
+   "area": "CIO",
+   "word": 73,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#736"
+   ],
+   "ladder_readers": [
+    "MAIN#10",
+    "MAIN#94",
+    "MAIN#389",
+    "MAIN#395",
+    "MAIN#733",
+    "MAIN#734",
+    "MAIN#735"
+   ],
+   "legacy_ref": "SYSBIT#172 ADR=41BA OM=73/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCMHLST",
+   "address": "75.13",
+   "area": "CIO",
+   "word": 75,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#206 ADR=41BC OM=75/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCMKLAC",
+   "address": "73.12",
+   "area": "CIO",
+   "word": 73,
+   "bit": 12,
+   "type": "BOOL",
+   "comment": "1.SİSTEM",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#740"
+   ],
+   "ladder_readers": [
+    "MAIN#11",
+    "MAIN#195",
+    "MAIN#549",
+    "MAIN#554"
+   ],
+   "legacy_ref": "SYSBIT#173 ADR=41BA OM=73/4",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QCMVST",
+   "address": "73.13",
+   "area": "CIO",
+   "word": 73,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#739"
+   ],
+   "ladder_readers": [
+    "MAIN#183"
+   ],
+   "legacy_ref": "SYSBIT#174 ADR=41BA OM=73/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QFLTBOS",
+   "address": "74.13",
+   "area": "CIO",
+   "word": 74,
+   "bit": 13,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#190 ADR=41BB OM=74/3",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QFLTST",
+   "address": "74.15",
+   "area": "CIO",
+   "word": 74,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#192 ADR=41BB OM=74/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QKT1ST",
+   "address": "74.01",
+   "area": "CIO",
+   "word": 74,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#728"
+   ],
+   "ladder_readers": [
+    "MAIN#10",
+    "MAIN#178"
+   ],
+   "legacy_ref": "SYSBIT#178 ADR=41BB OM=74/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QKT2ST",
+   "address": "74.02",
+   "area": "CIO",
+   "word": 74,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#729"
+   ],
+   "ladder_readers": [
+    "MAIN#10",
+    "MAIN#180"
+   ],
+   "legacy_ref": "SYSBIT#179 ADR=41BB OM=74/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QKTKLAC",
+   "address": "74.03",
+   "area": "CIO",
+   "word": 74,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "1.SİSTEM",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#730"
+   ],
+   "ladder_readers": [
+    "MAIN#11",
+    "MAIN#213",
+    "MAIN#549",
+    "MAIN#554"
+   ],
+   "legacy_ref": "SYSBIT#180 ADR=41BB OM=74/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QMX1AC",
+   "address": "74.04",
+   "area": "CIO",
+   "word": 74,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#741"
+   ],
+   "ladder_readers": [
+    "MAIN#223",
+    "MAIN#743"
+   ],
+   "legacy_ref": "SYSBIT#181 ADR=41BB OM=74/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QMX1KP",
+   "address": "74.05",
+   "area": "CIO",
+   "word": 74,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#742"
+   ],
+   "ladder_readers": [
+    "MAIN#227",
+    "MAIN#743"
+   ],
+   "legacy_ref": "SYSBIT#182 ADR=41BB OM=74/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QMX2AC",
+   "address": "74.06",
+   "area": "CIO",
+   "word": 74,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#183 ADR=41BB OM=74/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QMX2KP",
+   "address": "74.07",
+   "area": "CIO",
+   "word": 74,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#184 ADR=41BB OM=74/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QMXPLOT",
+   "address": "75.00",
+   "area": "CIO",
+   "word": 75,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#193 ADR=41BC OM=75/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QSIREN",
+   "address": "74.08",
+   "area": "CIO",
+   "word": 74,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#744"
+   ],
+   "ladder_readers": [
+    "MAIN#651"
+   ],
+   "legacy_ref": "SYSBIT#185 ADR=41BB OM=74/8",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QSU11AC",
+   "address": "73.14",
+   "area": "CIO",
+   "word": 73,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#731"
+   ],
+   "ladder_readers": [
+    "MAIN#10",
+    "MAIN#175"
+   ],
+   "legacy_ref": "SYSBIT#175 ADR=41BA OM=73/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QSU12AC",
+   "address": "73.15",
+   "area": "CIO",
+   "word": 73,
+   "bit": 15,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#731"
+   ],
+   "ladder_readers": [
+    "MAIN#175"
+   ],
+   "legacy_ref": "SYSBIT#176 ADR=41BA OM=73/1",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QSU21AC",
+   "address": "75.01",
+   "area": "CIO",
+   "word": 75,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#10"
+   ],
+   "legacy_ref": "SYSBIT#194 ADR=41BC OM=75/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QSU22AC",
+   "address": "75.02",
+   "area": "CIO",
+   "word": 75,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#195 ADR=41BC OM=75/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QSUKLAC",
+   "address": "74.00",
+   "area": "CIO",
+   "word": 74,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "1.SİSTEM",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#732"
+   ],
+   "ladder_readers": [
+    "MAIN#11",
+    "MAIN#203",
+    "MAIN#549",
+    "MAIN#554"
+   ],
+   "legacy_ref": "SYSBIT#177 ADR=41BB OM=74/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QTURBOS",
+   "address": "75.14",
+   "area": "CIO",
+   "word": 75,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#207 ADR=41BC OM=75/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QTURDN",
+   "address": "75.10",
+   "area": "CIO",
+   "word": 75,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#203 ADR=41BC OM=75/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QTURKAR",
+   "address": "75.11",
+   "area": "CIO",
+   "word": 75,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#204 ADR=41BC OM=75/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QWB1ST",
+   "address": "73.02",
+   "area": "CIO",
+   "word": 73,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#724"
+   ],
+   "ladder_readers": [
+    "MAIN#11",
+    "MAIN#70",
+    "MAIN#145"
+   ],
+   "legacy_ref": "SYSBIT#163 ADR=41BA OM=73/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QWB1VST",
+   "address": "73.04",
+   "area": "CIO",
+   "word": 73,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#723"
+   ],
+   "ladder_readers": [
+    "MAIN#183"
+   ],
+   "legacy_ref": "SYSBIT#165 ADR=41BA OM=73/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QWB2ST",
+   "address": "73.03",
+   "area": "CIO",
+   "word": 73,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#164 ADR=41BA OM=73/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "QWB2VST",
+   "address": "73.05",
+   "area": "CIO",
+   "word": 73,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "** OUTPUT **",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#166 ADR=41BA OM=73/11",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "SSIREN",
+   "address": "59.14",
+   "area": "CIO",
+   "word": 59,
+   "bit": 14,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#744"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#15 ADR=41AC OM=59/2",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "SU1SKIP",
+   "address": "D647",
+   "area": "D",
+   "word": 647,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47",
+    "MAIN#418"
+   ],
+   "ladder_readers": [
+    "MAIN#416"
+   ],
+   "legacy_ref": "SYSBIT#423 ADR=0588 OM=647/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "SU2SKIP",
+   "address": "D648",
+   "area": "D",
+   "word": 648,
+   "bit": -1,
+   "type": "UINT",
+   "comment": "M TO PLC",
+   "direction_by_ladder": "BIDIRECTIONAL (PC-intended per comment; PLC ladder also writes/clears)",
+   "ladder_writers": [
+    "MAIN#47"
+   ],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#424 ADR=0589 OM=648/",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_BES",
+   "address": "60.02",
+   "area": "CIO",
+   "word": 60,
+   "bit": 2,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#164"
+   ],
+   "ladder_readers": [
+    "MAIN#158",
+    "MAIN#231",
+    "MAIN#725"
+   ],
+   "legacy_ref": "SYSBIT#290 ADR=41AD OM=60/14",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_CM1",
+   "address": "60.03",
+   "area": "CIO",
+   "word": 60,
+   "bit": 3,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#172"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#733",
+    "MAIN#734",
+    "MAIN#735",
+    "MAIN#736"
+   ],
+   "legacy_ref": "SYSBIT#291 ADR=41AD OM=60/13",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_CM2",
+   "address": "60.04",
+   "area": "CIO",
+   "word": 60,
+   "bit": 4,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_INTERNAL_READ_ONLY_BY_LADDER (no writer; likely PC/HMI/input)",
+   "ladder_writers": [],
+   "ladder_readers": [
+    "MAIN#231"
+   ],
+   "legacy_ref": "SYSBIT#292 ADR=41AD OM=60/12",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_CM4",
+   "address": "60.06",
+   "area": "CIO",
+   "word": 60,
+   "bit": 6,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#170"
+   ],
+   "ladder_readers": [
+    "MAIN#231"
+   ],
+   "legacy_ref": "SYSBIT#294 ADR=41AD OM=60/10",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_HID",
+   "address": "60.05",
+   "area": "CIO",
+   "word": 60,
+   "bit": 5,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#117"
+   ],
+   "ladder_readers": [
+    "MAIN#114",
+    "MAIN#231",
+    "MAIN#711"
+   ],
+   "legacy_ref": "SYSBIT#325 ADR=41AF OM=62/11",
+   "evidence": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_KT1",
+   "address": "60.07",
+   "area": "CIO",
+   "word": 60,
+   "bit": 7,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#181"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#728",
+    "MAIN#729"
+   ],
+   "legacy_ref": "SYSBIT#295 ADR=41AD OM=60/9",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_KT2",
+   "address": "60.08",
+   "area": "CIO",
+   "word": 60,
+   "bit": 8,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#171"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#731"
+   ],
+   "legacy_ref": "SYSBIT#296 ADR=41AD OM=60/8",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_KTBS",
+   "address": "60.09",
+   "area": "CIO",
+   "word": 60,
+   "bit": 9,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#75"
+   ],
+   "ladder_readers": [
+    "MAIN#231"
+   ],
+   "legacy_ref": "SYSBIT#297 ADR=41AD OM=60/7",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_MIX",
+   "address": "60.10",
+   "area": "CIO",
+   "word": 60,
+   "bit": 10,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "UNUSED_IN_LADDER",
+   "ladder_writers": [],
+   "ladder_readers": [],
+   "legacy_ref": "SYSBIT#298 ADR=41AD OM=60/6",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_VIB",
+   "address": "60.11",
+   "area": "CIO",
+   "word": 60,
+   "bit": 11,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#184"
+   ],
+   "ladder_readers": [
+    "MAIN#231",
+    "MAIN#721",
+    "MAIN#722",
+    "MAIN#723"
+   ],
+   "legacy_ref": "SYSBIT#299 ADR=41AD OM=60/5",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_WB1",
+   "address": "60.00",
+   "area": "CIO",
+   "word": 60,
+   "bit": 0,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#156"
+   ],
+   "ladder_readers": [
+    "MAIN#143",
+    "MAIN#231",
+    "MAIN#724"
+   ],
+   "legacy_ref": "SYSBIT#288 ADR=41AD OM=60/16",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  },
+  {
+   "name": "TR_WB2",
+   "address": "60.01",
+   "area": "CIO",
+   "word": 60,
+   "bit": 1,
+   "type": "BOOL",
+   "comment": "",
+   "direction_by_ladder": "PLC_TO_PC (ladder writes it)",
+   "ladder_writers": [
+    "MAIN#112"
+   ],
+   "ladder_readers": [
+    "MAIN#109",
+    "MAIN#231",
+    "MAIN#710"
+   ],
+   "legacy_ref": "SYSBIT#289 ADR=41AD OM=60/15",
+   "evidence": "CXT+LEGACY_MATCH",
+   "write_status": "NOT_APPROVED (see PI15004_COMMANDS.md)"
+  }
+ ]
+}

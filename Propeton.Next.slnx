@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/Propeton.Domain/Propeton.Domain.csproj" />
+  <Project Path="src/Propeton.Infrastructure/Propeton.Infrastructure.csproj" />
+  <Project Path="src/Propeton.Desktop/Propeton.Desktop.csproj" />
+  <Project Path="tests/Propeton.SmokeTests/Propeton.SmokeTests.csproj" />
+  <Project Path="tests/Propeton.UiSmoke/Propeton.UiSmoke.csproj" />
+</Solution>

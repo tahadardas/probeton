@@ -1,0 +1,122 @@
+{
+ "PI150-01T": {
+  "Settings": [
+   1579,
+   "d3ea9c381c02adcf"
+  ],
+  "IOTable": [
+   2794,
+   "17e46864d446e4a7"
+  ],
+  "UnitSetup": [
+   1536,
+   "cb8a32fb34e578f8"
+  ],
+  "config": "[DEV]DEV:CJ1M;CLOCK:TRUE;CPU:CPU12;GATE:TRUE;REMOTE:TRUE;UM:UM,0,22528,WORD,RW,1,RAM;[DRVR]PORT:COM1,19200,Even,7,2;[NET]FRAME:540;NET:SYSWAY;TMO:2000;[PROJECT]HANDLE:6;KEY:!D0001;",
+  "plc_name": "ISTON",
+  "hex_blocks": [
+   [
+    1579,
+    "d3ea9c381c02adcf"
+   ],
+   [
+    2794,
+    "17e46864d446e4a7"
+   ],
+   [
+    1536,
+    "cb8a32fb34e578f8"
+   ]
+  ]
+ },
+ "PI150-02T": {
+  "Settings": [
+   1579,
+   "d3ea9c381c02adcf"
+  ],
+  "IOTable": [
+   2794,
+   "17e46864d446e4a7"
+  ],
+  "UnitSetup": [
+   1536,
+   "cb8a32fb34e578f8"
+  ],
+  "config": "[DEV]DEV:CJ1M;CLOCK:TRUE;CPU:CPU12;GATE:TRUE;REMOTE:TRUE;UM:UM,0,22528,WORD,RW,1,RAM;[DRVR]PORT:COM1,19200,Even,7,2;[NET]FRAME:540;NET:SYSWAY;TMO:2000;[PROJECT]HANDLE:6;KEY:!D0001;",
+  "plc_name": "ISTON",
+  "hex_blocks": [
+   [
+    1579,
+    "d3ea9c381c02adcf"
+   ],
+   [
+    2794,
+    "17e46864d446e4a7"
+   ],
+   [
+    1536,
+    "cb8a32fb34e578f8"
+   ]
+  ]
+ },
+ "PI150-03T": {
+  "Settings": [
+   1579,
+   "d3ea9c381c02adcf"
+  ],
+  "IOTable": [
+   2794,
+   "17e46864d446e4a7"
+  ],
+  "UnitSetup": [
+   689,
+   "16ea19d449e10958"
+  ],
+  "config": "[DEV]DEV:CJ1M;CLOCK:TRUE;CPU:CPU12;GATE:TRUE;REMOTE:TRUE;UM:UM,0,22528,WORD,RW,1,RAM;[DRVR]PORT:COM5,19200,Even,7,2;[NET]FRAME:540;NET:SYSWAY;TMO:2000;[PROJECT]HANDLE:6;KEY:!D0001;",
+  "plc_name": "ISTON",
+  "hex_blocks": [
+   [
+    1579,
+    "d3ea9c381c02adcf"
+   ],
+   [
+    2794,
+    "17e46864d446e4a7"
+   ],
+   [
+    689,
+    "16ea19d449e10958"
+   ]
+  ]
+ },
+ "PI150-04T": {
+  "Settings": [
+   1579,
+   "d3ea9c381c02adcf"
+  ],
+  "IOTable": [
+   2794,
+   "68a79bfb01b0ca49"
+  ],
+  "UnitSetup": [
+   1478,
+   "182515ff753d8f69"
+  ],
+  "config": "[DEV]DEV:CJ1M;CLOCK:TRUE;CPU:CPU12;GATE:TRUE;REMOTE:TRUE;UM:UM,0,22528,WORD,RW,1,RAM;[DRVR]PORT:COM5,19200,Even,7,2;[NET]FRAME:540;NET:SYSWAY;TMO:2000;[PROJECT]HANDLE:6;KEY:!D0001;",
+  "plc_name": "ISTON",
+  "hex_blocks": [
+   [
+    1579,
+    "d3ea9c381c02adcf"
+   ],
+   [
+    2794,
+    "68a79bfb01b0ca49"
+   ],
+   [
+    1478,
+    "182515ff753d8f69"
+   ]
+  ]
+ }
+}

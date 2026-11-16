@@ -1,0 +1,59 @@
+{
+ "files": 1666,
+ "total_bytes": 188460679,
+ "by_kind": {
+  "other": 103,
+  "FoxPro table": 135,
+  "FoxPro memo": 6,
+  "PE library": 6,
+  "PE executable": 5,
+  "INI": 17,
+  "image": 249,
+  "PDF": 7,
+  "ActiveX": 1,
+  "audio": 270,
+  "FoxPro index": 18,
+  "backup": 44,
+  "FoxPro report memo": 338,
+  "FoxPro report": 328,
+  "NS-Designer project": 1,
+  "NS-Designer part": 131,
+  "CX-Programmer project": 4,
+  "FoxPro form (compiled)": 3
+ },
+ "duplicate_groups": 347,
+ "files_in_duplicate_groups": 776,
+ "FILES_vs_FILES1": {
+  "identical": 54,
+  "DIFFERENT": 30
+ },
+ "integrity_vs_previous_inventory": {
+  "previous_files": 1654,
+  "current_files": 1666,
+  "changed": [
+   "UTIL/DFOLDS/PANEL/PI150B/SymbolTable.mdb",
+   "UTIL/DFOLDS/PANEL/PI150B/cxd.xtc",
+   "UTIL/DFOLDS/PLC/PI150-01T.bak",
+   "UTIL/DFOLDS/PLC/PI150-01T.cxp",
+   "UTIL/DFOLDS/PLC/PI150-01T.opt",
+   "UTIL/DFOLDS/PLC/PI150-04T.opt"
+  ],
+  "missing": [],
+  "new": [
+   "UTIL/DFOLDS/PANEL/PI150B/SymbolTable301.mdb",
+   "UTIL/DFOLDS/PANEL/PI150B/TestMode.cfg",
+   "UTIL/DFOLDS/PLC/COMAPARE 2-4.csv",
+   "UTIL/DFOLDS/PLC/COMPARE1-4.csv",
+   "UTIL/DFOLDS/PLC/COMPARE3-4.csv",
+   "UTIL/DFOLDS/PLC/Memory1.dat",
+   "UTIL/DFOLDS/PLC/Memory2.dat",
+   "UTIL/DFOLDS/PLC/Memory3.dat",
+   "UTIL/DFOLDS/PLC/Memory5.dat",
+   "UTIL/DFOLDS/PLC/Memory6.dat",
+   "UTIL/DFOLDS/PLC/Memory7.dat",
+   "UTIL/DFOLDS/PLC/Memory8.dat"
+  ]
+ },
+ "newest_mtime": "2026-11-07 10:14:23",
+ "oldest_mtime": "2026-11-05 14:57:07"
+}

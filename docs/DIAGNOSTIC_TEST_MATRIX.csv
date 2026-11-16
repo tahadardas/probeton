@@ -1,0 +1,17 @@
+﻿id,group,test_title,field_verification_plan,historical_symbols,mixer_locked,current_mode,live_commission_status
+belt,السيور الناقلة,فحص جاهزية السير الناقل,تحديد إشارات السير وحالة القواطع والحساسات، ثم مراجعة تغذية وإذن التشغيل مع الفني. لا تحريك من البرنامج.," M2BANT, M2BANTB, MBNTKLT ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+agg_scale,ميزان الركام 1,اختبار ميزان الركام,تحقق من تعريف قراءة الميزان والقيمة المطلوبة والتصفير والانجراف والتسامح وفق خطة معايرة معتمدة.," AG1OLC, AG1IST, AG1TARD, AG1HAS ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+agg_scale_2,ميزان الركام 2,اختبار ميزان الركام الثاني,راجع قنوات الوزن وقراءة الصفر والثبات ومطابقة القياس مع الوزن المرجعي في اختبار ميداني مستقل.," AG2OLC, AG2IST ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+agg_gate,بوابات الركام,اختبار حساسات بوابات الركام,مقارنة مؤشرات الفتح والإغلاق بالمفتاح الحدّي المعتمد؛ لا إرسال أمر فتح أو غلق من شاشة التشخيص.," QAG11AC, IAG11AC ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+cement_scale,ميزان الإسمنت,اختبار ميزان الإسمنت,راجع الصفر والثبات وقيمة الطلب وفروق القراءات بمساعدة فني الوزن؛ لا تشغيل لولب الإسمنت.," CM1OLC, CM1IST, CM1TARD, CM1HAS ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+cement_gate,صوامع وخط الإسمنت,اختبار إشارات مسار الإسمنت,مراجعة حالة الحساسات ومستويات الصوامع وتوصيلات وحدات I/O قبل الاختبار الميداني المؤهّل.," QCM12ST, MCM1ST ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+water_scale,ميزان الماء,اختبار ميزان الماء,مراجعة قراءات قناة الماء والتصفير والتسامح؛ منع فتح صمامات الماء من البرنامج.," SU1OLC, SU1IST, SU1TARD, SU1HAS ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+water_valve,صمامات الماء,اختبار إشارات صمامات الماء,توثيق مواضع صمامات الماء واستجابات الحساسات تحت إشراف الفني، دون فتحها., QSU11AC ,false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+additive_scale,ميزان الإضافات,اختبار ميزان الإضافات,توثيق قنوات الإضافات ودقة الكميات الصغيرة قبل التشغيل التجاري.," KT1OLC, KT1IST, KT1TARD, KT1HAS ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+additive_valve,مضخات الإضافات,اختبار إشارات الإضافات,التحقق من خرائط I/O والسعات والاتجاهات قبل اختبار المضخات بالموقع., QKT1ST ,false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+moisture,الرطوبة,اختبار مستشعرات الرطوبة,تحديد مصدر القيم ووحدة الترميز والمعايرة والتعويض المائي، ثم مقارنة القراءات بعينة مرجعية.," AG1NEM, AG2NEM, NEMYOK ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+safety,سلامة وموانع التشغيل,اختبار إشارات السلامة,الحالات المنطقية الظاهرة لا تثبت سلامة دائرة E-stop الفيزيائية؛ لا اختبار حركة قبل فحص سلامة مستقل.," IACIL, GACIL, MHAZIR, PHAZIR ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+handshake,تسلسل الإنتاج,اختبار إشارات دورة الإنتاج,مطابقة تعريف حالة البدء والطلب والانتقال بين المراحل؛ لا اختبار صبّة حقيقية قبل إثبات منطق تعديل الخلاط.," MURTBAS, MPLCBAS, MUPDATE, MSTART, MURTSON ",false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+mixer,الخلاط المعطل,فحص وضع الخلاط (مقفل),الخلاط معطّل في المجبل؛ يُحظر إعادة تشغيله أو إعادة تفعيل مسار الخلط اعتمادًا على الملف القديم.," MMIXSTR, MMIXSTP, MMIXRES, MIXERON, MIXEROFF ",true,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+comms,بروتوكول الاتصال,فحص مستندات الاتصال,قارن إعدادات Serial وملف Golden Capture والـEnd Code على منصة معزولة؛ لا فتح COM من صفحة التشخيص.,  ,false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL
+db,قاعدة البيانات,اختبار سلامة SQLite,فحص تكامل قاعدة البيانات محليًا دون PLC، مع توثيق نتيجة الفحص.,  ,false,OFFLINE_CANDIDATE,REQUIRES_SITE_APPROVAL

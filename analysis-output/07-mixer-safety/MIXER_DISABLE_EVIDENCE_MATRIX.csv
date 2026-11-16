@@ -1,0 +1,25 @@
+﻿item,PI150-01T,PI150-02T,PI150-03T,PI150-04T
+156.00..156.06 (simulated door-feedback state bits),"10 rungs (28,29,30,31,32,33,34,35...)","10 rungs (28,29,30,31,32,33,34,35...)","10 rungs (20,21,22,23,24,25,26,27...)",0 rungs
+TIM0050 #50 (5.0 s after open command),"2 rungs (30,31)","2 rungs (30,31)","2 rungs (22,23)",0 rungs
+TIM0051 #50 (5.0 s after close command),"2 rungs (34,35)","2 rungs (34,35)","2 rungs (26,27)",0 rungs
+IMX1ON = real input OR 156.03,present,present,present,absent
+IMX1OF = real input OR 156.06,present,present,present,absent
+91.00,"2 rungs (170,171)","2 rungs (176,177)","7 rungs (5,9,10,11,17,168,169)","2 rungs (157,158)"
+191.00,0 rungs,0 rungs,0 rungs,"5 rungs (5,9,10,11,17)"
+96.00,"3 rungs (113,114,115)","3 rungs (120,121,122)","3 rungs (112,113,114)",1 rungs (103)
+96.01,"2 rungs (112,114)","2 rungs (119,121)","2 rungs (111,113)",0 rungs
+196.00,0 rungs,0 rungs,0 rungs,"2 rungs (101,102)"
+196.01,0 rungs,0 rungs,0 rungs,"2 rungs (100,102)"
+MIXER (216.03 subroutine bit),"2 rungs (51,60)","2 rungs (51,60)","2 rungs (43,52)","2 rungs (32,41)"
+MIXERON (86.03),0 rungs,0 rungs,0 rungs,0 rungs
+MIXEROFF (86.06),0 rungs,0 rungs,0 rungs,0 rungs
+MMIXSTR/MMIXSTP/MMIXRES (D589/D590/D585) referenced by ladder,0 rungs,0 rungs,0 rungs,0 rungs
+MMIX1STR/MMIX1STP (123.04/123.05),0 rungs,0 rungs,0 rungs,0 rungs
+IMX1SEC,"7 rungs (28,32,111,567,572,579,732)","7 rungs (28,32,118,573,578,585,745)","7 rungs (20,24,110,565,570,577,746)","5 rungs (99,561,566,573,742)"
+IKAM1SN,"2 rungs (111,731)","2 rungs (118,744)","2 rungs (110,745)","2 rungs (99,741)"
+MMIX1AC,"7 rungs (28,567,568,569,572,573,731)","7 rungs (28,573,574,575,578,579,744)","7 rungs (20,565,566,567,570,571,745)","6 rungs (561,562,563,566,567,741)"
+MMIX1CL,"4 rungs (32,579,580,732)","4 rungs (32,585,586,745)","4 rungs (24,577,578,746)","3 rungs (573,574,742)"
+QMX1AC,"2 rungs (229,731)","3 rungs (235,744,746)","3 rungs (227,745,747)","3 rungs (223,741,743)"
+QMX1KP,"2 rungs (233,732)","3 rungs (239,745,746)","3 rungs (231,746,747)","3 rungs (227,742,743)"
+rungs with OR/AND P_On (forced-true) in MAIN,"6: 71,74,92,111,690,691","5: 71,74,118,696,697","2: 63,110",0: 
+CXT sha256 (first 16),8d002754416d4998,2c8b6b7d7036faef,8f5b76d1ee205e36,52aa48f5589d1a24

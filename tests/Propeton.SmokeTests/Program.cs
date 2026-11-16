@@ -1,0 +1,553 @@
+﻿using Propeton.Infrastructure.Diagnostics;
+using Propeton.Infrastructure.Database;
+using Propeton.Infrastructure.Plc;
+using Propeton.Domain;
+using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
+using Propeton.Infrastructure.Security;
+using Propeton.Infrastructure.Reports;
+
+var errors = new List<string>();
+void Check(bool ok,string description) { Console.WriteLine((ok ? "PASS " : "FAIL ")+description); if(!ok) errors.Add(description); }
+string f=OmronHostLinkCodec.BuildDmReadFrame(0,0,1);
+Check(OmronHostLinkCodec.VerifyFcs(f),"HostLink FCS self check");
+Check(!OmronHostLinkCodec.VerifyFcs(f.Replace("RD", "WD")),"Tampered frame rejected");
+Check(f.StartsWith("@00RD00000001") && f.EndsWith("*\r"),"Read-only frame layout");
+var file=Path.Combine(Path.GetTempPath(),"propeton-smoke-"+Guid.NewGuid().ToString("N")+".sqlite");
+try {
+ var s=new SqlitePlantStore(file);s.Initialize();s.Initialize();
+ Check(s.Count("recipes")==0 && s.Count("production_batches")==0,"Fresh database has no demo recipes or batches");
+ try { PhysicalPlcGuard.RejectUnverifiedCommand("MURTBAS",VerificationStatus.Candidate); errors.Add("Write guard did not reject"); }
+ catch (InvalidOperationException) { Check(true,"Unverified hardware command blocked"); }
+} finally { SqliteConnectionCleanup(file); }
+void SqliteConnectionCleanup(string f) { foreach(var x in new[]{f,f+"-wal",f+"-shm"}) { try{File.Delete(x);}catch{} } }
+
+// ---------- PlcAddress ----------
+Check(PlcAddress.Parse("59.02") == new PlcAddress(PlcArea.Cio,59,2),"Address: CIO bit 59.02");
+Check(PlcAddress.Parse("D576") == new PlcAddress(PlcArea.Dm,576,-1),"Address: DM word D576");
+Check(PlcAddress.Parse("A502.00").Area==PlcArea.Aux && PlcAddress.Parse("CF007").Area==PlcArea.ConditionFlag,"Address: aux and condition-flag areas");
+Check(!PlcAddress.TryParse("59.16",out _) && !PlcAddress.TryParse("X12",out _) && !PlcAddress.TryParse("",out _),"Address: invalid forms rejected");
+Check(PlcAddress.Parse("59.05").ToString()=="59.05" && PlcAddress.Parse("D1416").ToString()=="D1416","Address: round trip");
+Check(PlcAddress.FromLegacyCioBit(59,16).ToString()=="59.00" && PlcAddress.FromLegacyCioBit(59,11).ToString()=="59.05","Address: legacy MSB-first bit mapping");
+// ---------- Tag catalog (read from CXT export) ----------
+var cat = TagCatalog.LoadEmbedded();
+Check(cat.Tags.Count==2208,"Catalog: 2208 named PLC symbols");
+Check(cat.Get("MURTBAS").Address.ToString()=="D576" && cat.Get("MURTBAS").DataType=="UINT","Catalog: MURTBAS = D576 UINT");
+Check(cat.Get("MURTSON").Address.ToString()=="59.00" && cat.Get("MPLCBAS").Address.ToString()=="59.02" && cat.Get("MUPDATE").Address.ToString()=="59.05","Catalog: handshake bits");
+Check(cat.Get("AG1BUF").WordCount==2 && cat.Get("BCD208").IsBcd,"Catalog: DINT is 2 words, BCD flagged");
+Check(cat.Tags.All(t=>!t.WriteAllowed),"Catalog: no tag is write-enabled");
+Check(cat.Tags.Count(t=>t.Direction==TagDirection.PcToPlcPerPlcComment)==75,"Catalog: 75 tags commented 'M TO PLC' in the PLC project");
+Check(cat.Tags.Count(t=>t.Evidence==TagEvidence.CxtAndLegacyMatch)==258,"Catalog: 258 tags match legacy name+address");
+int legacyOk=0,legacyChecked=0;
+foreach(var t in cat.Tags.Where(t=>t.Evidence==TagEvidence.CxtAndLegacyMatch && t.LegacyReference!=null)){
+  var m=Regex.Match(t.LegacyReference!,@"OM=(\d+)/(\d*)"); if(!m.Success) continue; legacyChecked++;
+  var expected = m.Groups[2].Value.Length>0 ? PlcAddress.FromLegacyCioBit(int.Parse(m.Groups[1].Value),int.Parse(m.Groups[2].Value)) : new PlcAddress(PlcArea.Dm,int.Parse(m.Groups[1].Value),-1);
+  if(expected==t.Address) legacyOk++;
+}
+Check(legacyChecked==258 && legacyOk==258,"Catalog: legacy OM_ADR/OM_BITNUM rule reproduces all 258 matched addresses");
+// ---------- Equipment diagnostics — historical reference only, never live PLC ----------
+var reference04 = EquipmentDiagnostics.LoadHistorical04TAddresses();
+Check(reference04["M2BANT"] == "D604" && reference04["AG1OLC"] == "D128" && reference04["MMIXSTR"] == "D589",
+    "Diagnostics: exact sample addresses extracted from historical PI150-04T CXT");
+Check(EquipmentDiagnostics.Catalog.Any(d => d.Id=="belt") && EquipmentDiagnostics.Catalog.Any(d => d.Id=="agg_scale") &&
+      EquipmentDiagnostics.Catalog.Any(d => d.Id=="safety") && EquipmentDiagnostics.Catalog.Any(d => d.Id=="mixer"),
+    "Diagnostics: conveyor, weighing, safety and disabled mixer covered");
+{ var ws = new WeightScale(0.28125m, 0.046875m, 0.028125m, 0m, 1);
+  Check(ws.ToUnits(WeightKind.Aggregate, 432) == 1536 && ws.ToUnits(WeightKind.Cement, 55) == 1173 && ws.ToUnits(WeightKind.Water, 27) == 960 && ws.ToUnits(WeightKind.Additive, 5) is null,
+    "Weights: kg -> PLC words per scale (432kg=1536, 55kg=1173, 27kg=960; uncalibrated scale falls back)");
+  Check(ws.ToKg(WeightKind.Aggregate, 1536) == 432m && ws.ToKg(WeightKind.Cement, 1173) == 54.984375m && Math.Round(ws.ToKg(WeightKind.Water, 568), 0) == 16m && WeightScale.KindOf("DARACM1") == WeightKind.Cement && WeightScale.KindOf("AG1DARA") == WeightKind.Aggregate && WeightScale.KindOf("SU1OLC") == WeightKind.Water,
+    "Weights: PLC words -> kg (1536=432kg, 568 water=16kg) and tag kinds"); }
+Check(EquipmentDiagnostics.Catalog.All(d => d.SymbolNames.All(reference04.ContainsKey)), "Diagnostics: every listed symbol exists in 04T reference");
+Check(EquipmentDiagnostics.CheckHistoricalDefinition(EquipmentDiagnostics.Catalog.Single(d=>d.Id=="mixer"),cat,reference04).Verdict==DiagnosticVerdict.MixerOutOfService,
+    "Diagnostics: PC mixer commands stay disabled (mixer runs from the PLC ladder)");
+Check(EquipmentDiagnostics.CheckHistoricalDefinition(EquipmentDiagnostics.Catalog.Single(d=>d.Id=="belt"),cat,reference04).Verdict==DiagnosticVerdict.HistoricalSymbolMatch,
+    "Diagnostics: historical symbol comparison (explicitly not a hardware test)");
+var diagdb=Path.Combine(Path.GetTempPath(),"propeton-diag-"+Guid.NewGuid().ToString("N")+".sqlite");
+try {
+ var s = new SqlitePlantStore(diagdb); s.Initialize();
+ var e=EquipmentDiagnostics.CheckHistoricalDefinition(EquipmentDiagnostics.Catalog.Single(d=>d.Id=="belt"),cat,reference04);
+ s.RecordOfflineDiagnostic(e);
+ Check(s.Count("equipment_diagnostic_runs")==1, "Diagnostics: results audited in SQLite");
+ bool rejected=false;
+ try { s.RecordOfflineDiagnostic(e with { PhysicalTestPerformed=true }); }catch(InvalidOperationException){rejected=true;}
+ Check(rejected, "Diagnostics: offline audit does not accept an asserted physical test");
+} finally { SqliteConnectionCleanup(diagdb); }
+
+// ---------- Batch state machine on ladder simulator ----------
+async Task<(List<BatchState> states,BatchStateMachine sm,LadderSimulatedPlc plc)> RunScenario(LadderScenario sc,int ticks){
+  var plc=new LadderSimulatedPlc(cat,sc); var rd=new BatchSignalReader(plc,cat); var sm=new BatchStateMachine(); var seen=new List<BatchState>();
+  sm.Transitioned+=t=>seen.Add(t.To); var now=DateTimeOffset.UtcNow;
+  plc.RequestStart();
+  for(int i=0;i<ticks;i++){ sm.Observe(await rd.ReadAsync(),now.AddSeconds(i)); plc.Tick(); }
+  sm.Observe(await rd.ReadAsync(),now.AddSeconds(ticks)); return (seen,sm,plc);
+}
+var normal=await RunScenario(new LadderScenario(),24);
+Check(string.Join(",",normal.states)=="StartRequested,Started,Running,Ended,Completed,Idle","Batch: 04T sequence (MURTSON before MURTBIT, PC reset clears) observed in order");
+Check(!normal.states.Contains(BatchState.Discharged),"Batch: 04T never shows MURTBIT without MURTSON");
+Check(normal.sm.NextBatchRequests==1,"Batch: exactly one MUPDATE next-batch request counted");
+var waiting=await RunScenario(new LadderScenario(WaitAtTick:4,WaitTicks:3),24);
+Check(waiting.states.Contains(BatchState.Waiting) && waiting.states.SkipWhile(x=>x!=BatchState.Waiting).Skip(1).First()==BatchState.Running && waiting.states.Contains(BatchState.Ended) && waiting.sm.State==BatchState.Idle,"Batch: wait (MPLCBEK) then resume then end then PLC clears after PC reset");
+var nomix=await RunScenario(new LadderScenario(MixerFeedback:false,AutoResetAfterEnd:false),24);
+Check(nomix.states.Contains(BatchState.Ended) && !nomix.states.Contains(BatchState.Completed) && nomix.sm.State==BatchState.Ended,"Mixer: without door-closed feedback MURTBIT never sets (MAIN#582); a PC that waits for it would hang - field verification needed");
+{ // connection loss: never auto-complete
+  var plc=new LadderSimulatedPlc(cat,new LadderScenario(AutoResetAfterEnd:false)); var rd=new BatchSignalReader(plc,cat); var sm=new BatchStateMachine(); var t0=DateTimeOffset.UtcNow;
+  plc.RequestStart(); for(int i=0;i<4;i++){ sm.Observe(await rd.ReadAsync(),t0); plc.Tick(); }
+  Check(sm.State==BatchState.Running,"Batch: running before link loss");
+  plc.SetLink(false); sm.Observe(await rd.ReadAsync(),t0);
+  Check(sm.State==BatchState.UnknownUntilReconciled,"Batch: stale signals -> UnknownUntilReconciled");
+  for(int i=0;i<30;i++) plc.Tick(); // PLC finishes while the link is down
+  plc.SetLink(true); sm.Observe(await rd.ReadAsync(),t0);
+  Check(sm.State==BatchState.UnknownUntilReconciled,"Batch: link back does not auto-resume or auto-complete");
+  sm.Reconcile(await rd.ReadAsync(),t0); Check(sm.State==BatchState.Completed,"Batch: explicit reconcile reads the real PLC state");
+  plc.SetLink(false); bool threw=false; try{ sm.Reconcile(await rd.ReadAsync(),t0);}catch(InvalidOperationException){threw=true;}
+  Check(threw,"Batch: reconcile refuses a stale reading");
+}
+Check(typeof(ITagReader).GetMethods().All(m=>!m.Name.Contains("Write",StringComparison.OrdinalIgnoreCase)),"Safety: ITagReader has no write member");
+Check(new[]{typeof(LadderSimulatedPlc),typeof(BatchSignalReader)}.SelectMany(t=>t.GetMethods()).All(m=>!m.Name.StartsWith("Write",StringComparison.Ordinal)),"Safety: no public Write* methods in PLC layer");
+// ---------- SQLite migrations / catalog import ----------
+var f2=Path.Combine(Path.GetTempPath(),"propeton-mig-"+Guid.NewGuid().ToString("N")+".sqlite");
+try {
+  var s2=new SqlitePlantStore(f2); var r1=s2.Initialize();
+  Check(s2.SchemaVersion()==SqliteMigrator.LatestVersion && r1.Applied.SequenceEqual(new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18}),"Migrations: fresh database reaches latest version");
+  var r2=s2.Initialize(); Check(r2.Applied.Count==0,"Migrations: second run applies nothing");
+  Check(s2.ImportTagCatalog(cat,"CXT:PI150-04T")==2208 && s2.Count("plc_tags")==2208,"Import: 2208 tags stored");
+  s2.ImportTagCatalog(cat,"CXT:PI150-04T"); Check(s2.Count("plc_tags")==2208,"Import: idempotent");
+  var hit=s2.SearchTags("MURTSON"); Check(hit.Any(h=>h.Name=="MURTSON" && h.Address=="59.00"),"Import: tag searchable with address");
+  bool blocked=false;
+  using(var raw=new SqliteConnection("Data Source="+f2)){ raw.Open(); using var cmd=raw.CreateCommand(); cmd.CommandText="UPDATE plc_tags SET access_policy='READ_WRITE' WHERE nickname='MURTBAS'";
+    try{cmd.ExecuteNonQuery();}catch(SqliteException){blocked=true;} }
+  Check(blocked,"Safety: database trigger refuses write access policy on tags");
+  s2.RecordBatchTransition(null,new BatchTransition(DateTimeOffset.UtcNow,BatchState.Idle,BatchState.Started,"test"),"SIMULATOR","Simulator");
+  Check(s2.GetBatchTransitions().Count==1,"Batch events persisted");
+  bool badSrc=false; try{ s2.RecordBatchTransition(null,new BatchTransition(DateTimeOffset.UtcNow,BatchState.Idle,BatchState.Started,"x"),"PC_COMMAND","x"); }catch(ArgumentException){badSrc=true;}
+  Check(badSrc,"Safety: transition source limited to SIMULATOR/PLC_OBSERVED");
+  var bk=Path.Combine(Path.GetTempPath(),"propeton-bk-"+Guid.NewGuid().ToString("N")+".sqlite"); s2.Backup(bk);
+  Check(new SqlitePlantStore(bk).Count("plc_tags")==2208,"Backup: online backup holds the same data and passes integrity_check");
+  foreach(var x in new[]{bk,bk+"-wal",bk+"-shm"}){try{File.Delete(x);}catch{}}
+} finally { foreach(var x in new[]{f2,f2+"-wal",f2+"-shm"}){try{File.Delete(x);}catch{}} }
+// upgrade an old v1 database that already contains data
+var f3=Path.Combine(Path.GetTempPath(),"propeton-old-"+Guid.NewGuid().ToString("N")+".sqlite");
+try {
+  using(var old=new SqliteConnection("Data Source="+f3)){ old.Open();
+    using var rs=typeof(SqlitePlantStore).Assembly.GetManifestResourceStream("Propeton.Infrastructure.Database.schema.sql")!; using var sr=new StreamReader(rs);
+    using var c1=old.CreateCommand(); c1.CommandText=sr.ReadToEnd()+"; INSERT INTO schema_migrations(version) VALUES(1); INSERT INTO recipes(code,name,aggregates_kg_m3,cement_kg_m3,water_kg_m3,additive_g_m3,is_demo,created_at) VALUES('OLD-1','old',1,1,1,0,0,CURRENT_TIMESTAMP); INSERT INTO production_batches(number,recipe_code,quantity_m3_milli,status,created_at,is_demo) VALUES('SIM-X','SIM-C25',1000,'SIMULATED',CURRENT_TIMESTAMP,1); INSERT INTO batch_phases(batch_id,phase,started_at,source) VALUES(1,'x',CURRENT_TIMESTAMP,'SIM');"; c1.ExecuteNonQuery(); }
+  SqliteConnection.ClearAllPools();
+  var s3=new SqlitePlantStore(f3); var up=s3.Initialize();
+  Check(up.Applied.SequenceEqual(new[]{2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18}) && up.BackupFile!=null && File.Exists(up.BackupFile),"Migrations: upgrade of existing database takes a backup first");
+  Check(s3.GetRecipes().Any(r=>r.Code=="OLD-1") && !s3.GetRecipes().Any(r=>r.Code=="SIM-C25"),"Migrations: existing data preserved, demo recipe purged");
+  if(up.BackupFile!=null) foreach(var x in new[]{up.BackupFile}){try{File.Delete(x);}catch{}}
+} finally { SqliteConnection.ClearAllPools(); foreach(var x in new[]{f3,f3+"-wal",f3+"-shm"}){try{File.Delete(x);}catch{}} }
+
+// upgrade v12 counter semantics: old batches_done meant "start sent"; v13 rebuilds actual completion from consumption
+var f13=Path.Combine(Path.GetTempPath(),"propeton-v12-"+Guid.NewGuid().ToString("N")+".sqlite");
+try {
+  using(var old=new SqliteConnection("Data Source="+f13)){ old.Open(); using var q=old.CreateCommand();
+    q.CommandText=@"CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+INSERT INTO schema_migrations(version) VALUES(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12);
+CREATE TABLE live_batches(id INTEGER PRIMARY KEY,batches_requested INTEGER NOT NULL,batches_done INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE batch_consumption(id INTEGER PRIMARY KEY,live_batch_id INTEGER,batch_no INTEGER,status TEXT,started_at TEXT);
+CREATE TABLE recipe_forms(id INTEGER PRIMARY KEY,number INTEGER);
+INSERT INTO live_batches(id,batches_requested,batches_done) VALUES(1,3,2);
+INSERT INTO batch_consumption(live_batch_id,batch_no,status) VALUES(1,1,'COMPLETE');"; q.ExecuteNonQuery(); }
+  SqliteConnection.ClearAllPools(); var s13=new SqlitePlantStore(f13); var m13=s13.Initialize();
+  using var check13=new SqliteConnection("Data Source="+f13); check13.Open(); using var q13=check13.CreateCommand(); q13.CommandText="SELECT batches_started||','||batches_done FROM live_batches WHERE id=1";
+  Check(m13.Applied.SequenceEqual(new[]{13,14,15,16,17,18}) && Convert.ToString(q13.ExecuteScalar())=="2,1","Migrations: v13 preserves started=2 and rebuilds completed=1 from durable records");
+} finally { SqliteConnection.ClearAllPools(); foreach(var x in new[]{f13,f13+"-wal",f13+"-shm",f13+".pre-v13.bak"}){try{File.Delete(x);}catch{}} }
+
+// ---------- Settings & notifications ----------
+var f4=Path.Combine(Path.GetTempPath(),"propeton-set-"+Guid.NewGuid().ToString("N")+".sqlite");
+try {
+  var s4=new SqlitePlantStore(f4); s4.Initialize(); var set=new SettingsService(s4);
+  { var fine=Propeton.Infrastructure.Plc.RecipeDownloadPlan.ParamsFrom(set); int exp=(int)(Propeton.Infrastructure.Database.WeightScaleSettings.Read(set).ToUnits(Propeton.Domain.WeightKind.Aggregate,200m) ?? 200m*set.GetInt("recipe.plc_weight_scale"));
+    Check(exp>0 && Enumerable.Range(482,6).All(w=>fine.ParamWords[w]==exp),"Recipe: fine-weighing D482..D487 default = legacy 200 kg in scale units (0 kept both aggregate gates open to the target -> overweight)"); }
+  Check(SettingsCatalog.All.Select(x=>x.Key).Distinct().Count()==SettingsCatalog.All.Count,"Settings: keys unique");
+  Check(SettingsCatalog.All.All(d=>SettingsCatalog.Validate(d,d.Default)==null),"Settings: every default is valid");
+  {
+    var shown=SettingsCatalog.All.Where(d=>!SettingsLayout.IsHidden(d)).ToList();
+    Check(shown.All(d=>SettingsLayout.Place(d) is not null),"Layout: every setting is placed");
+    Check(shown.All(d=>SettingsLayout.Place(d)!.Value.Section<SettingsLayout.Sections.Count-1),"Layout: nothing falls into the catch-all section ("+string.Join(",",shown.Where(d=>SettingsLayout.Place(d)!.Value.Section==SettingsLayout.Sections.Count-1).Select(d=>d.Key))+")");
+    Check(SettingsCatalog.All.Where(d=>d.Key.StartsWith("plc.time.d")).All(d=>SettingsLayout.Place(d)!.Value.Section==0)&&SettingsCatalog.All.Where(d=>d.Key.StartsWith("backup.")).All(d=>SettingsLayout.Place(d)!.Value.Section==1),"Layout: PLC time words are in the times section, backup schedule in the schedules section");
+    Check(new[]{"عام","الإنتاج","الوزن والتفاوت","السيلوهات والمواد","الاتصال بالـPLC","الخلاط","الإشعارات والتنبيهات","العرض","النسخ الاحتياطي","الأمان","أزمنة PLC","المخزون والصيانة","الربط الخارجي (قراءة فقط)"}.All(c=>SettingsLayout.SectionOfCategory(c)>=0),"Layout: every old category name (menu links) still opens a section");
+  }
+  Check(set.Set("production.mix_time_s","90")==null && set.GetInt("production.mix_time_s")==90,"Settings: valid change persisted");
+  Check(set.Set("production.mix_time_s","9999")!=null && set.GetInt("production.mix_time_s")==90,"Settings: out-of-range rejected, value kept");
+  Check(set.Set("production.mix_time_s","abc")!=null,"Settings: non-numeric rejected");
+  Check(set.Set("plc.mode","Simulator")!=null && set.Get("plc.mode")=="Control" && set.Set("plc.mode","ReadOnly")==null && set.Get("plc.mode")=="ReadOnly","Safety: plc.mode accepts only ReadOnly/Control (no simulator mode)");
+  Check(set.Set("mixer.status","MIXER_ENABLED")!=null && set.Get("mixer.status")=="MIXER_IN_SERVICE","Safety: mixer status cannot be changed");
+  Check(set.Set("plc.baud","12345")!=null,"Settings: choice must be from list");
+  var set2=new SettingsService(s4); Check(set2.GetInt("production.mix_time_s")==90,"Settings: survive restart");
+  Check(s4.GetSettingAudit().Any(a=>a.Key=="production.mix_time_s" && a.New=="90" && a.Old=="45"),"Settings: change audited with old/new value");
+  set.Reset("production.mix_time_s"); Check(set.GetInt("production.mix_time_s")==45,"Settings: reset to default");
+  var json=set.ExportJson(); Check(!json.Contains("mixer.status"),"Settings: locked keys not exported");
+  Check(set.ImportJson("{\"format\":\"propeton-settings-v1\",\"values\":{\"production.mix_time_s\":\"70\",\"mixer.status\":\"MIXER_ENABLED\"}}").Count>0 && set.GetInt("production.mix_time_s")==45,"Settings: import is all-or-nothing and refuses locked keys");
+  Check(set.ImportJson("{\"format\":\"propeton-settings-v1\",\"values\":{\"production.mix_time_s\":\"70\"}}").Count==0 && set.GetInt("production.mix_time_s")==70,"Settings: valid import applied");
+  var snap=new PlantSnapshot(DateTimeOffset.UtcNow,false,"SIMULATOR",ProductionPhase.Idle,0,0,0,0,1765,0,"");
+  var ctx=new AlarmContext(true,"PI150-04T",100m,null,7,false);
+  var al=AlarmRules.Evaluate(snap,ctx);
+  Check(al.Any(a=>a.Code=="MIXER_UNVERIFIED") && al.Any(a=>a.Code=="PROFILE_04T_RISK") && al.Any(a=>a.Code=="BACKUP_OLD"),"Alarms: standing warnings (mixer, 04T risk, backup)");
+  Check(!AlarmRules.Evaluate(snap,ctx with{ReferenceProfile="PI150-01T"}).Any(a=>a.Code=="PROFILE_04T_RISK"),"Alarms: 04T risk only for 04T");
+  Check(AlarmRules.Evaluate(snap with{Phase=ProductionPhase.UnknownUntilReconciled},ctx).Any(a=>a.Code=="BATCH_UNKNOWN" && a.Severity==Severity.Critical),"Alarms: UnknownUntilReconciled is critical");
+  Check(AlarmRules.Evaluate(snap,ctx with{AggregateSplitSum=90m}).Any(a=>a.Code=="SETTINGS_SPLIT_SUM"),"Alarms: split sum != 100 flagged");
+  var live=snap with{Connected=true,Mode="LIVE"};
+  Check(OperationalNotificationRules.EvaluateTransition(snap,live).Single().Code=="PLC_CONNECTED","Notifications: reconnect produces one operator event");
+  Check(OperationalNotificationRules.EvaluateTransition(live,live with{Phase=ProductionPhase.Preparing}).Single().Code=="BATCH_STARTED","Notifications: batch start is announced");
+  Check(OperationalNotificationRules.EvaluateTransition(live with{Phase=ProductionPhase.Weighing},live with{Phase=ProductionPhase.Paused}).Single() is {Code:"BATCH_PAUSED",Severity:Severity.Warning},"Notifications: pause is a warning");
+  Check(OperationalNotificationRules.EvaluateTransition(live with{Phase=ProductionPhase.Paused},live with{Phase=ProductionPhase.Weighing}).Single().Code=="BATCH_RESUMED","Notifications: resume explicitly says the same batch continues");
+  var fresh1=s4.SyncAlarms(al); var fresh2=s4.SyncAlarms(al);
+  Check(fresh1.Count==al.Count && fresh2.Count==0,"Notifications: new alarms reported once");
+  Check(s4.GetNotifications(true).All(n=>n.Occurrences==2),"Notifications: repeat increments counter, no duplicate rows");
+  Check(s4.UnacknowledgedCount()==al.Count && s4.AcknowledgeNotification((int?)null,"t")==al.Count && s4.UnacknowledgedCount()==0,"Notifications: acknowledge");
+  var eventId=s4.RecordNotificationEvent(new DesiredAlarm("TEST_EVENT",Severity.Info,"اكتملت العملية","حُفظت بنجاح"));
+  Check(s4.GetNotifications(false).Any(n=>n.Id==eventId && !n.Active && n.Title.Contains("اكتملت")) && s4.UnacknowledgedCount()==0,"Notifications: transient events are Arabic-safe history and never count as active alarms");
+  s4.SyncAlarms(new List<DesiredAlarm>()); Check(s4.GetNotifications(true).Count==0 && s4.GetNotifications(false).Count==al.Count+1,"Notifications: cleared alarms and transient events stay in history");
+} finally { SqliteConnection.ClearAllPools(); foreach(var x in new[]{f4,f4+"-wal",f4+"-shm"}){try{File.Delete(x);}catch{}} }
+
+// ---------- legacy INI import ----------
+var ini=LegacyIni.Parse("[CPU]\r\nMark=OMRON\r\n[OMRON]\r\nPort=6\r\nSettings=19200,E,7,2\r\nInBufferSize=16384\r\nOutBufferSize=8192\r\nCheckFreq=3000\r\nDelayBeforeStart=100\r\nSeqDelay=100\r\nWaitInComingDataDelay=25000\r\nAdres=00\r\nDHigh=65536\r\nDLow=32767\r\n[TIMER]\r\nAnimasyon=3000\r\n[Sirket]\r\nAdi=PI150B 1\r\n");
+Check(ini.Values["plc.com_port"]=="COM6" && ini.Values["plc.baud"]=="19200" && ini.Values["plc.parity"]=="E" && ini.Values["plc.data_bits"]=="7" && ini.Values["plc.stop_bits"]=="2" && ini.Values["plc.unit_no"]=="0","Legacy INI: [OMRON] port and serial parameters parsed");
+Check(SettingsCatalog.All.Where(d=>ini.Values.ContainsKey(d.Key)).All(d=>d.Default==ini.Values[d.Key]),"Legacy INI: catalog defaults equal the values PROBETON.INI uses");
+Check(LegacyIni.Parse("[OMRON]\r\nSettings=19200,X,7,2\r\n").Notes.Any(n=>n.Contains("plc.parity")),"Legacy INI: invalid value rejected with a note");
+
+// ---------- Host Link read-only gateway (tested against a SIMULATED device only) ----------
+{
+  string c1=HostLink.BuildRead(0,HostLinkArea.Dm,576,1);
+  byte x=0; foreach(char ch in c1[..^4]) x^=(byte)ch;
+  Check(c1.StartsWith("@00RD05760001") && c1.EndsWith(x.ToString("X2")+"*\r"),"HostLink: RD frame layout and FCS (XOR of all chars from '@')");
+  Check(HostLink.IsReadOnlyCommandFrame(c1,out _) && HostLink.IsReadOnlyCommandFrame(HostLink.BuildRead(0,HostLinkArea.Cio,59,1),out _),"HostLink guard: RD/RR accepted");
+  foreach(var bad in new[]{"@00WD05760001","@00WR00590001","@00SC02","@00KS","@00MM","@00FA0000000000101","@00RR0059000"})
+    Check(!HostLink.IsReadOnlyCommandFrame(OmronHostLinkCodec.AddFcs(bad),out _),"HostLink guard: refuses "+bad[3..5]);
+  Check(!HostLink.IsReadOnlyCommandFrame(c1.Replace("RD","WD"),out _),"HostLink guard: refuses tampered frame (bad FCS)");
+  var cat2=TagCatalog.LoadEmbedded();
+  var plc=new LoopbackPlc(); plc.Mem[(HostLinkArea.Dm,576)]=7; plc.Mem[(HostLinkArea.Cio,59)]=0b100;
+  var rd=new HostLinkTagReader(plc,cat2,0,TimeSpan.FromMilliseconds(200));
+  var vals=await rd.ReadAsync(new[]{"MURTBAS","MPLCBAS","MSTART"});
+  Check(vals["MURTBAS"].Value==7 && vals["MPLCBAS"].Value==1 && vals["MSTART"].Value==0 && vals["MURTBAS"].Quality==SignalQuality.Fresh,"Gateway: reads DM word and CIO bits through Host Link frames");
+  Check(plc.Sent.All(f=>HostLink.IsReadOnlyCommandFrame(f,out _)) && plc.Sent.Count==2,"Gateway: only read frames sent; word 59 read once for two bits");
+  plc.Mode=LoopbackPlc.Failure.Timeout; var before=plc.Sent.Count; var v2=await rd.ReadAsync(new[]{"MURTBAS"});
+  Check(v2["MURTBAS"].Quality==SignalQuality.Stale && v2["MURTBAS"].Value==7 && plc.Sent.Count==before+1,"Gateway: timeout -> Stale last value, exactly one attempt (no auto-retry)");
+  var rd2=new HostLinkTagReader(plc,cat2,0,TimeSpan.FromMilliseconds(200)); var v3=await rd2.ReadAsync(new[]{"MURTBAS"});
+  Check(v3["MURTBAS"].Quality==SignalQuality.Unverified && rd2.LastError!=null,"Gateway: first-ever failure -> Unverified, error kept");
+  plc.Mode=LoopbackPlc.Failure.BadFcs; Check((await rd.ReadAsync(new[]{"MURTBAS"}))["MURTBAS"].Quality!=SignalQuality.Fresh,"Gateway: corrupted response rejected");
+  plc.Mode=LoopbackPlc.Failure.EndCode04; Check((await rd.ReadAsync(new[]{"MURTBAS"}))["MURTBAS"].Quality!=SignalQuality.Fresh && rd.LastError!.Contains("04"),"Gateway: PLC end code error surfaced");
+  bool refused=false; try{ SerialTransportFactory.CreateApprovedReadOnly(new SerialSettings("COM6",19200,'E',7,2),new ReadOnlyApproval("","","",DateTimeOffset.UtcNow)); }catch(InvalidOperationException){refused=true;}
+  Check(refused,"Safety: real serial transport impossible without complete engineer approval");
+  bool wr=false; try{ await new ReadOnlyGuardedTransport(plc).ExchangeAsync(OmronHostLinkCodec.AddFcs("@00WD05760001"),TimeSpan.FromMilliseconds(50)); }catch(InvalidOperationException){wr=true;}
+  Check(wr,"Safety: guarded transport throws on a write frame before it reaches the line");
+  var (fr,rem,gb)=HostLink.SplitFrames("xx"+c1+"@00RD00"+c1);
+  Check(fr.Count==2 && gb>=2,"HostLink: stream splitter drops garbage and truncated frame");
+  // capture analysis (SYNTHETIC data built by the test, not a real capture)
+  string wrf=OmronHostLinkCodec.AddFcs("@00WD05760001"); string Hx(string f)=>string.Join(" ",f.Select(ch=>((int)ch).ToString("X2")));
+  string rsp=OmronHostLinkCodec.AddFcs("@00RD000007");
+  string csv="# SYNTHETIC\n100,PC>PLC,"+Hx(c1)+"\n130,PLC>PC,"+Hx(rsp)+"\n200,PC>PLC,"+Hx(wrf);
+  var rep=SerialCaptureParser.Parse("synthetic.csv",csv);
+  Check(rep.Frames.Count==3 && rep.Commands.Count(c=>c.Frame.IsReadCommand)==1 && rep.NonReadCommands.Count()==1 && rep.Latencies().SequenceEqual(new[]{30.0}),"Capture: tap CSV decoded, write-like command flagged, latency measured");
+  var pm="1\t0.00100000\tprobeton.exe\tIRP_MJ_WRITE\tSerial0\tLength "+c1.Length+": "+Hx(c1)+"\n2\t0.04000000\tprobeton.exe\tIRP_MJ_READ\tSerial0\tLength "+rsp.Length+": "+Hx(rsp)+"\n3\t0.0\tprobeton.exe\tIOCTL_SERIAL_SET_BAUD_RATE\tSerial0\tRate: 19200";
+  var rep2=SerialCaptureParser.Parse("pm.log",pm);
+  Check(rep2.Frames.Count==2 && rep2.SerialNotes.Any(n=>n.Contains("19200")) && rep2.ToMarkdown().Contains("RD") && rep2.ToGoldenJson().Contains("frames"),"Capture: Portmon log decoded, baud noted, report/golden export produced");
+}
+// ---------- recipe form / silo selection ----------
+var f5=Path.Combine(Path.GetTempPath(),"propeton-rcp-"+Guid.NewGuid().ToString("N")+".sqlite");
+try {
+  var st=new SqlitePlantStore(f5); st.Initialize();
+  var rf=new RecipeForm(0,st.NextRecipeNumber(),"100","100",new decimal[]{755,320,470,350},new decimal[]{110,0,0,0},215,0,0);
+  Check(rf.TotalKg==2220m,"Recipe: total of the XP photo recipe equals 2220 kg");
+  Check(st.SaveRecipeForm(rf)==null && st.GetRecipeForms().Count==1 && st.GetRecipeForms()[0].TotalKg==2220m,"Recipe: save and reload round-trips");
+  Check(st.SaveRecipeForm(rf with{Number=2})!=null,"Recipe: duplicate code is refused");
+  Check(st.SaveRecipeForm(rf with{Id=0,Number=3,Code="X",WaterKg=-1})!=null && st.SaveRecipeForm(rf with{Id=0,Number=3,Code="X",Name=" "})!=null,"Recipe: negative weight and empty name are refused");
+  var saved=st.GetRecipeForms()[0]; Check(st.SaveRecipeForm(saved with{WaterKg=200})==null && st.GetRecipeForms()[0].WaterKg==200m,"Recipe: update works");
+  st.DeleteRecipeForm(saved.Id); Check(st.GetRecipeForms().Count==0,"Recipe: delete works");
+  Check(st.GetSiloSlots().Count==4 && st.GetSiloSlots().All(x=>!x.Selected && x.Mode=="عادي"),"Silo: four silos, none selected by default");
+  st.SelectSilo(3); Check(st.GetSiloSlots().Count(x=>x.Selected)==1 && st.GetSiloSlots()[2].Selected,"Silo: legacy single-select still clears the others (local only)");
+  st.SetSiloSelected(1,true); st.SetSiloSelected(4,true);
+  Check(st.GetSiloSlots().Where(x=>x.Selected).Select(x=>x.Silo).SequenceEqual(new[]{1,3,4}),"Silo: multiple cement silos can be selected together");
+  st.SetSiloSelected(3,false); Check(st.GetSiloSlots().Where(x=>x.Selected).Select(x=>x.Silo).SequenceEqual(new[]{1,4}),"Silo: one selection can be disabled without clearing the others");
+  var multiCement = new RecipeForm(0,2,"متعدد","MC",new decimal[4],new decimal[]{50,0,25,0},10,0,0);
+  Check(CementSiloPolicy.Validate(multiCement,new HashSet<int>{1,3}) is null && CementSiloPolicy.Validate(multiCement,new HashSet<int>{1})?.Contains("سايلو 3")==true,"Silo: start policy requires every non-zero cement silo to be selected");
+  bool oor=false; try{ st.SelectSilo(5);}catch(ArgumentOutOfRangeException){oor=true;} Check(oor,"Silo: out-of-range silo rejected");
+} finally { try{File.Delete(f5);}catch{} }
+// ---------- master data (قيد الدخول) ----------
+var f6=Path.Combine(Path.GetTempPath(),"propeton-mst-"+Guid.NewGuid().ToString("N")+".sqlite");
+try {
+  var ms=new SqlitePlantStore(f6); ms.Initialize(); string? me;
+  Dictionary<string,string> V(params (string,string)[] kv)=>kv.ToDictionary(x=>x.Item1,x=>x.Item2);
+  Check(MasterCatalog.All.Count==8 && MasterCatalog.All.All(e=>e.Fields.Length>=3),"Master: eight legacy entities defined from the manual");
+  Check(ms.SaveMaster("customer",null,V(("code","C1"),("name","")),out me)==null && me!=null,"Master: required name enforced");
+  Check(ms.SaveMaster("customer",null,V(("code","C1"),("name","زبون")),out me)=="C1" && me==null,"Master: customer saved");
+  Check(ms.SaveMaster("customer",null,V(("code","C1"),("name","آخر")),out me)==null && me!=null,"Master: duplicate code refused");
+  Check(ms.SaveMaster("site",null,V(("code","S1"),("name","موقع"),("customer","NOPE")),out me)==null && me!=null,"Master: dangling reference refused");
+  Check(ms.SaveMaster("site",null,V(("code","S1"),("name","موقع"),("customer","C1")),out me)=="S1","Master: site with valid customer saved");
+  Check(ms.SaveMaster("driver",null,V(("code","D1"),("name","سائق"),("active","1")),out me)=="D1","Master: driver saved");
+  Check(ms.SaveMaster("truck",null,V(("number","12345"),("capacity","7.5"),("active","1"),("driver","D1")),out me)=="1" && ms.SaveMaster("truck",null,V(("number","999"),("capacity","6")),out me)=="2","Master: auto-coded trucks get 1,2");
+  Check(ms.SaveMaster("truck",null,V(("number","1"),("capacity","-3")),out me)==null && ms.SaveMaster("truck",null,V(("number","1"),("capacity","abc")),out me)==null,"Master: negative/non-numeric capacity refused");
+  var o=ms.SaveMaster("order",null,V(("date","2026-11-07"),("customer","C1"),("site","S1"),("required_m3","30"),("delivered_m3","999"),("driver","D1")),out me);
+  Check(o=="1" && ms.ListMaster("order")[0].Values["delivered_m3"]=="","Master: read-only delivered_m3 cannot be set by the user");
+  Check(ms.SaveMaster("order",null,V(("date","07/11/2026"),("customer","C1"),("required_m3","1")),out me)==null,"Master: bad date format refused");
+  Check(ms.DeleteMaster("customer","C1")!=null && ms.DeleteMaster("driver","D1")!=null && ms.DeleteMaster("site","S1")!=null,"Master: referenced records cannot be deleted");
+  ms.DeleteMaster("order","1"); Check(ms.DeleteMaster("site","S1")==null && ms.ListMaster("site").Count==0,"Master: delete allowed once nothing references it");
+  Check(ms.SaveMaster("material",null,V(("code","M1"),("name","سمنت"),("warn_qty","50")),out me)=="M1" && ms.SaveMaster("stock",null,V(("material","M1"),("qty","1000")),out me)=="1" && ms.DeleteMaster("material","M1")!=null,"Master: stock keeps its material");
+  var rcp=new RecipeForm(0,1,"100","100",new decimal[]{1,1,1,1},new decimal[4],1,0,0); ms.SaveRecipeForm(rcp);
+  ms.SaveRecipeForm(new RecipeForm(0,2,"y","Y2",new decimal[4],new decimal[4],1,0,0,2.5m)); Check(ms.GetRecipeForms().First(x=>x.Code=="Y2").YieldM3==2.5m && ms.GetRecipeForms().First(x=>x.Code=="100").YieldM3==0m,"Recipe: yield (METREKUP) round-trips through the database"); ms.DeleteRecipeForm(ms.GetRecipeForms().First(x=>x.Code=="Y2").Id);
+  Check(ms.SaveMaster("order",null,V(("date","2026-11-07"),("customer","C1"),("recipe","100"),("required_m3","5")),out me)!=null && ms.DeleteRecipeForm(ms.GetRecipeForms()[0].Id)!=null,"Master: recipe used by an order cannot be deleted");
+  Check(ms.Lookup("recipe").Count==1 && ms.Lookup("customer").Count==1,"Master: lookups for reference fields");
+} finally { SqliteConnection.ClearAllPools(); try{File.Delete(f6);}catch{} }
+// ---- full backup / verify / staged restore ----
+{
+  string bd=Path.Combine(Path.GetTempPath(),"pn-bk-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(bd);
+  string bdb=Path.Combine(bd,"propeton.sqlite"), bdir=Path.Combine(bd,"backups"), bext=Path.Combine(bd,"external");
+  try
+  {
+    var bs=new SqlitePlantStore(bdb); bs.Initialize();
+    bs.SaveRecipeForm(new RecipeForm(0,1,"A","A1",new decimal[]{100,0,0,0},new decimal[]{50,0,0,0},20,0,0));
+    File.WriteAllText(Path.Combine(bd,"recovery_pending.json"),"{\"x\":1}");
+    var br=BackupService.CreateFull(bs,bdir,5,"manual",bext,"t");
+    var bm=BackupService.ReadManifest(br.File);
+    Check(br.File.EndsWith(".zip") && File.Exists(br.File) && br.ExtraCopy is not null && File.Exists(br.ExtraCopy) && bm is { Reason:"manual", SchemaVersion: >0 } && bm.Rows["recipe_forms"]==1 && bm.Extra.Contains("recovery_pending.json"),"Backup: full zip with manifest, row counts, recovery file and external copy");
+    Check(BackupService.Verify(br.File).Ok && BackupService.Verify(br.ExtraCopy!).Ok,"Backup: verification passes (SHA-256 + integrity_check)");
+    string bad=Path.Combine(bdir,"propeton-19990101-000000-manual.zip"); File.Copy(br.File,bad,true);
+    using(var z=System.IO.Compression.ZipFile.Open(bad,System.IO.Compression.ZipArchiveMode.Update)){ var e=z.GetEntry("propeton.sqlite")!; byte[] buf; using(var st=e.Open()){ using var ms2=new MemoryStream(); st.CopyTo(ms2); buf=ms2.ToArray(); } e.Delete(); buf[buf.Length/2]^=0xFF; var ne=z.CreateEntry("propeton.sqlite"); using var w=ne.Open(); w.Write(buf,0,buf.Length); }
+    Check(!BackupService.Verify(bad).Ok,"Backup: a tampered archive is rejected");
+    Check(BackupService.Verify(Path.Combine(bdir,"nope.zip")).Ok==false,"Backup: missing file is rejected");
+    bs.SaveRecipeForm(new RecipeForm(0,2,"B","B2",new decimal[4],new decimal[4],1,0,0));
+    Check(bs.GetRecipeForms().Count==2,"Backup: live DB changed after the backup");
+    BackupService.StageRestore(br.File,bdb); Check(BackupService.HasPendingRestore(bdb) && bs.GetRecipeForms().Count==2,"Backup: staging does not touch the live database");
+    SqliteConnection.ClearAllPools();
+    File.Delete(Path.Combine(bd,"recovery_pending.json"));
+    var note=BackupService.ApplyPendingRestore(bdb);
+    var bs2=new SqlitePlantStore(bdb); bs2.Initialize();
+    Check(note is not null && note.StartsWith("تمت") && bs2.GetRecipeForms().Count==1 && bs2.GetRecipeForms()[0].Code=="A1" && File.Exists(Path.Combine(bd,"recovery_pending.json")) && !BackupService.HasPendingRestore(bdb) && BackupService.List(bdir).Any(x=>x.Path.Contains("before-restore-replaced")),"Backup: restore applied at start, old database kept aside, recovery file restored");
+    for(int i=0;i<4;i++){ System.Threading.Thread.Sleep(1100); BackupService.CreateFull(bs2,bdir,3,"auto",null,"t"); }
+    Check(BackupService.List(bdir).Count(x=>!x.Path.Contains("before-restore"))<=3 && BackupService.LatestAgeDays(bdir)==0,"Backup: retention keeps only the newest N; latest age is 0 days");
+  } finally { SqliteConnection.ClearAllPools(); try{Directory.Delete(bd,true);}catch{} }
+}
+
+// ---- users / permissions / m3 reports / PLC error translation ----
+{
+    var ufile=Path.Combine(Path.GetTempPath(),"propeton-users-"+Guid.NewGuid().ToString("N")+".sqlite");
+    var us=new SqlitePlantStore(ufile); us.Initialize(); var svc=new UserService(us);
+    Check(svc.Count==0,"Users: a fresh database has no accounts (no default user)");
+    Check(PasswordHasher.Verify("abc123",PasswordHasher.Hash("abc123")) && !PasswordHasher.Verify("abc124",PasswordHasher.Hash("abc123")),"Users: PBKDF2 hash verifies only the right password");
+    Check(PasswordHasher.Hash("x1y2z3")!=PasswordHasher.Hash("x1y2z3"),"Users: salts differ per hash");
+    Check(svc.Create("admin","","Pass1234",true,true,Array.Empty<string>(),"t") is null,"Users: first admin created");
+    Check(svc.Create("ADMIN","","Pass1234",false,false,Array.Empty<string>(),"t")!=null,"Users: duplicate name rejected (case-insensitive)");
+    Check(svc.Create("a b","","Pass1234",false,false,Array.Empty<string>(),"t")!=null && svc.Create("bad","","123",false,false,Array.Empty<string>(),"t")!=null,"Users: invalid name/password rejected");
+    Check(svc.Create("op1","Operator","Zx9mqw12",false,false,new[]{"production","report"},"admin") is null,"Users: operator created with page list");
+    var op=svc.Authenticate("op1","Zx9mqw12").User;
+    Check(op!=null && !op.IsAdmin && op.Pages.SetEquals(new[]{"production","report"}),"Users: sign-in returns the saved page list");
+    Check(svc.Authenticate("op1","wrong").User==null && svc.Authenticate("nobody","x").User==null,"Users: wrong password / unknown user rejected");
+    var t0=DateTimeOffset.Now; string? lastErr=null; for(int i=0;i<UserService.MaxFailures;i++) lastErr=svc.Authenticate("op1","bad"+i,t0).Error;
+    Check(svc.Authenticate("op1","Zx9mqw12",t0.AddSeconds(10)).User==null && svc.Authenticate("op1","Zx9mqw12",t0.AddMinutes(3)).User!=null,"Users: lock-out after repeated failures, released after the lock time");
+    var adm=svc.List().First(u=>u.Username=="admin"); var opu=svc.List().First(u=>u.Username=="op1");
+    Check(svc.Update(adm.Id,"",false,true,true,Array.Empty<string>(),"admin")!=null && svc.Delete(adm.Id,"other")!=null,"Users: last admin cannot be demoted or deleted");
+    Check(svc.Update(opu.Id,"Operator",false,false,false,Array.Empty<string>(),"admin") is null && svc.Authenticate("op1","Zx9mqw12",t0.AddMinutes(9)).User==null,"Users: disabled account cannot sign in");
+    Check(svc.ResetPassword(opu.Id,"newPass9","admin") is null && svc.Update(opu.Id,"Operator",false,true,false,new[]{"production"},"admin") is null && svc.Authenticate("op1","newPass9",t0.AddMinutes(10)).User!=null,"Users: password reset works");
+    Check(svc.ChangeOwnPassword("op1","bad","zzzz9999")!=null && svc.ChangeOwnPassword("op1","newPass9","zzzz9999") is null,"Users: own password change needs the old password");
+    Check(svc.EmergencyReset("admin","Recover77") is null && svc.Authenticate("admin","Recover77",t0.AddMinutes(20)).User!=null,"Users: emergency admin reset");
+    var evs=svc.Events(500).Select(e=>e.Event).ToHashSet();
+    Check(evs.Contains("LOGIN_OK") && evs.Contains("LOGIN_FAILED") && evs.Contains("ACCOUNT_LOCKED") && evs.Contains("PASSWORD_CHANGED") && evs.Contains("EMERGENCY_PASSWORD_RESET"),"Users: sign-in/audit events are logged");
+
+    ConsumptionRecord C(string day,string st,decimal m3)=>new(0,null,1,DateTimeOffset.Parse(day+"T10:00:00+00:00"),null,st,"R",m3,"","","","","",1,Array.Empty<ConsumptionItem>());
+    var recs=new[]{C("2026-01-05","COMPLETE",3m),C("2026-01-05","COMPLETE",2.5m),C("2026-01-20","INCOMPLETE",3m),C("2026-02-03","COMPLETE_PANEL",1m),C("2027-01-02","COMPLETE",3m)};
+    var day=ReportService.PouredVolume(recs,GroupBy.Day); var mon=ReportService.PouredVolume(recs,GroupBy.Month); var yr=ReportService.PouredVolume(recs,GroupBy.Year);
+    Check(day.Rows.Count>=4 && mon.Rows.Count==3 && yr.Rows.Count==2,"Reports m3: day/month/year grouping");
+    Check(yr.Totals![2]=="9.50","Reports m3: only COMPLETE batches are summed (3+2.5+1+3=9.5, incomplete excluded)");
+    Check(yr.Rows.Sum(r=>int.Parse(r[3]))==1,"Reports m3: incomplete batches are counted separately");
+    Check(PlcErrorTranslator.ForEndCode("0B").Cause.Length>0 && PlcErrorTranslator.ForEndCode("13").Fix.Length>0,"PLC errors: end codes translated to Arabic cause + fix");
+    Check(PlcErrorTranslator.Short("TimeoutException: timed out").Any(c=>c>='\u0600' && c<='\u06FF'),"PLC errors: timeout text is Arabic");
+    try{File.Delete(ufile);}catch{}
+}
+await CommandTests.RunAsync((ok,d)=>Check(ok,d),cat);
+await EquipmentTestsCheck.RunAsync((ok,d)=>Check(ok,d),cat);
+await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
+// ---------- cement silo ledger ----------
+{
+ var cdb=Path.Combine(Path.GetTempPath(),"propeton-cement-"+Guid.NewGuid().ToString("N")+".sqlite");
+ try {
+  var cs=new SqlitePlantStore(cdb); cs.Initialize();
+  cs.SetCementLedgerStart(new DateTime(2026,11,1)); cs.SetCementOpening(new decimal[]{10000,0,0,0});
+  cs.AddCementPurchase(new DateTime(2026,11,2),"A-1","مورد","",new decimal[]{20000,15000,0,0}); // one invoice split over silo 1 and 2
+  cs.AddCementPurchase(new DateTime(2026,10,20),"OLD","","",new decimal[]{0,0,0,99000});       // before ledger start => ignored
+  var rec=new ConsumptionRecord(0,null,1,new DateTimeOffset(2026,11,3,9,0,0,TimeSpan.Zero),null,"COMPLETE","R",1m,"","","","","",1,
+    new List<ConsumptionItem>{ new("CEM","سمنت 1",null,12000m), new("CEM","سمنت 2",null,20000m), new("AGG","ركام 1",null,500m) });
+  cs.SaveConsumption(rec);
+  var bal=cs.GetCementBalances();
+  Check(bal[0].BalanceKg==18000m,"Silo1 balance = 10t opening + 20t bought - 12t poured");
+  Check(bal[1].BalanceKg==-5000m,"Silo2 balance goes negative when more is poured than bought (-5t)");
+  Check(bal[3].BalanceKg==0m,"Invoice dated before the ledger start is ignored");
+  Check(CementStock.Validate("x",new decimal[]{0,0,0,0})!=null && CementStock.Validate("x",new decimal[]{1,0,0,0})==null,"Cement invoice validation");
+  var pl=cs.ListCementPurchases(); cs.DeleteCementPurchase(pl.First(x=>x.DocNo=="A-1").Id);
+  Check(cs.GetCementBalances()[0].BalanceKg==-2000m,"Deleting an invoice lowers the balance");
+ } finally { SqliteConnectionCleanup(cdb); }
+}
+// ---- v0.8.0: tamper evidence / audit chain / recovery token / password policy / scale kinds ----
+{
+    string NewDb() => Path.Combine(Path.GetTempPath(), "propeton-integ-" + Guid.NewGuid().ToString("N") + ".sqlite");
+    int Raw(string path, string sql) { using var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ConnectionString); c.Open(); using var q = c.CreateCommand(); q.CommandText = sql; return q.ExecuteNonQuery(); }
+    // A: authorization written straight into the file (no API) is not honoured
+    var pa = NewDb(); var sa = new SqlitePlantStore(pa); sa.Initialize();
+    Raw(pa, "UPDATE controllers SET commissioning_status='COMMISSIONED' WHERE id=1");
+    Check(!sa.IsControllerAuthorized(), "Integrity: COMMISSIONED set directly in the file is NOT accepted");
+    // B: legitimate authorization is accepted, then edited behind the program's back
+    var pb = NewDb(); var sb2 = new SqlitePlantStore(pb); sb2.Initialize(); sb2.AuthorizeController("eng", "", "unit");
+    Check(sb2.IsControllerAuthorized(), "Integrity: authorization through the API is accepted");
+    Raw(pb, "UPDATE controllers SET ladder_checksum='deadbeef' WHERE id=1");
+    Check(!sb2.IsControllerAuthorized(), "Integrity: editing the controller row after authorization breaks the seal");
+    // C: settings edited directly
+    var pc = NewDb(); var sc = new SqlitePlantStore(pc); sc.Initialize(); sc.AuthorizeController("eng", "", "unit"); sc.SaveSetting("test.key", null, "1", "t", "SET");
+    Check(sc.IsControllerAuthorized(), "Integrity: settings saved through the API keep the seal valid");
+    Raw(pc, "UPDATE app_settings SET value='tampered' WHERE key='test.key'");
+    Check(!sc.IsControllerAuthorized(), "Integrity: editing a setting directly disables live control");
+    // D: users edited directly; recovery re-seals
+    var pd = NewDb(); var sd = new SqlitePlantStore(pd); sd.Initialize(); var ud = new UserService(sd);
+    Check(ud.Create("boss", "", "Qw7rtz91", true, true, Array.Empty<string>(), "t") is null && ud.Create("opx", "", "Zx9mqw12", false, false, Array.Empty<string>(), "boss") is null, "Integrity: users created through the sealed path");
+    Check(!sd.UsersTampered && sd.VerifyChain().Ok && sd.IntegrityProblems().Count == 0, "Integrity: untouched database is clean (seals + chain)");
+    Raw(pd, "UPDATE app_users SET is_admin=1 WHERE username='opx'");
+    Check(sd.UsersTampered && ud.Authenticate("boss", "Qw7rtz91").User == null && sd.IntegrityProblems().Count > 0, "Integrity: privilege escalation in app_users blocks sign-in and is reported");
+    // E: recovery token
+    using var ec = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+    var priv = Convert.ToBase64String(ec.ExportPkcs8PrivateKey()); var pub = Convert.ToBase64String(ec.ExportSubjectPublicKeyInfo());
+    using var ec2 = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256); var pub2 = Convert.ToBase64String(ec2.ExportSubjectPublicKeyInfo());
+    var now = DateTimeOffset.UtcNow; const string mach = "AAAA-BBBB-CCCC-DDDD";
+    var tok = RecoveryToken.Issue(priv, "boss", mach, TimeSpan.FromHours(2), now);
+    var ok = RecoveryToken.Verify(tok, mach, now, pub);
+    Check(ok.Claims is { User: "boss" } && ok.Error is null, "Recovery: valid token accepted");
+    Check(RecoveryToken.Verify(tok, "1111-2222-3333-4444", now, pub).Claims is null, "Recovery: token for another machine rejected");
+    Check(RecoveryToken.Verify(tok, mach, now.AddHours(3), pub).Claims is null, "Recovery: expired token rejected");
+    Check(RecoveryToken.Verify(tok, mach, now, pub2).Claims is null, "Recovery: token signed by another key rejected");
+    // E2: machine-bound yearly licence (same crypto; the gate stores it and uses a monotonic clock so the PC clock cannot be turned back to dodge expiry)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "pn_lic_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+        var gate = new LicenseGate(dir, pub);                       // pub = the test key; real app uses the compiled-in licence key
+        var me = gate.MachineId;                                    // this machine's real id
+        Check(gate.Evaluate(now).State == LicenseState.NeedsActivation, "Licence: a fresh install needs activation");
+        var good = LicenseToken.Issue(priv, me, TimeSpan.FromDays(365), now);
+        Check(gate.Activate(good, now).Ok && gate.Evaluate(now).Ok, "Licence: a code issued for this machine activates and runs");
+        var other = LicenseToken.Issue(priv, "9999-8888-7777-6666", TimeSpan.FromDays(365), now);
+        Check(gate.Activate(other, now).State == LicenseState.WrongMachine && gate.Evaluate(now).Ok, "Licence: a code for another machine is refused and does not replace the valid one");
+        var forged = LicenseToken.Issue(Convert.ToBase64String(ec2.ExportPkcs8PrivateKey()), me, TimeSpan.FromDays(365), now);
+        Check(gate.Activate(forged, now).State == LicenseState.NeedsActivation, "Licence: a code signed by another key is rejected");
+        // clock rolled FORWARD past expiry then the licence read again -> expired, and rolling the clock back cannot revive it
+        var dir2 = Path.Combine(Path.GetTempPath(), "pn_lic2_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir2);
+        var g2 = new LicenseGate(dir2, pub);
+        var short1 = LicenseToken.Issue(priv, g2.MachineId, TimeSpan.FromDays(2), now);
+        Check(g2.Activate(short1, now).Ok, "Licence: short code activates");
+        Check(g2.Evaluate(now.AddDays(10)).State == LicenseState.Expired, "Licence: past the expiry it locks again (re-activation needed)");
+        Check(g2.Evaluate(now).State == LicenseState.Expired, "Licence: once a later date was seen, turning the clock back does not revive the expired licence");
+        try { Directory.Delete(dir, true); Directory.Delete(dir2, true); } catch (IOException) { }
+    }
+    var bad = tok.Substring(0, tok.Length - 3) + (tok.EndsWith("AAA") ? "BBB" : "AAA");
+    Check(RecoveryToken.Verify(bad, mach, now, pub).Claims is null, "Recovery: altered signature rejected");
+    var nonce = ok.Claims!.Nonce;
+    Check(ud.RecoverAdmin("boss", "NewPass55x", nonce) is null && !sd.UsersTampered && ud.Authenticate("boss", "NewPass55x").User != null, "Recovery: valid token resets the admin and re-seals the users");
+    Check(ud.RecoverAdmin("boss", "Another77y", nonce) != null, "Recovery: the same token cannot be used twice");
+    // F: audit chain
+    var pf = NewDb(); var sf = new SqlitePlantStore(pf); sf.Initialize(); var uf = new UserService(sf);
+    uf.Create("boss", "", "Qw7rtz91", true, true, Array.Empty<string>(), "t"); uf.Create("opx", "", "Zx9mqw12", false, false, Array.Empty<string>(), "boss"); uf.Create("opy", "", "Zx9mqw13", false, false, Array.Empty<string>(), "boss");
+    Check(sf.VerifyChain().Ok, "Chain: intact chain verifies");
+    Raw(pf, "UPDATE audit_chain SET payload='x' WHERE id=(SELECT MIN(id)+1 FROM audit_chain)");
+    Check(!sf.VerifyChain().Ok, "Chain: editing a past entry is detected");
+    var pg = NewDb(); var sg = new SqlitePlantStore(pg); sg.Initialize(); var ug = new UserService(sg);
+    ug.Create("boss", "", "Qw7rtz91", true, true, Array.Empty<string>(), "t"); ug.Create("opx", "", "Zx9mqw12", false, false, Array.Empty<string>(), "boss"); ug.Create("opy", "", "Zx9mqw13", false, false, Array.Empty<string>(), "boss");
+    Raw(pg, "DELETE FROM audit_chain WHERE id=(SELECT MIN(id)+1 FROM audit_chain)");
+    Check(!sg.VerifyChain().Ok, "Chain: deleting a middle entry is detected");
+    // G: password policy
+    Check(UserService.ValidatePassword("short1") != null && UserService.ValidatePassword("aaaaaaaa") != null && UserService.ValidatePassword("12345678") != null && UserService.ValidatePassword("password1") != null && UserService.ValidatePassword("myboss123", "boss") != null && UserService.ValidatePassword("Zx9mqw12", "boss") == null, "Policy: weak / common / username-containing passwords rejected, a sound one accepted");
+    // H: scale kinds by real tag prefixes
+    Check(WeightScale.KindOf("CMLCR") == WeightKind.Cement && WeightScale.KindOf("DARACM") == WeightKind.Cement && WeightScale.KindOf("SULCR") == WeightKind.Water && WeightScale.KindOf("KTLCR") == WeightKind.Additive && WeightScale.KindOf("AG1LCR") == WeightKind.Aggregate, "Scale: KindOf is prefix based (CM/SU/KT, DARA prefix stripped, else aggregate)");
+// ---- v0.9: maintenance log, runtime counters, stock forecast ----
+{
+    var mf = Path.Combine(Path.GetTempPath(), "propeton-maint-" + Guid.NewGuid().ToString("N") + ".sqlite");
+    try
+    {
+        var ms = new SqlitePlantStore(mf); ms.Initialize();
+        var eq = ms.ListEquipment(); var mixer = eq.First(e => e.Code == "MIXER");
+        Check(eq.Count >= 10 && mixer.RuntimeSource == "BATCH" && eq.First(e => e.Code == "WBELT").RuntimeBits.Contains("QWB1ST"), "Maint: default equipment seeded with runtime sources");
+        Check(ms.ListPlans().Count >= 10, "Maint: default recurring plans seeded");
+        Check(ms.GetPlanStatuses(DateTime.Today).All(x => x.State == DueState.Ok), "Maint: fresh plans are not due");
+        var lubePlan = ms.ListPlans().First(p => p.EquipmentId == mixer.Id && p.Kind == MaintKind.Lubrication);
+        Check(ms.GetPlanStatuses(DateTime.Today.AddDays((lubePlan.EveryDays ?? 3) + 2)).First(x => x.Plan.Id == lubePlan.Id).State == DueState.Overdue, "Maint: plan becomes overdue after its interval");
+        var okIn = new MaintEventInput(mixer.Id, MaintKind.Repair, DateTime.Now, "Ali", "replaced oil seal", "", "", 30, null, new[] { new MaintPart("oil seal", "S-100", 2, "pcs", "") });
+        int evId = ms.AddMaintEvent(okIn, "admin");
+        var evs = ms.ListMaintEvents(mixer.Id);
+        Check(evs.Count == 1 && evs[0].Parts.Count == 1 && evs[0].Parts[0].Qty == 2 && evs[0].Technician == "Ali" && evs[0].DowntimeMin == 30, "Maint: service with replaced part is stored and read back");
+        ms.AddMaintEvent(new MaintEventInput(mixer.Id, MaintKind.Lubrication, DateTime.Now, "Ali", "", "EP2", "main bearing", 0, lubePlan.Id, Array.Empty<MaintPart>()), "admin");
+        Check(ms.GetPlanStatuses(DateTime.Today.AddDays(1)).First(x => x.Plan.Id == lubePlan.Id).State == DueState.Ok, "Maint: logging the task resets its plan");
+        bool editBlocked = false, deleteBlocked = false;
+        using (var c = new SqliteConnection("Data Source=" + mf))
+        {
+            c.Open();
+            try { using var q = c.CreateCommand(); q.CommandText = "UPDATE maint_events SET description='x' WHERE id=" + evId; q.ExecuteNonQuery(); } catch (SqliteException) { editBlocked = true; }
+            try { using var q = c.CreateCommand(); q.CommandText = "DELETE FROM maint_events WHERE id=" + evId; q.ExecuteNonQuery(); } catch (SqliteException) { deleteBlocked = true; }
+        }
+        Check(editBlocked && deleteBlocked, "Maint: a logged service cannot be edited or deleted in the database");
+        ms.VoidMaintEvent(evId, "wrong machine", "admin");
+        Check(ms.ListMaintEvents(mixer.Id).First(x => x.Id == evId) is { Voided: true, VoidReason: "wrong machine" } && ms.ListMaintEvents(mixer.Id, includeVoided: false).All(x => x.Id != evId), "Maint: voiding keeps the row but hides it from active views");
+        Check(MaintenanceRules.Validate(okIn with { Technician = " " }, DateTime.Now) != null
+            && MaintenanceRules.Validate(okIn with { Parts = Array.Empty<MaintPart>(), Kind = MaintKind.PartReplacement }, DateTime.Now) != null
+            && MaintenanceRules.Validate(okIn with { PerformedAt = DateTime.Now.AddDays(2) }, DateTime.Now) != null
+            && MaintenanceRules.Validate(okIn with { Description = "" }, DateTime.Now) != null
+            && MaintenanceRules.Validate(okIn, DateTime.Now) == null, "Maint: validation rejects missing technician/part/description and future dates");
+        Check(MaintenanceRules.ValidateEquipment("MIX_2", "x", "BITS:QWB1ST") == null && MaintenanceRules.ValidateEquipment("bad code", "x", "NONE") != null && MaintenanceRules.ValidateEquipment("OK1", "x", "BITS:a b") != null, "Maint: equipment code and runtime source are validated");
+        var tr = new Propeton.Infrastructure.Maintenance.RuntimeTracker(ms); var t0 = DateTime.UtcNow; IReadOnlySet<string> lit = new HashSet<string> { "QWB1ST" };
+        for (int i = 0; i <= 120; i++) tr.Tick(lit, true, t0.AddSeconds(i * 5));          // 600 s with the belt on
+        tr.Tick(lit, true, t0.AddSeconds(600 + 500));                                      // a long gap must not be counted
+        tr.Tick(lit, false, t0.AddSeconds(1110)); tr.Tick(new HashSet<string>(), true, t0.AddSeconds(1115)); tr.Flush();
+        var wb = ms.ListEquipment().First(e => e.Code == "WBELT"); var hrs = ms.GetUsages(new[] { wb })[wb.Id].Hours;
+        Check(Math.Abs((double)hrs - 600.0 / 3600) < 0.002, "Maint: runtime counter counts on-time only (" + hrs + " h for 600 s; gaps/disconnects ignored)");
+        Check(MaintenanceRules.Alarms(ms.GetPlanStatuses(DateTime.Today.AddDays(400))).Count > 0 && MaintenanceRules.Alarms(ms.GetPlanStatuses(DateTime.Today)).Count == 0, "Maint: only overdue plans raise notifications");
+        ms.AddEquipment("PUMP9", "Test pump", "x", "NONE", "admin");
+        bool dup = false; try { ms.AddEquipment("PUMP9", "Again", "x", "NONE", "admin"); } catch (ArgumentException) { dup = true; }
+        Check(dup && ms.VerifyChain().Ok, "Maint: duplicate equipment code refused; audit chain still verifies");
+    }
+    finally { SqliteConnectionCleanup(mf); }
+
+    var bal = new[] { new SiloBalance(1, 0, 10000, 5000), new SiloBalance(2, 0, 0, 0), new SiloBalance(3, 1000, 0, 0), new SiloBalance(4, 0, 4000, 4500) };
+    var fc = StockForecast.Compute(bal, new decimal[] { 1000, 0, 800, 500 });
+    Check(fc[0].BatchesLeft == 5 && fc[1].BatchesLeft is null && !fc[1].InUse && fc[2].BatchesLeft == 1 && fc[3].BatchesLeft == 0, "Stock: batches left = balance / average per batch");
+    var al = StockForecast.Alarms(fc, 5, 0);
+    Check(al.Select(a => a.Code).OrderBy(x => x).SequenceEqual(new[] { "STOCK_LOW_1", "STOCK_LOW_3", "STOCK_LOW_4" }) && StockForecast.Alarms(fc, 0, 0).Count == 1, "Stock: low-stock alarms per silo, unused silo ignored, threshold 0 keeps only empty");
+    // ---- read-only status API ----
+    {
+        const string apiTok = "0123456789abcdef0123456789abcdef0123456789abcdef";
+        Func<string, string, Propeton.Infrastructure.Api.ApiResponse?> routes = (p, q) => p == "/api/v1/status" ? new(200, "application/json", "{\"x\":1}") : p == "/m" ? new(200, "text/html", "<html/>") : null;
+        string Req(string line, string extra = "") => line + "\r\nHost: x\r\n" + extra + "\r\n";
+        int S(string line, string extra = "") => Propeton.Infrastructure.Api.StatusApiServer.Dispatch(Req(line, extra), apiTok, routes).Status;
+        Check(S("GET /api/v1/status HTTP/1.1") == 401, "API: no token -> 401");
+        Check(S("GET /api/v1/status?key=wrong HTTP/1.1") == 401 && S("GET /api/v1/status HTTP/1.1", "Authorization: Bearer nope\r\n") == 401, "API: wrong token -> 401");
+        Check(S("GET /api/v1/status?key=" + apiTok + " HTTP/1.1") == 200 && S("GET /api/v1/status HTTP/1.1", "Authorization: Bearer " + apiTok + "\r\n") == 200, "API: right token (query or Bearer) -> 200");
+        foreach (var m in new[] { "POST", "PUT", "DELETE", "PATCH" }) Check(S(m + " /api/v1/status?key=" + apiTok + " HTTP/1.1") == 405, "API: " + m + " refused (read only)");
+        Check(S("GET /api/v1/write?key=" + apiTok + " HTTP/1.1") == 404 && S("GET /nothing?key=" + apiTok + " HTTP/1.1") == 404, "API: unknown path -> 404, no write route");
+        Check(S("GET /health HTTP/1.1") == 200 && S("GET /m HTTP/1.1") == 200, "API: /health and /m are public and carry no data");
+        Check(S("GET /" + new string('a', 2000) + " HTTP/1.1") == 400 && S("garbage") == 400, "API: oversize target and malformed request -> 400");
+        Check(Propeton.Infrastructure.Api.StatusApiServer.Dispatch(Req("GET /api/v1/status HTTP/1.1"), "", routes).Status == 401, "API: empty server token never authorizes");
+        var tp = Path.Combine(Path.GetTempPath(), "propeton-api-" + Guid.NewGuid().ToString("N") + ".token");
+        try { var a = Propeton.Infrastructure.Api.ApiToken.LoadOrCreate(tp); var b = Propeton.Infrastructure.Api.ApiToken.LoadOrCreate(tp); var c = Propeton.Infrastructure.Api.ApiToken.Regenerate(tp); Check(a.Length >= 32 && a == b && c != a, "API: token is stable until regenerated"); } finally { try { File.Delete(tp); } catch { } }
+        int port; { var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; l.Stop(); }
+        using var srv = new Propeton.Infrastructure.Api.StatusApiServer(routes, () => apiTok); srv.Start(port, false);
+        using var http = new HttpClient();
+        var apiOk = http.GetAsync($"http://127.0.0.1:{port}/api/v1/status?key={apiTok}").GetAwaiter().GetResult(); var no = http.GetAsync($"http://127.0.0.1:{port}/api/v1/status").GetAwaiter().GetResult();
+        var post = http.PostAsync($"http://127.0.0.1:{port}/api/v1/status?key={apiTok}", new StringContent("{}")).GetAwaiter().GetResult();
+        Check((int)apiOk.StatusCode == 200 && apiOk.Content.ReadAsStringAsync().GetAwaiter().GetResult() == "{\"x\":1}" && (int)no.StatusCode == 401 && (int)post.StatusCode == 405, "API: real socket round trip (200 / 401 / 405)");
+        Check(!apiOk.Headers.Contains("Access-Control-Allow-Origin"), "API: no CORS header");
+    }
+}
+
+}
+Console.WriteLine(errors.Count==0?"ALL SMOKE TESTS PASSED":"FAILED: "+string.Join(",",errors));
+return errors.Count==0?0:1;
+
+sealed class LoopbackPlc : ISerialTransport
+{
+    public enum Failure { None, Timeout, BadFcs, EndCode04 }
+    public Dictionary<(HostLinkArea, int), ushort> Mem = new(); public Failure Mode; public List<string> Sent = new();
+    public Task<string> ExchangeAsync(string frame, TimeSpan timeout, CancellationToken ct = default)
+    {
+        Sent.Add(frame); var f = HostLink.Decode(frame, true);
+        if (Mode == Failure.Timeout) throw new TimeoutException("simulated timeout");
+        var area = HostLink.AreaOf(f.Header)!.Value; var sb = new System.Text.StringBuilder($"@{f.Unit:00}{f.Header}");
+        if (Mode == Failure.EndCode04) sb.Append("04"); else { sb.Append("00"); for (int i = 0; i < f.Count; i++) sb.Append((Mem.TryGetValue((area, f.Start + i), out var w) ? w : (ushort)0).ToString("X4")); }
+        var r = OmronHostLinkCodec.AddFcs(sb.ToString());
+        if (Mode == Failure.BadFcs) { var chars = r.ToCharArray(); chars[^4] = chars[^4] == '0' ? '1' : '0'; r = new string(chars); }
+        return Task.FromResult(r);
+    }
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}

@@ -1,0 +1,5 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+ <ItemGroup><ProjectReference Include="../../src/Propeton.Infrastructure/Propeton.Infrastructure.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../Shared/FakeHostLinkPlc.cs" /><Compile Include="../Shared/LadderSimulatedPlc.cs" /></ItemGroup>
+</Project>

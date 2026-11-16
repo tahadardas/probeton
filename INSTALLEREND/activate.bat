@@ -1,0 +1,1 @@
+dotnet run --project tools\RecoveryIssuer -c Release -- license secrets\license_private.key <6AC6-9D5B-2E13-8EAF> 365

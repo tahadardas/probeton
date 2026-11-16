@@ -1,0 +1,72 @@
+﻿<Window x:Class="Propeton.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" NumberSubstitution.Substitution="European"
+  Title="Propeton Next — الخرسانة الجاهزة" Height="760" Width="1280" MinWidth="900" MinHeight="520" WindowStartupLocation="CenterScreen" WindowState="Maximized"
+  Background="{DynamicResource PageBg}" Foreground="{DynamicResource FgMain}" FlowDirection="RightToLeft" Language="en-US"
+        Icon="Assets/propeton.png">
+ <DockPanel x:Name="Root" LastChildFill="True">
+  <Border DockPanel.Dock="Top" Background="{DynamicResource TopBarBg}" Padding="16,9">
+   <DockPanel LastChildFill="True">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <Border x:Name="SimBadge" Background="#DDEFE3" CornerRadius="14" Padding="13,5" VerticalAlignment="Center"><TextBlock x:Name="LiveBadgeText" Text="LIVE - PLC" Foreground="#0F5132" FontWeight="Bold" FontSize="13"/></Border>
+     <Button x:Name="BellBtn" Content="0" Click="Bell_Click" Style="{StaticResource GhostButton}" Margin="10,0,0,0" MinHeight="36" Padding="12,2"/>
+     <Button x:Name="MuteBtn" Style="{StaticResource IconButton}" FontFamily="Segoe MDL2 Assets" FontSize="18" Margin="6,0,0,0" Content="&#xE767;"/>
+     <Button x:Name="ThemeBtn" Click="Theme_Click" Style="{StaticResource IconButton}" FontFamily="Segoe MDL2 Assets" FontSize="18" Margin="6,0,0,0" Content="&#xE706;"/>
+     <TextBlock x:Name="ClockText" Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource FgMuted}" FontSize="14"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Border Width="40" Height="40" CornerRadius="11" Background="{DynamicResource Accent}"><Image Source="Assets/propeton.png" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
+     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center"><TextBlock Text="PROPETON NEXT" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource AccentText}"/><TextBlock x:Name="PlantTitle" FontSize="12.5" Foreground="{DynamicResource FgMuted}"/></StackPanel>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Menu x:Name="MainMenu" DockPanel.Dock="Top"/>
+  <Border x:Name="AlertBar" DockPanel.Dock="Bottom" Visibility="Collapsed" Padding="12,6" Background="#7A1F1F"><TextBlock x:Name="AlertText" FontSize="14" FontWeight="Bold" Foreground="White"/></Border>
+  <Border DockPanel.Dock="Bottom" Background="{DynamicResource BarBg}" Padding="12,4"><DockPanel>
+   <TextBlock DockPanel.Dock="Left" x:Name="DbText" FontSize="11" Foreground="{DynamicResource FgMuted}"/>
+   <TextBlock FontSize="12" Foreground="{DynamicResource FgMuted}"><Run Text="وضع التشغيل: "/><Run x:Name="ModeText" Text="LIVE" Foreground="{DynamicResource AccentText}"/><Run Text="   |   المنفذ: "/><Run x:Name="PortText"/><Run x:Name="PlcStatusText" Text="   |   PLC: غير متصل"/><Run Text="   |   الخلاط: يعمل (آلي من الـPLC)   |   CJ1M-CPU12   |   وصفات: "/><Run x:Name="RecipeCountRun" Text="0"/><Run Text="   طلبيات: "/><Run x:Name="BatchCountRun" Text="0"/></TextBlock>
+  </DockPanel></Border>
+  <TabControl x:Name="Pages" Margin="0" Background="{DynamicResource PageBg}" BorderThickness="0" Padding="0">
+   <TabControl.ItemContainerStyle><Style TargetType="TabItem"><Setter Property="Visibility" Value="Collapsed"/></Style></TabControl.ItemContainerStyle>
+   <TabItem x:Name="TabProduction"/>
+    <TabItem Header="Recipes" x:Name="TabRecipes"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <StackPanel Margin="0,0,0,16"><TextBlock Text="الوصفات ومقادير المواد" FontSize="27" FontWeight="Bold"/><TextBlock Text="وصفات الإنتاج الفعلية تُدار من صفحة «الخلطات»" Foreground="{DynamicResource FgMuted}"/></StackPanel>
+      <DataGrid x:Name="RecipesGrid" Grid.Row="1" Margin="0,10,0,0"><DataGrid.Columns>
+       <DataGridTextColumn Header="الرمز" Binding="{Binding Code, Mode=OneWay}" Width="110"/><DataGridTextColumn Header="الوصفة" Binding="{Binding Name, Mode=OneWay}" Width="*"/><DataGridTextColumn Header="ركام (كغ/م³)" Binding="{Binding AggregatesKgPerM3, Mode=OneWay}" Width="130"/><DataGridTextColumn Header="إسمنت" Binding="{Binding CementKgPerM3, Mode=OneWay}" Width="85"/><DataGridTextColumn Header="ماء" Binding="{Binding WaterKgPerM3, Mode=OneWay}" Width="70"/>
+      </DataGrid.Columns></DataGrid>
+     </Grid></TabItem>
+    <TabItem Header="Batches" x:Name="TabBatches"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <StackPanel Margin="0,0,0,16"><TextBlock Text="سجل الإنتاج" FontSize="27" FontWeight="Bold"/><TextBlock Text="الطلبيات المرسلة إلى الـPLC من هذا البرنامج" Foreground="{DynamicResource FgMuted}"/></StackPanel>
+      <DataGrid x:Name="BatchesGrid" Grid.Row="1" Margin="0,10,0,0" AutoGenerateColumns="False" IsReadOnly="True"><DataGrid.Columns>
+       <DataGridTextColumn Header="التاريخ" Binding="{Binding Created, Mode=OneWay}" Width="190"/><DataGridTextColumn Header="الخلطة" Binding="{Binding Recipe, Mode=OneWay}" Width="*"/><DataGridTextColumn Header="م³" Binding="{Binding QuantityM3, Mode=OneWay}" Width="70"/><DataGridTextColumn Header="الخلطات" Binding="{Binding Batches, Mode=OneWay}" Width="75"/><DataGridTextColumn Header="المبدوء" Binding="{Binding Started, Mode=OneWay}" Width="75"/><DataGridTextColumn Header="المكتمل" Binding="{Binding Done, Mode=OneWay}" Width="75"/><DataGridTextColumn Header="الطلبية" Binding="{Binding OrderNo, Mode=OneWay}" Width="80"/><DataGridTextColumn Header="المشتري" Binding="{Binding Customer, Mode=OneWay}" Width="130"/><DataGridTextColumn Header="الموقع" Binding="{Binding Site, Mode=OneWay}" Width="110"/><DataGridTextColumn Header="الشاحنة" Binding="{Binding Truck, Mode=OneWay}" Width="90"/><DataGridTextColumn Header="السائق" Binding="{Binding Driver, Mode=OneWay}" Width="110"/><DataGridTextColumn Header="خدمة 1" Binding="{Binding Service1, Mode=OneWay}" Width="80"/><DataGridTextColumn Header="خدمة 2" Binding="{Binding Service2, Mode=OneWay}" Width="80"/><DataGridTextColumn Header="الحالة" Binding="{Binding Status, Mode=OneWay}" Width="150"/>
+      </DataGrid.Columns></DataGrid>
+     </Grid></TabItem>
+    <TabItem Header="PLC" x:Name="TabPlc"><Grid x:Name="PlcPage"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <StackPanel Margin="0,0,0,12"><TextBlock Text="مراقب تسلسل الصبّة (CJ1M — اتصال حي)" FontSize="26" FontWeight="Bold"/>
+      <TextBlock Text="المصدر: PLC حقيقي عبر Host Link. الأوامر بأسماء السجل فقط وبعد اعتماد المهندس. المرجع: Ladder PI150-04T (لم يُثبت أنه المحمّل فعليًا)." Foreground="{DynamicResource Warn}" TextWrapping="Wrap"/>
+      <Border Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,12,0,0"><StackPanel>
+       <TextBlock Text="{Binding StateText}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentText}"/>
+       <TextBlock Text="{Binding RequestsText}" Margin="0,6,0,0" Foreground="{DynamicResource FgMuted}"/>
+       <TextBlock Margin="0,4,0,0" Foreground="{DynamicResource FgMuted}"><Run Text="جودة الإشارة: "/><Run Text="{Binding QualityText, Mode=OneWay}"/></TextBlock>
+       <WrapPanel Margin="0,10,0,0"><Button Content="▶ طلب بدء (START_REQUEST)" Command="{Binding StartCommand}"/><Button Content="⏭ إعادة ضبط / دفعة تالية" Command="{Binding NextBatchCommand}"/><Button Content="⏸ انتظار" Command="{Binding HoldCommand}"/><Button Content="⏵ متابعة" Command="{Binding ReleaseCommand}"/><Button Content="🔌 اختبار الاتصال" Command="{Binding TestCommand}"/>
+        <Button Content="{Binding LinkButtonText}" Command="{Binding LinkCommand}"/><Button Content="⟳ مصالحة مع PLC" Command="{Binding ReconcileCommand}"/></WrapPanel>
+       <TextBlock Text="{Binding CommandMessage}" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Warn}"/>
+      </StackPanel></Border></StackPanel>
+     <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <DataGrid ItemsSource="{Binding Signals}" Margin="0,0,8,0"><DataGrid.Columns>
+       <DataGridTextColumn Header="الإشارة" Binding="{Binding Name, Mode=OneWay}" Width="110"/><DataGridTextColumn Header="العنوان" Binding="{Binding Address, Mode=OneWay}" Width="80"/>
+       <DataGridTextColumn Header="القيمة" Binding="{Binding Value, Mode=OneWay}" Width="70"/><DataGridTextColumn Header="المعنى" Binding="{Binding Meaning, Mode=OneWay}" Width="*"/></DataGrid.Columns></DataGrid>
+      <ListBox Grid.Column="1" ItemsSource="{Binding Timeline}" FontFamily="Consolas"/>
+     </Grid></Grid></TabItem>
+    <TabItem Header="Tags" x:Name="TabTags"><Grid x:Name="TagsPage"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <StackPanel Margin="0,0,0,10"><TextBlock Text="كتالوج إشارات PLC (من ملف CXT)" FontSize="26" FontWeight="Bold"/>
+      <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource FgMuted}" Margin="0,4,0,8"/>
+      <DockPanel LastChildFill="True"><CheckBox DockPanel.Dock="Left" Content="الكلمات المعلّمة M TO PLC فقط" Foreground="{DynamicResource FgMain}" IsChecked="{Binding OnlyPcToPlc}" VerticalAlignment="Center" Margin="12,0"/>
+       <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" ToolTip="بحث بالاسم أو العنوان أو التعليق"/></DockPanel></StackPanel>
+     <DataGrid Grid.Row="1" ItemsSource="{Binding Items}"><DataGrid.Columns>
+      <DataGridTextColumn Header="الاسم" Binding="{Binding Name, Mode=OneWay}" Width="160"/><DataGridTextColumn Header="العنوان" Binding="{Binding Address, Mode=OneWay}" Width="90"/>
+      <DataGridTextColumn Header="النوع" Binding="{Binding DataType, Mode=OneWay}" Width="90"/><DataGridTextColumn Header="الدليل" Binding="{Binding Evidence, Mode=OneWay}" Width="190"/>
+      <DataGridTextColumn Header="الاتجاه" Binding="{Binding Direction, Mode=OneWay}" Width="170"/><DataGridTextColumn Header="تعليق PLC" Binding="{Binding Comment, Mode=OneWay}" Width="*"/></DataGrid.Columns></DataGrid>
+    </Grid></TabItem>
+   <TabItem x:Name="TabHealth"/><TabItem x:Name="TabBasis"/><TabItem x:Name="TabDiagnostics"/><TabItem x:Name="TabCapture"/><TabItem x:Name="TabRecipeForm"/><TabItem x:Name="TabSilo"/><TabItem x:Name="TabMaster"/><TabItem x:Name="TabSettings"/><TabItem x:Name="TabNotifications"/><TabItem x:Name="TabPlaceholder"/>
+  </TabControl>
+ </DockPanel>
+</Window>

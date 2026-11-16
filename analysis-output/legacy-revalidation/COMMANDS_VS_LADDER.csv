@@ -1,0 +1,81 @@
+﻿Nickname,Legacy_ADR,Legacy_OM_ADR,Legacy_OM_BIT,Callback,PLC_symbol,PLC_address,PLC_type,Ladder_read_refs,Ladder_write_refs,PLC_also_writes,Evidence_status,NextAction
+MURTSON,41AC,59,16,FINISH_PRODUCTION(),MURTSON,59.00,BOOL,PANEL_MOD#37:OR PANEL_MOD#39:OR,MAIN#551:SET,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MPLCBAS,41AC,59,14,START_PRODUCTION(),MPLCBAS,59.02,BOOL,,MAIN#332:SET,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MUPDATE,41AC,59,11,SEND_PRODUCTION_SEQ(),MUPDATE,59.05,BOOL,MAIN#43:LD,MAIN#42:SET MAIN#44:RSET,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MHAZIR,41AC,59,9,BOSALTIM_ONAYI(),MHAZIR,59.07,BOOL,MAIN#565:LD,MAIN#63:RSET MAIN#564:SET MAIN#567:RSET MAIN#588:RSET,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MMIXKAP,41AC,59,8,CALCULATE_MIXKAP1(),,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+MMANAL,41AC,59,7,GETSTACKREG(),MMANAL,59.09,BOOL,MAIN#767:LD,MAIN#764:SET MAIN#767:RSET,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MURTBAS,0541,576,,,MURTBAS,D576,UINT,MAIN#38:CMP MAIN#39:CMP MAIN#66:BSET,MAIN#39:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MURTBEK,0542,577,,,MURTBEK,D577,UINT,MAIN#598:CMP,MAIN#627:MOV MAIN#628:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MURTRES,0543,578,,,MURTRES,D578,UINT,MAIN#40:CMP,PANEL_MOD#39:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MMANRES,0544,579,,,MMANRES,D579,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MIPLCOZ,0545,580,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+MBEKCOZ,0546,581,,,MBEKCOZ,D581,UINT,MAIN#599:CMP,MAIN#628:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MBEKLE,0547,582,,,MBEKLE,D582,UINT,MAIN#626:CMP,MAIN#87:MOV MAIN#627:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MGENRES,0549,584,,,MGENRES,D584,UINT,MAIN#600:CMP,MAIN#63:MOV MAIN#552:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MMIXRES,054A,585,,,MMIXRES,D585,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MCMPRES,054B,586,,,MCMPRES,D586,UINT,MAIN#62:CMP,MAIN#498:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MUPDOK,054C,587,,,MUPDOK,D587,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MKOPCOZ,054D,588,,,MKOPCOZ,D588,UINT,MAIN#66:BSET,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MMIXSTR,054E,589,,,MMIXSTR,D589,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MMIXSTP,054F,590,,,MMIXSTP,D590,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MSUSIGN,0550,591,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+AGR1CONT,0551,592,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+AGR2CONT,0552,593,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+AGR3CONT,0553,594,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+AGR4CONT,0554,595,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+AGR5CONT,0555,596,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+AGR6CONT,0556,597,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+MCM1AL,0557,598,,,MCM1AL,D598,UINT,MAIN#66:BSET MAIN#387:CMP,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MCM2AL,0558,599,,,MCM2AL,D599,UINT,MAIN#388:CMP,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MCM3AL,0559,600,,,MCM3AL,D600,UINT,MAIN#389:CMP,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MCM4AL,055A,601,,,MCM4AL,D601,UINT,MAIN#66:BSET MAIN#390:CMP,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MBEKACT,055B,602,,,MBEKACT,D602,UINT,MAIN#704:CMP,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MCKONAY,055C,603,,,MCKONAY,D603,UINT,MAIN#396:CMP,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+M2BANT,055D,604,,,M2BANT,D604,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MSURT,055E,605,,,MSURT,D605,UINT,MAIN#41:CMP,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MTOLONY,055F,606,,,MTOLONY,D606,UINT,MAIN#594:CMP,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MBBSONY,0560,607,,,MBBSONY,D607,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MAG1V10,0561,608,,,MAG1V10,76.00,BOOL,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MAG2V10,0562,609,,,MAG2V10,76.01,BOOL,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MAG3V10,0563,610,,,MAG3V10,76.02,BOOL,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MAG4V10,0564,611,,,MAG4V10,76.03,BOOL,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MAG5V10,0565,612,,,MAG5V10,76.04,BOOL,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MAG6V10,0566,613,,,MAG6V10,76.05,BOOL,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MBF1CLR,0567,614,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+MBF2CLR,0568,615,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+MBF3CLR,0569,616,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+MBF4CLR,056A,617,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+MBF5CLR,056B,618,,,,,,,,NO,NO_PLC_SYMBOL,Capture original frame + signed commissioning before any write
+MPERFHS,056C,619,,,MPERFHS,D619,UINT,MAIN#63:BSET MAIN#588:CMP,MAIN#588:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MMANALOK,056D,620,,,MMANALOK,D620,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MPERF1,056E,621,,,MPERF1,D621,UINT,MAIN#590:CMP MAIN#591:BSET,MAIN#332:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MPERF2,056F,622,,,MPERF2,D622,UINT,MAIN#591:CMP MAIN#591:BSET,MAIN#588:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MBOSALT,0570,623,,,MBOSALT,D623,UINT,MAIN#63:BSET MAIN#565:CMP,MAIN#63:MOV MAIN#66:MOV MAIN#567:MOV MAIN#588:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MACTON,0571,624,,,MACTON,D624,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA11PON,0572,625,,,MA11PON,D625,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA12PON,0573,626,,,MA12PON,D626,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA21PON,0574,627,,,MA21PON,D627,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA22PON,0575,628,,,MA22PON,D628,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA31PON,0576,629,,,MA31PON,D629,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA32PON,0577,630,,,MA32PON,D630,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA41PON,0578,631,,,MA41PON,D631,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA42PON,0579,632,,,MA42PON,D632,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA51PON,057A,633,,,MA51PON,D633,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA52PON,057B,634,,,MA52PON,D634,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA61PON,057C,635,,,MA61PON,D635,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+MA62PON,057D,636,,,MA62PON,D636,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+AG1SKIP,057E,637,,,AG1SKIP,D637,UINT,MAIN#66:BSET MAIN#267:CMP,MAIN#269:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+AG2SKIP,057F,638,,,AG2SKIP,D638,UINT,MAIN#277:CMP,MAIN#279:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+AG3SKIP,0580,639,,,AG3SKIP,D639,UINT,MAIN#288:CMP,MAIN#290:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+AG4SKIP,0581,640,,,AG4SKIP,D640,UINT,MAIN#299:CMP,MAIN#301:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+AG5SKIP,0582,641,,,AG5SKIP,D641,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+AG6SKIP,0583,642,,,AG6SKIP,D642,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+CM1SKIP,0584,643,,,CM1SKIP,D643,UINT,MAIN#342:CMP,MAIN#344:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+CM2SKIP,0585,644,,,CM2SKIP,D644,UINT,MAIN#350:CMP,MAIN#352:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+CM3SKIP,0586,645,,,CM3SKIP,D645,UINT,MAIN#358:CMP,MAIN#360:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+CM4SKIP,0587,646,,,CM4SKIP,D646,UINT,MAIN#366:CMP,MAIN#368:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+SU1SKIP,0588,647,,,SU1SKIP,D647,UINT,MAIN#422:CMP,MAIN#424:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+SU2SKIP,0589,648,,,SU2SKIP,D648,UINT,,,NO,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+KT1SKIP,058A,649,,,KT1SKIP,D649,UINT,MAIN#447:CMP,MAIN#449:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write
+KT2SKIP,058B,650,,,KT2SKIP,D650,UINT,MAIN#66:BSET MAIN#456:CMP,MAIN#458:MOV,YES,LADDER_USAGE_FOUND_NOT_APPROVED,Capture original frame + signed commissioning before any write

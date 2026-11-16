@@ -1,0 +1,21 @@
+id,subsystem,deliverable,acceptance_evidence,status
+01,Preservation,Hash every source file,SHA256 and size/mtime/source path,TODO
+02,PE,Identify EXE and dependencies,PE sections imports overlay manifest,TODO
+03,VFP,Test FoxLift compatibility,Version inspect output and supported/unsupported modules,TODO
+04,VFP,Recover executable procedures if possible,Verified source or explicit unsupported list,TODO
+05,Serial,Map serial code entry points,Evidence with offsets/strings/decompiled code,TODO
+06,DBF,Enumerate tables and FPT,Schema and encoding checks on copies,TODO
+07,DBF,Trace tag use,Each tag backed by DB and code/Ladder cross refs,TODO
+08,Ladder,Compare all CXP and BAK,Section instruction diff with hash of each CXT,TODO
+09,Ladder,Investigate mixer branch differences,Actual rung evidence and alternate interpretations,TODO
+10,Ladder,Explain IO tables and settings,Meaning proven in CX-Programmer or listed unknown,TODO
+11,HMI,Inventory IPP/IPW and macros,Screen map with source evidence,TODO
+12,UI,Inventory FoxPro menus/forms/reports,Actions fields and file refs,TODO
+13,Protocol,Derive frame hypothesis,Only from code bytes or existing capture,TODO
+14,Protocol,Build isolated parser tests,Sample fixtures offline without live commands,TODO
+15,Safety,Locate mixer disable alteration,Proof or explicit unverified with site data needs,TODO
+16,Safety,Document mixer out-of-service contract,Fail-closed requirements and field signoff checklist,TODO
+17,Migration,Draft WPF system design,Modules mapped to confirmed legacy features,TODO
+18,Migration,Draft SQLite schema,Tables and data types traceable to legacy,TODO
+19,Traceability,Complete evidence ledger,Each important claim has file+offset/record/rung,TODO
+20,Readiness,Report blockers to field deployment,No misleading full compatibility claim,TODO

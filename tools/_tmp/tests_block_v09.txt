@@ -1,0 +1,53 @@
+// ---- v0.9: maintenance log, runtime counters, stock forecast ----
+{
+    var mf = Path.Combine(Path.GetTempPath(), "propeton-maint-" + Guid.NewGuid().ToString("N") + ".sqlite");
+    try
+    {
+        var ms = new SqlitePlantStore(mf); ms.Initialize();
+        var eq = ms.ListEquipment(); var mixer = eq.First(e => e.Code == "MIXER");
+        Check(eq.Count >= 10 && mixer.RuntimeSource == "BATCH" && eq.First(e => e.Code == "WBELT").RuntimeBits.Contains("QWB1ST"), "Maint: default equipment seeded with runtime sources");
+        Check(ms.ListPlans().Count >= 10, "Maint: default recurring plans seeded");
+        Check(ms.GetPlanStatuses(DateTime.Today).All(x => x.State == DueState.Ok), "Maint: fresh plans are not due");
+        var lubePlan = ms.ListPlans().First(p => p.EquipmentId == mixer.Id && p.Kind == MaintKind.Lubrication);
+        Check(ms.GetPlanStatuses(DateTime.Today.AddDays((lubePlan.EveryDays ?? 3) + 2)).First(x => x.Plan.Id == lubePlan.Id).State == DueState.Overdue, "Maint: plan becomes overdue after its interval");
+        var okIn = new MaintEventInput(mixer.Id, MaintKind.Repair, DateTime.Now, "Ali", "replaced oil seal", "", "", 30, null, new[] { new MaintPart("oil seal", "S-100", 2, "pcs", "") });
+        int evId = ms.AddMaintEvent(okIn, "admin");
+        var evs = ms.ListMaintEvents(mixer.Id);
+        Check(evs.Count == 1 && evs[0].Parts.Count == 1 && evs[0].Parts[0].Qty == 2 && evs[0].Technician == "Ali" && evs[0].DowntimeMin == 30, "Maint: service with replaced part is stored and read back");
+        ms.AddMaintEvent(new MaintEventInput(mixer.Id, MaintKind.Lubrication, DateTime.Now, "Ali", "", "EP2", "main bearing", 0, lubePlan.Id, Array.Empty<MaintPart>()), "admin");
+        Check(ms.GetPlanStatuses(DateTime.Today.AddDays(1)).First(x => x.Plan.Id == lubePlan.Id).State == DueState.Ok, "Maint: logging the task resets its plan");
+        bool editBlocked = false, deleteBlocked = false;
+        using (var c = new SqliteConnection("Data Source=" + mf))
+        {
+            c.Open();
+            try { using var q = c.CreateCommand(); q.CommandText = "UPDATE maint_events SET description='x' WHERE id=" + evId; q.ExecuteNonQuery(); } catch (SqliteException) { editBlocked = true; }
+            try { using var q = c.CreateCommand(); q.CommandText = "DELETE FROM maint_events WHERE id=" + evId; q.ExecuteNonQuery(); } catch (SqliteException) { deleteBlocked = true; }
+        }
+        Check(editBlocked && deleteBlocked, "Maint: a logged service cannot be edited or deleted in the database");
+        ms.VoidMaintEvent(evId, "wrong machine", "admin");
+        Check(ms.ListMaintEvents(mixer.Id).First(x => x.Id == evId) is { Voided: true, VoidReason: "wrong machine" } && ms.ListMaintEvents(mixer.Id, includeVoided: false).All(x => x.Id != evId), "Maint: voiding keeps the row but hides it from active views");
+        Check(MaintenanceRules.Validate(okIn with { Technician = " " }, DateTime.Now) != null
+            && MaintenanceRules.Validate(okIn with { Parts = Array.Empty<MaintPart>(), Kind = MaintKind.PartReplacement }, DateTime.Now) != null
+            && MaintenanceRules.Validate(okIn with { PerformedAt = DateTime.Now.AddDays(2) }, DateTime.Now) != null
+            && MaintenanceRules.Validate(okIn with { Description = "" }, DateTime.Now) != null
+            && MaintenanceRules.Validate(okIn, DateTime.Now) == null, "Maint: validation rejects missing technician/part/description and future dates");
+        Check(MaintenanceRules.ValidateEquipment("MIX_2", "x", "BITS:QWB1ST") == null && MaintenanceRules.ValidateEquipment("bad code", "x", "NONE") != null && MaintenanceRules.ValidateEquipment("OK1", "x", "BITS:a b") != null, "Maint: equipment code and runtime source are validated");
+        var tr = new Propeton.Infrastructure.Maintenance.RuntimeTracker(ms); var t0 = DateTime.UtcNow; IReadOnlySet<string> lit = new HashSet<string> { "QWB1ST" };
+        for (int i = 0; i <= 120; i++) tr.Tick(lit, true, t0.AddSeconds(i * 5));          // 600 s with the belt on
+        tr.Tick(lit, true, t0.AddSeconds(600 + 500));                                      // a long gap must not be counted
+        tr.Tick(lit, false, t0.AddSeconds(1110)); tr.Tick(new HashSet<string>(), true, t0.AddSeconds(1115)); tr.Flush();
+        var wb = ms.ListEquipment().First(e => e.Code == "WBELT"); var hrs = ms.GetUsages(new[] { wb })[wb.Id].Hours;
+        Check(Math.Abs((double)hrs - 600.0 / 3600) < 0.002, "Maint: runtime counter counts on-time only (" + hrs + " h for 600 s; gaps/disconnects ignored)");
+        Check(MaintenanceRules.Alarms(ms.GetPlanStatuses(DateTime.Today.AddDays(400))).Count > 0 && MaintenanceRules.Alarms(ms.GetPlanStatuses(DateTime.Today)).Count == 0, "Maint: only overdue plans raise notifications");
+        ms.AddEquipment("PUMP9", "Test pump", "x", "NONE", "admin");
+        bool dup = false; try { ms.AddEquipment("PUMP9", "Again", "x", "NONE", "admin"); } catch (ArgumentException) { dup = true; }
+        Check(dup && ms.VerifyChain().Ok, "Maint: duplicate equipment code refused; audit chain still verifies");
+    }
+    finally { SqliteConnectionCleanup(mf); }
+
+    var bal = new[] { new SiloBalance(1, 0, 10000, 5000), new SiloBalance(2, 0, 0, 0), new SiloBalance(3, 1000, 0, 0), new SiloBalance(4, 0, 4000, 4500) };
+    var fc = StockForecast.Compute(bal, new decimal[] { 1000, 0, 800, 500 });
+    Check(fc[0].BatchesLeft == 5 && fc[1].BatchesLeft is null && !fc[1].InUse && fc[2].BatchesLeft == 1 && fc[3].BatchesLeft == 0, "Stock: batches left = balance / average per batch");
+    var al = StockForecast.Alarms(fc, 5, 0);
+    Check(al.Select(a => a.Code).OrderBy(x => x).SequenceEqual(new[] { "STOCK_LOW_1", "STOCK_LOW_3", "STOCK_LOW_4" }) && StockForecast.Alarms(fc, 0, 0).Count == 1, "Stock: low-stock alarms per silo, unused silo ignored, threshold 0 keeps only empty");
+}

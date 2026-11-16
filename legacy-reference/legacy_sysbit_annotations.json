@@ -1,0 +1,1649 @@
+{
+"note": "Legacy SYSBIT cross-reference annotations (name+address+evidence). Carried over from the pre-04T catalog; used ONLY to annotate 04T tags whose name AND address are identical. Never a tag source.",
+"tags": [
+{
+"n": "AG1SKIP",
+"a": "D637",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#413 ADR=057E OM=637/"
+},
+{
+"n": "AG2SKIP",
+"a": "D638",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#414 ADR=057F OM=638/"
+},
+{
+"n": "AG3SKIP",
+"a": "D639",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#415 ADR=0580 OM=639/"
+},
+{
+"n": "AG4SKIP",
+"a": "D640",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#416 ADR=0581 OM=640/"
+},
+{
+"n": "AG5SKIP",
+"a": "D641",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#417 ADR=0582 OM=641/"
+},
+{
+"n": "AG6SKIP",
+"a": "D642",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#418 ADR=0583 OM=642/"
+},
+{
+"n": "CM1SKIP",
+"a": "D643",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#419 ADR=0584 OM=643/"
+},
+{
+"n": "CM2SKIP",
+"a": "D644",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#420 ADR=0585 OM=644/"
+},
+{
+"n": "CM3SKIP",
+"a": "D645",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#421 ADR=0586 OM=645/"
+},
+{
+"n": "CM4SKIP",
+"a": "D646",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#422 ADR=0587 OM=646/"
+},
+{
+"n": "GACIL",
+"a": "61.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#318 ADR=41AE OM=61/2"
+},
+{
+"n": "GAGR1DH",
+"a": "60.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#300 ADR=41AD OM=60/4"
+},
+{
+"n": "GAGR1MX",
+"a": "61.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#305 ADR=41AE OM=61/15"
+},
+{
+"n": "GAGR2DH",
+"a": "60.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#301 ADR=41AD OM=60/3"
+},
+{
+"n": "GAGR2MX",
+"a": "61.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#306 ADR=41AE OM=61/14"
+},
+{
+"n": "GBBCARZ",
+"a": "63.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#350 ADR=41B0 OM=63/2"
+},
+{
+"n": "GBBOARZ",
+"a": "63.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#349 ADR=41B0 OM=63/3"
+},
+{
+"n": "GBESARZ",
+"a": "63.12",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#348 ADR=41B0 OM=0/0"
+},
+{
+"n": "GBESHIZ",
+"a": "63.07",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#341 ADR=41B0 OM=63/11"
+},
+{
+"n": "GBESKAY",
+"a": "62.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#322 ADR=41AF OM=62/14"
+},
+{
+"n": "GCM1AZ",
+"a": "61.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#311 ADR=41AE OM=61/9"
+},
+{
+"n": "GCM1HIZ",
+"a": "63.08",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#342 ADR=41B0 OM=63/10"
+},
+{
+"n": "GCM2AZ",
+"a": "61.08",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#312 ADR=41AE OM=61/8"
+},
+{
+"n": "GCM2HIZ",
+"a": "63.09",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#343 ADR=41B0 OM=63/9"
+},
+{
+"n": "GCM3AZ",
+"a": "61.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#313 ADR=41AE OM=61/7"
+},
+{
+"n": "GCM3HIZ",
+"a": "63.10",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#344 ADR=41B0 OM=63/8"
+},
+{
+"n": "GCM3TOL",
+"a": "62.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#333 ADR=41AF OM=62/3"
+},
+{
+"n": "GCM4AZ",
+"a": "61.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#314 ADR=41AE OM=61/6"
+},
+{
+"n": "GCM4HIZ",
+"a": "63.11",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#345 ADR=41B0 OM=63/7"
+},
+{
+"n": "GCM4TOL",
+"a": "62.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#334 ADR=41AF OM=62/2"
+},
+{
+"n": "GCMDH",
+"a": "60.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#302 ADR=41AD OM=60/2"
+},
+{
+"n": "GCMMX",
+"a": "61.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#307 ADR=41AE OM=61/13"
+},
+{
+"n": "GENRNOT",
+"a": "61.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#316 ADR=41AE OM=61/4"
+},
+{
+"n": "GHL1ARZ",
+"a": "63.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#351 ADR=41B0 OM=63/1"
+},
+{
+"n": "GIPLISL",
+"a": "61.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#310 ADR=41AE OM=61/10"
+},
+{
+"n": "GKMPFLT",
+"a": "61.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#315 ADR=41AE OM=61/5"
+},
+{
+"n": "GKOPTU",
+"a": "61.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#317 ADR=41AE OM=61/3"
+},
+{
+"n": "GKT1TOL",
+"a": "63.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#337 ADR=41B0 OM=63/15"
+},
+{
+"n": "GKT2TOL",
+"a": "63.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#338 ADR=41B0 OM=63/14"
+},
+{
+"n": "GKTDH",
+"a": "61.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#304 ADR=41AE OM=61/16"
+},
+{
+"n": "GKTMX",
+"a": "61.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#309 ADR=41AE OM=61/11"
+},
+{
+"n": "GKVARZ",
+"a": "61.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#319 ADR=41AE OM=61/1"
+},
+{
+"n": "GSU1TOL",
+"a": "62.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#335 ADR=41AF OM=62/1"
+},
+{
+"n": "GSU2TOL",
+"a": "63.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#336 ADR=41B0 OM=63/16"
+},
+{
+"n": "GSUDH",
+"a": "60.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#303 ADR=41AD OM=60/1"
+},
+{
+"n": "GSUMX",
+"a": "61.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#308 ADR=41AE OM=61/12"
+},
+{
+"n": "GWB1HIZ",
+"a": "63.05",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#339 ADR=41B0 OM=63/13"
+},
+{
+"n": "GWB1KAY",
+"a": "62.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#323 ADR=41AF OM=62/13"
+},
+{
+"n": "GWB1KOP",
+"a": "62.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#320 ADR=41AF OM=62/16"
+},
+{
+"n": "GWB2HIZ",
+"a": "63.06",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#340 ADR=41B0 OM=63/12"
+},
+{
+"n": "GWB2KAY",
+"a": "62.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#324 ADR=41AF OM=62/12"
+},
+{
+"n": "GWB2KOP",
+"a": "62.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#321 ADR=41AF OM=62/15"
+},
+{
+"n": "IACIL",
+"a": "66.08",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#57 ADR=41B3 OM=66/8"
+},
+{
+"n": "IAG11AC",
+"a": "69.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#97 ADR=41B6 OM=69/16"
+},
+{
+"n": "IAG1VST",
+"a": "69.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#103 ADR=41B6 OM=69/10"
+},
+{
+"n": "IAG21AC",
+"a": "69.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#98 ADR=41B6 OM=69/15"
+},
+{
+"n": "IAG2VST",
+"a": "69.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#104 ADR=41B6 OM=69/9"
+},
+{
+"n": "IAG31AC",
+"a": "69.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#99 ADR=41B6 OM=69/14"
+},
+{
+"n": "IAG41AC",
+"a": "69.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#100 ADR=41B6 OM=69/13"
+},
+{
+"n": "IAG51AC",
+"a": "69.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#101 ADR=41B6 OM=69/12"
+},
+{
+"n": "IAG61AC",
+"a": "69.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#102 ADR=41B6 OM=69/11"
+},
+{
+"n": "IBBAC",
+"a": "70.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#114 ADR=41B7 OM=70/15"
+},
+{
+"n": "IBBBOS",
+"a": "66.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#58 ADR=41B3 OM=66/7"
+},
+{
+"n": "IBBOF",
+"a": "64.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#26 ADR=41B1 OM=64/7"
+},
+{
+"n": "IBBON",
+"a": "64.08",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#25 ADR=41B1 OM=64/8"
+},
+{
+"n": "IBBVST",
+"a": "70.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#126 ADR=41B7 OM=70/3"
+},
+{
+"n": "IBESKOP",
+"a": "66.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#59 ADR=41B3 OM=66/6"
+},
+{
+"n": "IBESLOK",
+"a": "64.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#24 ADR=41B1 OM=64/9"
+},
+{
+"n": "IBESLST",
+"a": "70.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#113 ADR=41B7 OM=70/16"
+},
+{
+"n": "ICM1MAX",
+"a": "65.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#35 ADR=41B2 OM=65/14"
+},
+{
+"n": "ICM1MIN",
+"a": "65.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#36 ADR=41B2 OM=65/13"
+},
+{
+"n": "ICM1OK",
+"a": "64.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#31 ADR=41B1 OM=64/2"
+},
+{
+"n": "ICM1SEC",
+"a": "64.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#27 ADR=41B1 OM=64/6"
+},
+{
+"n": "ICM2HIZ",
+"a": "67.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#79 ADR=41B4 OM=67/2"
+},
+{
+"n": "ICM2MAX",
+"a": "65.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#37 ADR=41B2 OM=65/12"
+},
+{
+"n": "ICM2MIN",
+"a": "65.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#38 ADR=41B2 OM=65/11"
+},
+{
+"n": "ICM2OK",
+"a": "64.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#32 ADR=41B1 OM=64/1"
+},
+{
+"n": "ICM2SEC",
+"a": "64.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#28 ADR=41B1 OM=64/5"
+},
+{
+"n": "ICM3HIZ",
+"a": "67.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#80 ADR=41B4 OM=67/1"
+},
+{
+"n": "ICM3MAX",
+"a": "65.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#39 ADR=41B2 OM=65/10"
+},
+{
+"n": "ICM3MIN",
+"a": "65.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#40 ADR=41B2 OM=65/9"
+},
+{
+"n": "ICM3OK",
+"a": "65.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#33 ADR=41B2 OM=65/16"
+},
+{
+"n": "ICM3SEC",
+"a": "64.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#29 ADR=41B1 OM=64/4"
+},
+{
+"n": "ICM4HIZ",
+"a": "68.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#81 ADR=41B5 OM=68/16"
+},
+{
+"n": "ICM4MAX",
+"a": "65.08",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#41 ADR=41B2 OM=65/8"
+},
+{
+"n": "ICM4MIN",
+"a": "65.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#42 ADR=41B2 OM=65/7"
+},
+{
+"n": "ICM4OK",
+"a": "65.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#34 ADR=41B2 OM=65/15"
+},
+{
+"n": "ICM4SEC",
+"a": "64.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#30 ADR=41B1 OM=64/3"
+},
+{
+"n": "ICMHELOK",
+"a": "68.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#83 ADR=41B5 OM=68/14"
+},
+{
+"n": "ICMKAY",
+"a": "71.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#131 ADR=41B8 OM=71/14"
+},
+{
+"n": "ICMKLAC",
+"a": "70.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#116 ADR=41B7 OM=70/13"
+},
+{
+"n": "ICMKLOF",
+"a": "65.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#43 ADR=41B2 OM=65/6"
+},
+{
+"n": "ICMST",
+"a": "70.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#115 ADR=41B7 OM=70/14"
+},
+{
+"n": "ICMVST",
+"a": "70.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#117 ADR=41B7 OM=70/12"
+},
+{
+"n": "IENRJOK",
+"a": "66.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#51 ADR=41B3 OM=66/14"
+},
+{
+"n": "IFLTOK",
+"a": "66.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#56 ADR=41B3 OM=66/9"
+},
+{
+"n": "IFLTST",
+"a": "70.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#127 ADR=41B7 OM=70/2"
+},
+{
+"n": "IIPLI",
+"a": "64.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#20 ADR=41B1 OM=64/13"
+},
+{
+"n": "IKAM1SN",
+"a": "68.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#85 ADR=41B5 OM=68/12"
+},
+{
+"n": "IKAM2SN",
+"a": "68.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#86 ADR=41B5 OM=68/11"
+},
+{
+"n": "IKMPFLT",
+"a": "64.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#21 ADR=41B1 OM=64/12"
+},
+{
+"n": "IKT1ST",
+"a": "70.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#120 ADR=41B7 OM=70/9"
+},
+{
+"n": "IKT2KOF",
+"a": "68.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#82 ADR=41B5 OM=68/15"
+},
+{
+"n": "IKT2ST",
+"a": "70.08",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#121 ADR=41B7 OM=70/8"
+},
+{
+"n": "IKTKLAC",
+"a": "70.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#122 ADR=41B7 OM=70/7"
+},
+{
+"n": "IKTKLOF",
+"a": "65.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#45 ADR=41B2 OM=65/4"
+},
+{
+"n": "IKVARA",
+"a": "66.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#61 ADR=41B3 OM=66/4"
+},
+{
+"n": "IKVDN",
+"a": "66.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#60 ADR=41B3 OM=66/5"
+},
+{
+"n": "IKVDNST",
+"a": "71.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#129 ADR=41B8 OM=71/16"
+},
+{
+"n": "IKVSTOP",
+"a": "71.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#130 ADR=41B8 OM=71/15"
+},
+{
+"n": "IKVUP",
+"a": "66.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#62 ADR=41B3 OM=66/3"
+},
+{
+"n": "IKVUPST",
+"a": "70.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#128 ADR=41B7 OM=70/1"
+},
+{
+"n": "IMANMOD",
+"a": "64.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#19 ADR=41B1 OM=64/14"
+},
+{
+"n": "IMX1OF",
+"a": "65.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#47 ADR=41B2 OM=65/2"
+},
+{
+"n": "IMX1ON",
+"a": "65.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#46 ADR=41B2 OM=65/3"
+},
+{
+"n": "IMX1SEC",
+"a": "66.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#54 ADR=41B3 OM=66/11"
+},
+{
+"n": "IMX2OF",
+"a": "66.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#49 ADR=41B3 OM=66/16"
+},
+{
+"n": "IMX2ON",
+"a": "65.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#48 ADR=41B2 OM=65/1"
+},
+{
+"n": "IMX2SEC",
+"a": "66.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#55 ADR=41B3 OM=66/10"
+},
+{
+"n": "IMXDOLU",
+"a": "66.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#52 ADR=41B3 OM=66/13"
+},
+{
+"n": "IMXKPAC",
+"a": "70.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#123 ADR=41B7 OM=70/6"
+},
+{
+"n": "IMXKPKP",
+"a": "70.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#124 ADR=41B7 OM=70/5"
+},
+{
+"n": "IMXUCGN",
+"a": "66.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#53 ADR=41B3 OM=66/12"
+},
+{
+"n": "IOTOMOD",
+"a": "64.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#18 ADR=41B1 OM=64/15"
+},
+{
+"n": "ISIREN",
+"a": "70.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#125 ADR=41B7 OM=70/4"
+},
+{
+"n": "ISU2ST",
+"a": "71.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#132 ADR=41B8 OM=71/13"
+},
+{
+"n": "ISUKLAC",
+"a": "70.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#119 ADR=41B7 OM=70/10"
+},
+{
+"n": "ISUKLOF",
+"a": "65.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#44 ADR=41B2 OM=65/5"
+},
+{
+"n": "ISUPULSE",
+"a": "68.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#84 ADR=41B5 OM=68/13"
+},
+{
+"n": "ISUST",
+"a": "70.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#118 ADR=41B7 OM=70/11"
+},
+{
+"n": "ISYSOK",
+"a": "64.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#17 ADR=41B1 OM=64/16"
+},
+{
+"n": "ITEST",
+"a": "68.15",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#50 ADR=41B3 OM=66/15"
+},
+{
+"n": "IWB1OK",
+"a": "64.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#22 ADR=41B1 OM=64/11"
+},
+{
+"n": "IWB1ST",
+"a": "69.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#109 ADR=41B6 OM=69/4"
+},
+{
+"n": "IWB1VST",
+"a": "69.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#111 ADR=41B6 OM=69/2"
+},
+{
+"n": "IWB2OK",
+"a": "64.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#23 ADR=41B1 OM=64/10"
+},
+{
+"n": "IWB2ST",
+"a": "69.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#110 ADR=41B6 OM=69/3"
+},
+{
+"n": "IWB2VST",
+"a": "69.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#112 ADR=41B6 OM=69/1"
+},
+{
+"n": "KT1SKIP",
+"a": "D649",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#425 ADR=058A OM=649/"
+},
+{
+"n": "KT2SKIP",
+"a": "D650",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#426 ADR=058B OM=650/"
+},
+{
+"n": "M2BANT",
+"a": "D604",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#380 ADR=055D OM=604/"
+},
+{
+"n": "MA11PON",
+"a": "D625",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#401 ADR=0572 OM=625/"
+},
+{
+"n": "MA12PON",
+"a": "D626",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#402 ADR=0573 OM=626/"
+},
+{
+"n": "MA21PON",
+"a": "D627",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#403 ADR=0574 OM=627/"
+},
+{
+"n": "MA22PON",
+"a": "D628",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#404 ADR=0575 OM=628/"
+},
+{
+"n": "MA31PON",
+"a": "D629",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#405 ADR=0576 OM=629/"
+},
+{
+"n": "MA32PON",
+"a": "D630",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#406 ADR=0577 OM=630/"
+},
+{
+"n": "MA41PON",
+"a": "D631",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#407 ADR=0578 OM=631/"
+},
+{
+"n": "MA42PON",
+"a": "D632",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#408 ADR=0579 OM=632/"
+},
+{
+"n": "MA51PON",
+"a": "D633",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#409 ADR=057A OM=633/"
+},
+{
+"n": "MA52PON",
+"a": "D634",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#410 ADR=057B OM=634/"
+},
+{
+"n": "MA61PON",
+"a": "D635",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#411 ADR=057C OM=635/"
+},
+{
+"n": "MA62PON",
+"a": "D636",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#412 ADR=057D OM=636/"
+},
+{
+"n": "MACTON",
+"a": "D624",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#400 ADR=0571 OM=624/"
+},
+{
+"n": "MAG1V10",
+"a": "76.00",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#384 ADR=0561 OM=608/"
+},
+{
+"n": "MAG2V10",
+"a": "76.01",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#385 ADR=0562 OM=609/"
+},
+{
+"n": "MAG3V10",
+"a": "76.02",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#386 ADR=0563 OM=610/"
+},
+{
+"n": "MAG4V10",
+"a": "76.03",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#387 ADR=0564 OM=611/"
+},
+{
+"n": "MAG5V10",
+"a": "76.04",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#388 ADR=0565 OM=612/"
+},
+{
+"n": "MAG6V10",
+"a": "76.05",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#389 ADR=0566 OM=613/"
+},
+{
+"n": "MAGRBAS",
+"a": "59.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#7 ADR=41AC OM=59/10"
+},
+{
+"n": "MANUYAR",
+"a": "59.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#16 ADR=41AC OM=59/1"
+},
+{
+"n": "MBBSONY",
+"a": "D607",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#383 ADR=0560 OM=607/"
+},
+{
+"n": "MBEKACT",
+"a": "D602",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#378 ADR=055B OM=602/"
+},
+{
+"n": "MBEKCOZ",
+"a": "D581",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#357 ADR=0546 OM=581/"
+},
+{
+"n": "MBEKLE",
+"a": "D582",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#358 ADR=0547 OM=582/"
+},
+{
+"n": "MBOSALT",
+"a": "D623",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#399 ADR=0570 OM=623/"
+},
+{
+"n": "MCKONAY",
+"a": "D603",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#379 ADR=055C OM=603/"
+},
+{
+"n": "MCM1AL",
+"a": "D598",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#374 ADR=0557 OM=598/"
+},
+{
+"n": "MCM2AL",
+"a": "D599",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#375 ADR=0558 OM=599/"
+},
+{
+"n": "MCM3AL",
+"a": "D600",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#376 ADR=0559 OM=600/"
+},
+{
+"n": "MCM4AL",
+"a": "D601",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#377 ADR=055A OM=601/"
+},
+{
+"n": "MCMPRES",
+"a": "D586",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#362 ADR=054B OM=586/"
+},
+{
+"n": "MGENRES",
+"a": "D584",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#360 ADR=0549 OM=584/"
+},
+{
+"n": "MHAZIR",
+"a": "59.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#8 ADR=41AC OM=59/9"
+},
+{
+"n": "MKOPCOZ",
+"a": "D588",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#364 ADR=054D OM=588/"
+},
+{
+"n": "MMANAL",
+"a": "59.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#10 ADR=41AC OM=59/7"
+},
+{
+"n": "MMANALOK",
+"a": "D620",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#396 ADR=056D OM=620/"
+},
+{
+"n": "MMANMOD",
+"a": "59.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#14 ADR=41AC OM=59/3"
+},
+{
+"n": "MMANRES",
+"a": "D579",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#355 ADR=0544 OM=579/"
+},
+{
+"n": "MMIXRES",
+"a": "D585",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#361 ADR=054A OM=585/"
+},
+{
+"n": "MMIXSTP",
+"a": "D590",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#366 ADR=054F OM=590/"
+},
+{
+"n": "MMIXSTR",
+"a": "D589",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#365 ADR=054E OM=589/"
+},
+{
+"n": "MOTOMOD",
+"a": "59.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#13 ADR=41AC OM=59/4"
+},
+{
+"n": "MPERF1",
+"a": "D621",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#397 ADR=056E OM=621/"
+},
+{
+"n": "MPERF2",
+"a": "D622",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#398 ADR=056F OM=622/"
+},
+{
+"n": "MPERFHS",
+"a": "D619",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#395 ADR=056C OM=619/"
+},
+{
+"n": "MPLCBAS",
+"a": "59.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#3 ADR=41AC OM=59/14"
+},
+{
+"n": "MPLCBEK",
+"a": "59.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#4 ADR=41AC OM=59/13"
+},
+{
+"n": "MSTART",
+"a": "59.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#2 ADR=41AC OM=59/15"
+},
+{
+"n": "MSURT",
+"a": "D605",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#381 ADR=055E OM=605/"
+},
+{
+"n": "MSYSOK",
+"a": "59.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#12 ADR=41AC OM=59/5"
+},
+{
+"n": "MTOLONY",
+"a": "D606",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#382 ADR=055F OM=606/"
+},
+{
+"n": "MUPDATE",
+"a": "59.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#6 ADR=41AC OM=59/11"
+},
+{
+"n": "MUPDOK",
+"a": "D587",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#363 ADR=054C OM=587/"
+},
+{
+"n": "MURTBAS",
+"a": "D576",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#352 ADR=0541 OM=576/"
+},
+{
+"n": "MURTBEK",
+"a": "D577",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#353 ADR=0542 OM=577/"
+},
+{
+"n": "MURTBIT",
+"a": "59.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#5 ADR=41AC OM=59/12"
+},
+{
+"n": "MURTRES",
+"a": "D578",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#354 ADR=0543 OM=578/"
+},
+{
+"n": "MURTSON",
+"a": "59.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#1 ADR=41AC OM=59/16"
+},
+{
+"n": "QAG11AC",
+"a": "72.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#145 ADR=41B9 OM=72/16"
+},
+{
+"n": "QAG12AC",
+"a": "72.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#146 ADR=41B9 OM=72/15"
+},
+{
+"n": "QAG1VST",
+"a": "72.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#157 ADR=41B9 OM=72/4"
+},
+{
+"n": "QAG21AC",
+"a": "72.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#147 ADR=41B9 OM=72/14"
+},
+{
+"n": "QAG22AC",
+"a": "72.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#148 ADR=41B9 OM=72/13"
+},
+{
+"n": "QAG2VST",
+"a": "72.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#158 ADR=41B9 OM=72/3"
+},
+{
+"n": "QAG31AC",
+"a": "72.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#149 ADR=41B9 OM=72/12"
+},
+{
+"n": "QAG32AC",
+"a": "72.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#150 ADR=41B9 OM=72/11"
+},
+{
+"n": "QAG3VST",
+"a": "72.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#159 ADR=41B9 OM=72/2"
+},
+{
+"n": "QAG41AC",
+"a": "72.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#151 ADR=41B9 OM=72/10"
+},
+{
+"n": "QAG42AC",
+"a": "72.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#152 ADR=41B9 OM=72/9"
+},
+{
+"n": "QAG4VST",
+"a": "72.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#160 ADR=41B9 OM=72/1"
+},
+{
+"n": "QAG51AC",
+"a": "72.08",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#153 ADR=41B9 OM=72/8"
+},
+{
+"n": "QAG52AC",
+"a": "72.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#154 ADR=41B9 OM=72/7"
+},
+{
+"n": "QAG5VST",
+"a": "73.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#161 ADR=41BA OM=73/16"
+},
+{
+"n": "QAG61AC",
+"a": "72.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#155 ADR=41B9 OM=72/6"
+},
+{
+"n": "QAG62AC",
+"a": "72.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#156 ADR=41B9 OM=72/5"
+},
+{
+"n": "QAG6VST",
+"a": "73.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#162 ADR=41BA OM=73/15"
+},
+{
+"n": "QBBAC",
+"a": "73.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#168 ADR=41BA OM=73/9"
+},
+{
+"n": "QBBVST",
+"a": "74.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#191 ADR=41BB OM=74/2"
+},
+{
+"n": "QBESLST",
+"a": "73.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#167 ADR=41BA OM=73/10"
+},
+{
+"n": "QCM12ST",
+"a": "75.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#196 ADR=41BC OM=75/13"
+},
+{
+"n": "QCM1KAY",
+"a": "74.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#186 ADR=41BB OM=74/7"
+},
+{
+"n": "QCM1ST",
+"a": "73.08",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#169 ADR=41BA OM=73/8"
+},
+{
+"n": "QCM22ST",
+"a": "75.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#197 ADR=41BC OM=75/12"
+},
+{
+"n": "QCM2KAY",
+"a": "74.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#187 ADR=41BB OM=74/6"
+},
+{
+"n": "QCM2ST",
+"a": "73.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#170 ADR=41BA OM=73/7"
+},
+{
+"n": "QCM32ST",
+"a": "75.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#198 ADR=41BC OM=75/11"
+},
+{
+"n": "QCM3KAY",
+"a": "74.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#188 ADR=41BB OM=74/5"
+},
+{
+"n": "QCM3ST",
+"a": "73.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#171 ADR=41BA OM=73/6"
+},
+{
+"n": "QCM42ST",
+"a": "75.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#199 ADR=41BC OM=75/10"
+},
+{
+"n": "QCM4KAY",
+"a": "74.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#189 ADR=41BB OM=74/4"
+},
+{
+"n": "QCM4ST",
+"a": "73.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#172 ADR=41BA OM=73/5"
+},
+{
+"n": "QCMHLST",
+"a": "75.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#206 ADR=41BC OM=75/3"
+},
+{
+"n": "QCMKLAC",
+"a": "73.12",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#173 ADR=41BA OM=73/4"
+},
+{
+"n": "QCMVST",
+"a": "73.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#174 ADR=41BA OM=73/3"
+},
+{
+"n": "QFLTBOS",
+"a": "74.13",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#190 ADR=41BB OM=74/3"
+},
+{
+"n": "QFLTST",
+"a": "74.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#192 ADR=41BB OM=74/1"
+},
+{
+"n": "QKT1ST",
+"a": "74.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#178 ADR=41BB OM=74/15"
+},
+{
+"n": "QKT2ST",
+"a": "74.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#179 ADR=41BB OM=74/14"
+},
+{
+"n": "QKTKLAC",
+"a": "74.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#180 ADR=41BB OM=74/13"
+},
+{
+"n": "QMX1AC",
+"a": "74.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#181 ADR=41BB OM=74/12"
+},
+{
+"n": "QMX1KP",
+"a": "74.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#182 ADR=41BB OM=74/11"
+},
+{
+"n": "QMX2AC",
+"a": "74.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#183 ADR=41BB OM=74/10"
+},
+{
+"n": "QMX2KP",
+"a": "74.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#184 ADR=41BB OM=74/9"
+},
+{
+"n": "QMXPLOT",
+"a": "75.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#193 ADR=41BC OM=75/16"
+},
+{
+"n": "QSIREN",
+"a": "74.08",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#185 ADR=41BB OM=74/8"
+},
+{
+"n": "QSU11AC",
+"a": "73.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#175 ADR=41BA OM=73/2"
+},
+{
+"n": "QSU12AC",
+"a": "73.15",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#176 ADR=41BA OM=73/1"
+},
+{
+"n": "QSU21AC",
+"a": "75.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#194 ADR=41BC OM=75/15"
+},
+{
+"n": "QSU22AC",
+"a": "75.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#195 ADR=41BC OM=75/14"
+},
+{
+"n": "QSUKLAC",
+"a": "74.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#177 ADR=41BB OM=74/16"
+},
+{
+"n": "QTURBOS",
+"a": "75.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#207 ADR=41BC OM=75/2"
+},
+{
+"n": "QTURDN",
+"a": "75.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#203 ADR=41BC OM=75/6"
+},
+{
+"n": "QTURKAR",
+"a": "75.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#204 ADR=41BC OM=75/5"
+},
+{
+"n": "QWB1ST",
+"a": "73.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#163 ADR=41BA OM=73/14"
+},
+{
+"n": "QWB1VST",
+"a": "73.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#165 ADR=41BA OM=73/12"
+},
+{
+"n": "QWB2ST",
+"a": "73.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#164 ADR=41BA OM=73/13"
+},
+{
+"n": "QWB2VST",
+"a": "73.05",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#166 ADR=41BA OM=73/11"
+},
+{
+"n": "SSIREN",
+"a": "59.14",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#15 ADR=41AC OM=59/2"
+},
+{
+"n": "SU1SKIP",
+"a": "D647",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#423 ADR=0588 OM=647/"
+},
+{
+"n": "SU2SKIP",
+"a": "D648",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#424 ADR=0589 OM=648/"
+},
+{
+"n": "TR_BES",
+"a": "60.02",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#290 ADR=41AD OM=60/14"
+},
+{
+"n": "TR_CM1",
+"a": "60.03",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#291 ADR=41AD OM=60/13"
+},
+{
+"n": "TR_CM2",
+"a": "60.04",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#292 ADR=41AD OM=60/12"
+},
+{
+"n": "TR_CM4",
+"a": "60.06",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#294 ADR=41AD OM=60/10"
+},
+{
+"n": "TR_HID",
+"a": "60.05",
+"e": "CXT+LEGACY_NAME_ADDRESS_DIFFERS",
+"l": "SYSBIT#325 ADR=41AF OM=62/11"
+},
+{
+"n": "TR_KT1",
+"a": "60.07",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#295 ADR=41AD OM=60/9"
+},
+{
+"n": "TR_KT2",
+"a": "60.08",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#296 ADR=41AD OM=60/8"
+},
+{
+"n": "TR_KTBS",
+"a": "60.09",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#297 ADR=41AD OM=60/7"
+},
+{
+"n": "TR_MIX",
+"a": "60.10",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#298 ADR=41AD OM=60/6"
+},
+{
+"n": "TR_VIB",
+"a": "60.11",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#299 ADR=41AD OM=60/5"
+},
+{
+"n": "TR_WB1",
+"a": "60.00",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#288 ADR=41AD OM=60/16"
+},
+{
+"n": "TR_WB2",
+"a": "60.01",
+"e": "CXT+LEGACY_MATCH",
+"l": "SYSBIT#289 ADR=41AD OM=60/15"
+}
+]
+}

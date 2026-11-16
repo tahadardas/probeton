@@ -1,0 +1,96 @@
+﻿encoding,file_offset,text,source,sha256_exe_prefix
+ASCII,0x4d,!This program cannot be run in DOS mode.,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x83," B""psB""psB""ps",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x92,"isD""psB""qso""ps",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0xa2,"isA""ps",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0xaa,"msC""ps",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0xb2,"0sC""ps",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0xba,"lsN""ps",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0xc2,"5sC""ps",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0xca,"MsC""psRichB""ps",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x20f,`.rdata,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x237,@.data,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0xac3,t(<-t$,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0xaff,<DtI<dtEht0@,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0xb5c,"u&Fj""V",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x122e,_makepath,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x123a,_splitpath,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1248,isspace,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1252,_access,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x125c,_mbsrchr,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1268,_mbsicmp,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1274,_mbschr,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x127c,MSVCR70.dll,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x128a,_c_exit,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x129c,_XcptFilter,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x12aa,_cexit,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x12bc,_acmdln,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x12c6,_amsg_exit,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x12d4,__getmainargs,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x12e4,_initterm,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x12f0,__setusermatherr,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1304,_adjust_fdiv,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1314,__p__commode,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1324,__p__fmode,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1332,__set_app_type,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1344,__dllonexit,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1352,_onexit,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x135c,_controlfp,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x136a,_except_handler3,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x137e,_lread,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1388,_llseek,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1392,_lclose,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x139c,_lopen,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x13a6,lstrcpyA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x13b2,LoadLibraryA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x13c2,GetCurrentDirectoryA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x13da,lstrcatA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x13e6,GetSystemDirectoryA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x13fc,GetProcAddress,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x140e,FreeLibrary,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x141c,GetModuleFileNameA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1432,GetModuleHandleA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1446,GetStartupInfoA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1456,KERNEL32.dll,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1466,LoadStringA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1474,MessageBoxA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1482,wsprintfA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x148c,USER32.dll,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x149a,RegCloseKey,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x14a8,RegQueryValueA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x14ba,RegOpenKeyA,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x14c6,ADVAPI32.dll,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1614,gdiplus,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1620,\Shell\Open\Command,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1638,VisualFoxProRuntime.8,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1650,DllOleInit,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x165c,DllWinMain,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1668,unregserver,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1674,regserver,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1db8,"<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1df1,"<assembly xmlns=""urn:schemas-microsoft-com:asm.v1"" manifestVersion=""1.0"">",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1e3c,<assemblyIdentity ,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1e51,"version=""1.0.0.0"" ",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1e66,"type=""win32"" ",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1e76,"name=""Microsoft.VisualFoxPro"" ",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1e97,"processorArchitecture=""x86""",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1eb8,<description>Visual FoxPro</description>,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1ee2,<dependency>,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1ef0,    <dependentAssembly>,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1f09,        <assemblyIdentity,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1f24,"            type=""win32""",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1f3e,"            name=""Microsoft.Windows.Common-Controls""",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1f74,"            version=""6.0.0.0""",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1f93,"            language=""*""",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1fad,"            processorArchitecture=""x86""",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x1fd6,"            publicKeyToken=""6595b64144ccf1df""",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x2005,        />,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x2011,    </dependentAssembly>,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x202b,</dependency>,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x203a,</assembly>,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+ASCII,0x2047,PPADDINGXXPADDINGPADDINGXXPADDINGPADDINGXXPADDINGPADDINGXXPADDINGPADDINGXXPADDINGPADDINGXXPADDINGPADDINGXXPADDINGPADDINGXXPADDINGPADDINGXXPADDINGPADDINGXXPADDIN,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+UTF16,0x1c1a,VFP8.EXE,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+UTF16,0x1c2c,VFP8R.DLL,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+UTF16,0x1c40,VFP8T.DLL,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+UTF16,0x1c54,"Microsoft Visual FoxPro:Cannot locate the Microsoft Visual FoxPro support library.""The %s file is invalid or damaged.)Cannot run the file %s.",probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904
+UTF16,0x1d72,Error code 0xlX.,probeton.exe stub region 0x0-0x5DFF,1e8410527ea0763430e156195aab02a8ecb16960768cafbf9b839f33247ec904

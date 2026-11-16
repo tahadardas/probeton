@@ -1,0 +1,17 @@
+namespace Propeton.Domain;
+
+public sealed record ConsumptionItem(string Group, string Material, decimal? TargetKg, decimal ActualKg);
+
+/// <summary>One finished (or interrupted) batch with what was required and what the PLC weighed.</summary>
+public sealed record ConsumptionRecord(
+    int DbId, int? LiveBatchId, int BatchNo, DateTimeOffset StartedUtc, DateTimeOffset? EndedUtc, string Status,
+    string Recipe, decimal VolumeM3, string Customer, string Site, string Truck, string Driver, string OrderNo,
+    int WeightDivisor, IReadOnlyList<ConsumptionItem> Items)
+{
+    public decimal Actual(string group) => Items.Where(i => i.Group == group).Sum(i => i.ActualKg);
+    public decimal? Target(string group) { var t = Items.Where(i => i.Group == group && i.TargetKg is not null).ToList(); return t.Count == 0 ? null : t.Sum(i => i.TargetKg!.Value); }
+}
+
+/// <summary>Context of the batch being observed (null fields = batch started from the PLC panel, not from this program).</summary>
+public sealed record BatchContext(int? LiveBatchId, int BatchNo, string Recipe, decimal VolumeM3, string Customer, string Site, string Truck, string Driver, string OrderNo,
+    decimal[]? AggTarget, decimal[]? CemTarget, decimal? WaterTarget, decimal? AdditiveTarget, int Cycles = 1);

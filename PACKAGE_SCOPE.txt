@@ -1,0 +1,4 @@
+Propeton Next: AUDITED UPDATED SOURCE + 04T historical readonly evidence.
+Includes src, tests, docs, config, scripts; contains historical PI150-04T.cxp and extracted CXT in docs, for inspection ONLY.
+New offline diagnostics page and SQLite migration 007. No serial writes or actuator controls.
+DO NOT download these PLC files into an actual PLC. Scan code and configs for secrets before distributing.

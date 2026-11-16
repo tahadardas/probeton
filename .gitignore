@@ -1,0 +1,33 @@
+# build outputs
+**/bin/
+**/obj/
+.vs/
+artifacts/
+mobile/build/
+mobile/.dart_tool/
+mobile/android/.gradle/
+mobile/android/local.properties
+*.user
+*.log
+
+# NEVER commit: signing keys, installer password, the code-issuing tool
+secrets/
+*.key
+*.pfx
+*.jks
+*.keystore
+key.properties
+ActivateTool/
+
+# installers and local data (large / customer data)
+INSTALLEREND/*.exe
+backups/
+.test-temp/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# legacy originals (customer program and data)
+legacy-original/
+propeton/
+Probeton/

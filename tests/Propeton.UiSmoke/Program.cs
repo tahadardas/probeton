@@ -1,0 +1,305 @@
+﻿// Windows-only UI smoke: drives the real MonitorViewModel (live link) against a wire-level fake PLC port (test-only),
+// and builds the real equipment diagnostics view in an STA thread. No real serial port. Exit code 0 = all checks passed.
+using System.IO;
+using Propeton.Desktop.ViewModels;
+using Propeton.Domain;
+using Propeton.Infrastructure.Database;
+using Propeton.Infrastructure.Plc;
+using Propeton.Infrastructure.Diagnostics;
+using Propeton.TestSupport;
+using Propeton.Desktop.Views;
+using Propeton.Desktop.Audio;
+
+var errors = new List<string>();
+void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) errors.Add(what); }
+
+var db = Path.Combine(Path.GetTempPath(), "ui-smoke-" + Guid.NewGuid().ToString("N") + ".sqlite");
+try
+{
+    var cat = TagCatalog.LoadEmbedded();
+    var store = new SqlitePlantStore(db); store.Initialize();
+    var settings = new SettingsService(store);
+    foreach (var g in new[] { "plc.gain_agg", "plc.gain_cem", "plc.gain_wat", "plc.gain_add" }) settings.Set(g, "0"); // test uses the divisor path
+    foreach (var g in new[] { "safety.tol_agg_kg", "safety.tol_cem_kg", "safety.tol_wat_kg" }) settings.Set(g, "0"); // global threshold in UI tests
+
+    var fake = new FakeHostLinkPlc();
+    var vm = new MonitorViewModel(cat, store, settings, (s, a) => SerialTransportFactory.Wrap(fake, a));
+    var offlineControls = ProductionControlPolicy.Resolve(vm.Snapshot, held: false);
+    Check(!offlineControls.CanStart && !offlineControls.CanPause && !offlineControls.CanResume && !offlineControls.CanReset, "UI: every production control is disabled/grey while disconnected");
+    Exception? navigationFailure = null;
+    var navigationThread = new Thread(() =>
+    {
+        try
+        {
+            var cache = new PaddedViewCache(); var host = new System.Windows.Controls.ContentControl();
+            var reports = new System.Windows.Controls.TextBlock { Text = "تقارير" }; var master = new System.Windows.Controls.TextBlock { Text = "زبائن" };
+            var reportsWrapper = cache.Wrap(reports);
+            host.Content = reportsWrapper; host.Content = cache.Wrap(master); host.Content = cache.Wrap(reports); host.Content = cache.Wrap(master);
+            if (!ReferenceEquals(reportsWrapper, cache.Wrap(reports))) throw new InvalidOperationException("wrapper was not reused");
+        }
+        catch (Exception ex) { navigationFailure = ex; }
+    });
+    navigationThread.SetApartmentState(ApartmentState.STA); navigationThread.Start(); navigationThread.Join();
+    Check(navigationFailure is null, "UI: revisiting report/master pages reuses the logical parent and cannot crash WPF (" + navigationFailure?.Message + ")");
+    // ---- the real settings page is built in an STA thread: sections, search, old category links ----
+    Exception? settingsFailure = null; int svTotal = 0, svFirst = 0, svSearch = 0, svBackup = 0; bool pvOk = false; string pvInfo = "";
+    var settingsThread = new Thread(() =>
+    {
+        try
+        {
+            var app = System.Windows.Application.Current ?? new System.Windows.Application(); foreach (var tk in Propeton.Desktop.Theming.ThemeManager.Themes[0].Tokens) app.Resources[tk.Key] = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(tk.Value));   // the app's own theme file needs the packed application; the tokens are enough here
+            var view = new Propeton.Desktop.Views.SettingsView(settings, store);
+            var fl = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var list = (System.Windows.Controls.StackPanel)typeof(Propeton.Desktop.Views.SettingsView).GetField("_list", fl)!.GetValue(view)!;
+            var search = (System.Windows.Controls.TextBox)typeof(Propeton.Desktop.Views.SettingsView).GetField("_search", fl)!.GetValue(view)!;
+            int Vis() => list.Children.Cast<System.Windows.UIElement>().Count(c => c.Visibility == System.Windows.Visibility.Visible);
+            svTotal = list.Children.Count; svFirst = Vis();
+            search.Text = "D212"; svSearch = Vis();
+            search.Text = ""; view.ShowCategory("النسخ الاحتياطي"); svBackup = Vis();
+            // ---- production screen: the in-panel start form (legacy «بدء الانتاج» page) restores the saved order and gates «تفعيل البدء» ----
+            try
+            {
+                var pv = new Propeton.Desktop.Views.ProductionView();
+                var rcp = new RecipeForm(0, 7, "300", "300", new decimal[] { 725, 280, 525, 370 }, new decimal[] { 0, 250, 0, 0 }, 215, 0, 0);
+                Propeton.Desktop.Views.StartFormState? changed = null; (Propeton.Desktop.Views.StartFormState, RecipeForm)? submitted = null;
+                pv.RecipeSource = () => new[] { RecipeForm.Empty(1) with { Code = "A", Name = "A" }, rcp };
+                pv.StartPreview = (st, r) => decimal.TryParse(st.Qty, out var q) && q > 0 && r is not null ? ("ok", null) : ("", "bad");
+                pv.StartFormChanged += st => changed = st; pv.StartFormSubmitted += (st, r) => submitted = (st, r);
+                var pfile = Path.Combine(Path.GetTempPath(), "pn_form_" + Guid.NewGuid().ToString("N") + ".json");
+                Propeton.Desktop.Views.StartFormStore.Save(pfile, new("4", 7, "شركة", "موقع", "", "سائق", "", "", "0", "12"));
+                pv.LoadStartForm(Propeton.Desktop.Views.StartFormStore.Load(pfile)); File.Delete(pfile);
+                T Fld<T>(string n) => (T)typeof(Propeton.Desktop.Views.ProductionView).GetField(n, fl)!.GetValue(pv)!;
+                var qty = Fld<System.Windows.Controls.TextBox>("_fQty"); var selRecipe = Fld<RecipeForm>("_selRecipe"); var go = (System.Windows.Controls.Button)pv.FindName("BtnGo");
+                bool restored = qty.Text == "4" && selRecipe.Number == 7 && Fld<System.Windows.Controls.TextBox>("_fCustomer").Text == "شركة" && changed is null;
+                bool greyOffline = !go.IsEnabled;   // not connected: the form is valid but the start button stays grey
+                qty.Text = "6"; bool saved = changed is { Qty: "6", RecipeNumber: 7 };
+                go.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); bool sub = submitted is { } sb && sb.Item2.Number == 7 && sb.Item1.Qty == "6";
+                pvInfo = $"restored {restored}, grey offline {greyOffline}, saved {saved}, submit {sub}"; pvOk = restored && greyOffline && saved && sub;
+                if (Environment.GetEnvironmentVariable("PN_RENDER") is { Length: > 0 } outPng)
+                {
+                    var pick = new Propeton.Desktop.Views.RecipePickerWindow(pv.RecipeSource(), 7) { Width = 780, Height = 660 }; pick.Show(); pick.UpdateLayout();
+                    var pb = new System.Windows.Media.Imaging.RenderTargetBitmap(780, 660, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); pb.Render((System.Windows.Media.Visual)pick.Content);
+                    var pe = new System.Windows.Media.Imaging.PngBitmapEncoder(); pe.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(pb)); using (var pf = File.Create(outPng + "_pick.png")) pe.Save(pf); pick.Close();
+                    foreach (var tab in new[] { true, false })
+                    {
+                        typeof(Propeton.Desktop.Views.ProductionView).GetMethod("ShowTab", fl)!.Invoke(pv, new object[] { tab });
+                        pv.Measure(new System.Windows.Size(1230, 540)); pv.Arrange(new System.Windows.Rect(0, 0, 1230, 540)); pv.UpdateLayout();
+                        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(1230, 540, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); bmp.Render(pv);
+                        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                        using var fs = File.Create(outPng + (tab ? "_start.png" : "_info.png")); enc.Save(fs);
+                    }
+                }
+            }
+            catch (Exception ex) { pvInfo = ex.GetType().Name + ": " + ex.Message; }
+        }
+        catch (Exception ex) { settingsFailure = ex; }
+    });
+    settingsThread.SetApartmentState(ApartmentState.STA); settingsThread.Start(); settingsThread.Join();
+    Check(settingsFailure is null && svTotal > 100 && svFirst > 5 && svSearch == 1 && svBackup >= 6, $"UI: settings page builds with sections/groups; search finds D212; old category link opens the backup group (cards {svTotal}, first {svFirst}, search {svSearch}, backup {svBackup}) {settingsFailure?.Message}");
+    Check(pvOk, "UI: start form in the left panel restores the saved order, saves edits, stays grey while disconnected and submits the saved recipe (" + pvInfo + ")");
+    string failureLog = Path.Combine(Path.GetTempPath(), "propeton-failure-" + Guid.NewGuid().ToString("N") + ".jsonl");
+    ApplicationFailureLog.Write("UI_SMOKE", new InvalidOperationException("اختبار عربي"), failureLog);
+    Check(File.ReadAllText(failureLog).Contains("UI_SMOKE") && File.ReadAllText(failureLog).Contains("اختبار عربي"), "UI: unexpected failures are persisted to an Arabic-safe UTF-8 log");
+    File.Delete(failureLog);
+    var completionGate = new CompletionSignalGate();
+    var completionRecord = new ConsumptionRecord(77, 1, 2, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow, "COMPLETE", "خلطة", 1, "", "", "", "", "", 1, Array.Empty<ConsumptionItem>());
+    Check(completionGate.TryAccept(completionRecord) && !completionGate.TryAccept(completionRecord)
+        && !completionGate.TryAccept(completionRecord with { DbId = 78, Status = "INCOMPLETE" }), "UI: completion chime gate accepts each durable completed batch exactly once");
+    var criticalPresentation = NotificationPresentationPolicy.For(Severity.Critical);
+    var warningPresentation = NotificationPresentationPolicy.For(Severity.Warning);
+    Check(criticalPresentation.Persistent && !warningPresentation.Persistent && criticalPresentation.Accent != warningPresentation.Accent,
+        "UI: critical popup stays until acknowledgement and is visually distinct from auto-closing warnings");
+    vm.Connect();
+    await vm.TickAsync();
+    Check(vm.QualityText.Contains("Fresh") && vm.StateText.Contains("خامل"), "UI: live link shows Fresh and Idle (" + vm.QualityText + " / " + vm.StateText + ")");
+    ConsumptionRecord? got = null; vm.BatchRecorded += r0 => got = r0;
+    var cv = await vm.ConnectAndVerifyAsync();
+    Check(cv.Ok && vm.Phase == Propeton.Desktop.ViewModels.LinkPhase.Connected, "UI: connect+verify reaches Connected (green check state)");
+    var t = await vm.TestConnectionAsync();
+    Check(t.Ok, "UI: connection test succeeds against the port");
+
+    var r = await vm.SendAsync("START_REQUEST");
+    Check(r is null && fake.WriteCount == 0, "UI: no write before the engineer authorizes (" + vm.CommandMessage + ")");
+    vm.Authorize("eng", "", "ui-smoke");
+    // Recipe numbers are kg per 1 m3 (default basis PerM3): a 1.5 m3 batch is 1.5x of them (100/50/20 per m3 => 150/75/30 kg).
+    var recipe = new RecipeForm(0, 1, "اختبار", "T1", new decimal[] { 100, 0, 0, 0 }, new decimal[] { 50, 0, 0, 0 }, 20, 0, 0);
+    Check(vm.Basis == RecipeBasis.PerM3, "UI: recipe basis defaults to per 1 m3");
+    var noSilo = await vm.StartProductionAsync(recipe, new ProductionOrder(1.5m, "x", "x", "", ""));
+    Check(noSilo is null && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0016") == 0 && vm.CommandMessage.Contains("سايلو"), "UI: no cement silo selected => nothing is written to the PLC (" + vm.CommandMessage + ")");
+    store.SetSiloSelected(3, true);   // the engineer's silo choice is conveyed through the per-silo cement word (D24 = SCM3IST), others 0
+    var start = await vm.StartProductionAsync(recipe, new ProductionOrder(1.5m, "زبون", "موقع", "T-1", "سائق", "سقف", "", 0, "17"));
+    Check(start?.Outcome == CommandOutcome.Acknowledged && fake.Dm[576] == 1 && fake.Dm[16] == 150 && fake.Dm[24] == 75 && fake.Dm[22] == 0 && fake.Dm[23] == 0 && fake.Dm[25] == 0 && fake.Dm[26] == 30 && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0576") == 1 && vm.CommandMessage.Contains("تم الأمر"), "UI: recipe words downloaded+verified, then D576=1 written once and acknowledged (" + vm.CommandMessage + ")");
+    Check(store.Count("live_batches") == 1 && store.GetLiveBatches()[0] is { Customer: "زبون", Truck: "T-1", Service1: "سقف", OrderNo: "17", Batches: 1, Started: 1, Done: 0 }
+        && vm.Order is { Remaining: 0, Started: 1, Completed: 0 }, "UI: start counter advances, completed counter stays zero until PLC completion");
+    int recipeWritesBeforeBlockedOrder = fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0016");
+    var blockedOrder = await vm.StartProductionAsync(recipe, new ProductionOrder(1, "آخر", "موقع", "", ""));
+    Check(blockedOrder is null && store.Count("live_batches") == 1
+        && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0016") == recipeWritesBeforeBlockedOrder,
+        "UI: a non-idle PLC cannot create another order or overwrite recipe words");
+    var again = await vm.SendAsync("START_REQUEST");
+    Check(again?.Outcome == CommandOutcome.Rejected && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0576") == 1, "UI: second START refused while a batch is running");
+    Check(vm.Snapshot.Mode == "LIVE", "UI: snapshot is LIVE data");
+
+    fake.Cio[73] = 1 << 8; fake.Dm[146] = 120; fake.Dm[134] = 120; await vm.TickAsync();
+    Check(vm.Snapshot.Stages![Propeton.Infrastructure.Plc.StageMap.Cement] == StageState.Active && vm.Snapshot.LitOutputs!.Contains("QCM1ST") && vm.Snapshot.Stages[Propeton.Infrastructure.Plc.StageMap.Water] == StageState.Waiting, "UI: cement output on => cement stage Active, water still Waiting");
+    Check(vm.Snapshot.CementKg == 120, "UI: measured cement weight read live from CMLCR D146");
+    fake.Dm[146] = 200; Check(await vm.FastTickAsync() && vm.Snapshot.CementKg == 200, "UI: fast weights poll follows the scale word without a full status read");
+    fake.Dm[146] = 120; await vm.FastTickAsync();
+    fake.Cio[73] = 0; await vm.TickAsync();
+    Check(vm.Snapshot.Stages![Propeton.Infrastructure.Plc.StageMap.Cement] == StageState.Done, "UI: cement output off after running => stage Done (latched)");
+    // ---- overweight: bin 1 requires 150 kg; gate "hangs" and weight runs away ----
+    var raised = new List<OverLevel>(); vm.OverweightRaised += st0 => raised.Add(st0.Level);
+    fake.Dm[128] = 160; await vm.TickAsync(); await vm.TickAsync();
+    Check(raised.Count == 0 && !vm.IsHeld && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0577") == 0, "UI: +10 kg over target (normal overshoot) does not pause");
+    fake.Dm[128] = 175; await vm.TickAsync(); await vm.TickAsync(); await Task.Delay(2500);
+    Check(raised.Count == 1 && raised[0] == OverLevel.Pause && !vm.IsHeld && !fake.Dm.ContainsKey(577) && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0577") == 0 && vm.LastPause is null, "UI: +25 kg over => alarm only, the program does NOT stop the mixer by itself");
+    await vm.PauseAsync("اختبار: قرار المشغّل", interactive: true);   // only the operator's own button pauses
+    await vm.TickAsync();
+    Check(vm.IsHeld, "UI: hold state is read back from the PLC (D577), not remembered");
+    fake.Dm[128] = 215; await vm.TickAsync(); await vm.TickAsync();
+    var alarm = vm.Over;
+    Check(raised.Count == 2 && raised[1] == OverLevel.Alarm && alarm is { Level: OverLevel.Alarm } && alarm.Items[0].Key == "AGG1" && alarm.Items[0].Over == 65 && alarm.Items[0].Diagnosis.Contains("عالقة"), "UI: +65 kg => alarm names bin 1; output closed + weight rising => stuck-gate diagnosis");
+    Check(fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0577") == 1, "UI: alarm after pause does NOT re-send the hold (no resend)");
+    var resumeMsg = await vm.ResumeAsync();
+    Check(fake.Dm[581] == 1 && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0581") == 1
+        && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0576") == 1
+        && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0016") == 1,
+        "UI: resume sends only HOLD_RELEASE; it does not resend START or reload the recipe, so the ladder continues in place (" + resumeMsg + ")");
+    fake.Dm[577] = 0; await vm.TickAsync();   // the ladder clears MURTBEK on MBEKCOZ (MAIN#622)
+    Check(!vm.IsHeld, "UI: after the ladder clears the hold the program shows it released");
+    fake.Dm[128] = 150; fake.Dm[138] = 30; await vm.TickAsync();
+    fake.Cio[59] = (ushort)(fake.Cio.GetValueOrDefault(59) | 0b10000); await vm.TickAsync();   // MURTBIT (59.04): batch finished
+    var saved = store.LoadConsumption(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1));
+    Check(got is not null && saved.Count == 1 && saved[0].Status == "COMPLETE" && saved[0].Actual("AGG") == 215 && saved[0].Actual("CEM") == 120 && saved[0].Actual("WAT") == 30 && saved[0].Target("CEM") == 75 && saved[0].Customer == "زبون" && saved[0].BatchNo == 1, "UI: finished batch is recorded once with required vs measured weights and customer data");
+    Check(store.GetLiveBatches()[0] is { Started: 1, Done: 1, Status: "COMPLETED" } && vm.Order is { Started: 1, Completed: 1 },
+        "UI: completed counter advances only after the PLC completion record is durable");
+    // ---- interrupted batch: re-activate with the remaining quantities, edited and approved by the technician ----
+    fake.Cio.Clear(); fake.Dm[576] = 0; fake.Dm[577] = 0; fake.Dm[581] = 0; fake.Dm[128] = 0; fake.Dm[134] = 0; fake.Dm[138] = 0; await vm.TickAsync(); await vm.TickAsync();
+    vm.CancelOrder();
+    var recipe2 = new RecipeForm(0, 2, "ثانية", "T2", new decimal[] { 100, 0, 0, 0 }, new decimal[] { 50, 0, 0, 0 }, 20, 0, 0);
+    var st2 = await vm.StartProductionAsync(recipe2, new ProductionOrder(1.5m, "زبون2", "موقع", "T-2", "سائق", "", "", 0, "18"));
+    Check(st2?.Outcome == CommandOutcome.Acknowledged && vm.Order is { Started: 1 }, "UI: second order started (" + vm.CommandMessage + ")");
+    fake.Dm[128] = 100; fake.Dm[134] = 75; await vm.TickAsync(); await vm.TickAsync();
+    fake.Cio.Clear(); fake.Dm[576] = 0; fake.Dm[128] = 0; fake.Dm[134] = 0; await vm.TickAsync(); await vm.TickAsync();   // plant stopped: PLC back to idle, weights cleared
+    var inter = vm.PendingRecovery;
+    Check(inter is not null && inter.Status == "INCOMPLETE" && inter.Actual("AGG") == 100 && inter.Actual("CEM") == 75 && vm.Order?.Interrupted is not null && !vm.NextBatchDue,
+        "UI: stopped batch is recorded INCOMPLETE with what was dispensed; next batch is NOT offered over it");
+    var rplan = BatchRecovery.Plan(inter!, out _);
+    Check(rplan is not null && rplan.Lines.First(l => l.Key == "AGG1").Remaining == 50 && rplan.Lines.First(l => l.Key == "CEM1").Remaining == 0 && rplan.Lines.First(l => l.Key == "WAT").Remaining == 30, "UI: remaining = target - dispensed");
+    int d16 = fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0016"), d576 = fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0576");
+    var rr = await vm.StartRecoveryAsync(rplan!, new Dictionary<string, decimal> { ["AGG1"] = 60, ["WAT"] = 30 }, "  ");
+    Check(rr is null && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0016") == d16, "UI: completion refused without the technician's name (nothing written)");
+    var rec2 = await vm.StartRecoveryAsync(rplan!, new Dictionary<string, decimal> { ["AGG1"] = 60, ["WAT"] = 30 }, "فني");
+    Check(rec2?.Outcome == CommandOutcome.Acknowledged && fake.Dm[16] == 60 && fake.Dm[22] == 0 && fake.Dm[26] == 30 && fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0576") == d576 + 1
+        && vm.PendingRecovery is null && vm.Order?.Interrupted is null, "UI: edited quantities (60 instead of 50) written, verified and START sent once; pending cleared (" + vm.CommandMessage + ")");
+    fake.Dm[128] = 60; fake.Dm[138] = 30; await vm.TickAsync();
+    fake.Cio[59] = (ushort)(fake.Cio.GetValueOrDefault(59) | 0b10000); await vm.TickAsync();
+    var all2 = store.LoadConsumption(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1)).Where(x => x.OrderNo == "18").ToList();
+    Check(all2.Count == 2 && all2.Any(x => x.Status == "COMPLETE" && x.Target("AGG") == 60 && x.BatchNo == 1) && vm.Order is { Completed: 1 }, "UI: completion batch recorded under the same batch number; order completes [" + string.Join(";", all2.Select(x => x.Status + "/" + x.OrderNo + "/" + x.BatchNo + "/T" + x.Target("AGG") + "/A" + x.Actual("AGG"))) + " completed=" + vm.Order?.Completed + "]");
+    // ---- multi-cycle order: 4.5 m3 in a 1.5 m3 mixer = 3 batches, ONE start (D31 = 3), no reset between them, reset only at the end ----
+    fake.Cio.Clear(); foreach (var w in new[] { 576, 577, 578, 581, 128, 134, 138 }) fake.Dm[w] = 0;
+    await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
+    settings.Set("production.auto_reset_delay_s", "2"); fake.ResetClears = true;
+    var runs = new List<ConsumptionRecord>(); vm.BatchRecorded += rr0 => runs.Add(rr0);
+    void Top(int word, int v) { fake.Dm[word] = (ushort)(v & 0xFFFF); fake.Dm[word + 1] = (ushort)(v >> 16); }
+    int WdCount(string w) => fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == w);
+    int starts0 = WdCount("0576"), resets0 = WdCount("0578");
+    var recipe3 = new RecipeForm(0, 3, "ثالثة", "T3", new decimal[] { 100, 0, 0, 0 }, new decimal[] { 50, 0, 0, 0 }, 20, 0, 0);
+    var st3 = await vm.StartProductionAsync(recipe3, new ProductionOrder(4.5m, "زبون3", "موقع", "T-3", "سائق", "", "", 0, "19"));
+    Check(st3?.Outcome == CommandOutcome.Acknowledged && fake.Dm[31] == 3 && fake.Dm[16] == 150 && WdCount("0576") == starts0 + 1 && vm.Order is { Started: 3, Remaining: 0, RunCycles: 3, Completed: 0 },
+        "Cycles: 3 batches = ONE start with D31 = 3 and the single-batch weights (" + vm.CommandMessage + ")");
+    Check(store.GetLiveBatches().Any(x => x.OrderNo == "19" && x is { Batches: 3, Started: 3 }), "Cycles: order row shows 3 batches started");
+    fake.Dm[165] = 1; await vm.TickAsync();
+    Check(vm.Table is { BatchNo: 1, BatchCount: 3 }, "Cycles: screen counter starts at 1 of 3 (follows the PLC cycle counter)");
+    Top(32, 150); Top(48, 75); Top(52, 30); await vm.TickAsync(); fake.Dm[165] = 2; await vm.TickAsync();
+    Check(vm.Table is { BatchNo: 2 } && WdCount("0578") == resets0 && WdCount("0576") == starts0 + 1, "Cycles: counter moves to 2 with NO reset and NO new start between batches");
+    Top(32, 302); Top(48, 151); Top(52, 60); await vm.TickAsync(); fake.Dm[165] = 3; await vm.TickAsync();
+    Check(vm.Table is { BatchNo: 3 } && vm.Table.Rows.First(x => x.Key == "AGG1").Total == 302, "Cycles: counter 3; cumulative column follows the ladder run total (" + vm.Table?.Rows.First(x => x.Key == "AGG1").Total + ")");
+    Check(vm.Table?.Times is { Running: true, CurrentStart: not null } tm1 && tm1.Done.Count == 2, "Times: while running, 2 finished batches are timed and the 3rd is counting (" + vm.Table?.Times?.Done.Count + ")");
+    Top(32, 450); Top(48, 225); Top(52, 91); await vm.TickAsync();
+    Check(runs.Count == 0 && store.LoadConsumption(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1)).Count(x => x.OrderNo == "19") == 0, "Cycles: nothing is recorded until the PLC ends the run");
+    fake.Cio[59] = (ushort)(fake.Cio.GetValueOrDefault(59) | 0b10001); await vm.TickAsync();   // MURTSON + MURTBIT: the last cycle discharged
+    var recs3 = store.LoadConsumption(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1)).Where(x => x.OrderNo == "19").OrderBy(x => x.BatchNo).ToList();
+    Check(recs3.Count == 3 && recs3.Select(x => x.BatchNo).SequenceEqual(new[] { 1, 2, 3 }) && recs3.All(x => x.Status == "COMPLETE" && x.VolumeM3 == 1.5m)
+        && recs3.Select(x => x.Actual("AGG")).SequenceEqual(new[] { 150m, 152m, 148m }) && recs3.Select(x => x.Actual("CEM")).SequenceEqual(new[] { 75m, 76m, 74m }) && recs3.Select(x => x.Actual("WAT")).SequenceEqual(new[] { 30m, 30m, 31m }),
+        "Cycles: run is stored as 3 batch records with each batch's own weights [" + string.Join(";", recs3.Select(x => x.BatchNo + ":" + x.Actual("AGG"))) + "]");
+    Check(runs.Count == 1 && vm.LastRunCycles == 3 && vm.LastRunFirst == 1 && runs[0].Actual("AGG") == 450 && vm.Order is { Completed: 3 } && store.GetLiveBatches().Any(x => x.OrderNo == "19" && x is { Done: 3, Status: "COMPLETED" }),
+        "Cycles: the operator is told ONCE (one summary for the whole run); order completed 3/3");
+    for (int i = 0; i < 8 && WdCount("0578") == resets0; i++) { await Task.Delay(1000); await vm.TickAsync(); }
+    await vm.TickAsync();
+    Check(WdCount("0578") == resets0 + 1 && fake.Dm[578] == 1, "Cycles: after the LAST batch the program resets the PLC by itself (stops the belts, clears the finished flags)");
+    fake.Dm[576] = 0; await vm.TickAsync();   // the ladder clears the request word itself
+    Check(vm.StateText.Contains("خامل") && !vm.NextBatchDue && vm.Snapshot.Phase == ProductionPhase.Idle, "Cycles: PLC is idle again, no further batch is offered (" + vm.StateText + ")");
+    Check(vm.Table?.Times is { Running: false } tm2 && tm2.Done.Count == 3 && tm2.Done.All(d => d >= 0), "Times: after the run the 3 batch durations stay on screen");
+    // ---- editable PLC times / weighing limits with saved originals ----
+    fake.Dm[288] = 5; fake.Dm[291] = 12; fake.Dm[329] = 40; fake.Dm[208] = 200; fake.Dm[212] = 30;
+    var rdt = await vm.ReadPlcTimesAsync();
+    Check(rdt.Values is { } vv && vv[288] == 5 && vv[329] == 40 && vv[212] == 3 && PlcBaseline.Load(settings) is { } bl && bl[288] == 5 && bl[212] == 30 && PlcBaseline.OriginalText(settings, "plc.limit.agbasag") == "5" && PlcBaseline.OriginalText(settings, "plc.time.d212") == "3",
+        "Originals: first read stores the PLC values as the originals (limit D288 = 5, time D212 = 3 s) (" + rdt.Message + ")");
+    settings.Set("plc.limit.agbasag", "9"); int w288 = WdCount("0288"), w291 = WdCount("0291");
+    var snd = await vm.SendPlcTimesAsync(l => true);
+    Check(snd.Ok && fake.Dm[288] == 9 && WdCount("0288") == w288 + 1 && WdCount("0291") == w291, "Limits: an edited limit is written (D288 -> 9, read back); limits left at -1 are never written (" + snd.Message + ")");
+    fake.Dm[288] = 5; settings.Set("plc.limit.agbasag", PlcBaseline.OriginalText(settings, "plc.limit.agbasag")!); settings.Set("plc.limit.agbasag", "-1");
+    Check(PlcBaseline.OriginalText(settings, "plc.limit.agbasag") == "5" && PlcBaseline.Load(settings)[288] == 5, "Originals: the saved original survives edits and later sends");
+    settings.Set("production.multi_cycle", "false");
+    fake.Cio.Clear(); fake.Dm[576] = 0; fake.Dm[578] = 0; fake.Dm[31] = 0; await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
+    var legacy = await vm.StartProductionAsync(recipe3, new ProductionOrder(3m, "زبون4", "موقع", "", "", "", "", 0, "20"));
+    Check(legacy?.Outcome == CommandOutcome.Acknowledged && fake.Dm[31] == 1 && vm.Order is { Started: 1, RunCycles: 1 }, "Cycles: with the option off the old behaviour remains (one batch per start, D31 = 1)");
+    settings.Set("production.multi_cycle", "true");
+    // ---- link lost in the middle of a run: the run is NOT closed as incomplete; it is read again from the PLC when the link returns ----
+    fake.Cio.Clear(); foreach (var w in new[] { 576, 577, 578, 581, 128, 134, 138, 165 }) fake.Dm[w] = 0; Top(32, 0); Top(48, 0); Top(52, 0);
+    await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
+    var stL = await vm.StartProductionAsync(recipe3, new ProductionOrder(3m, "زبون5", "موقع", "", "", "", "", 0, "21"));
+    fake.Dm[165] = 1; await vm.TickAsync(); Top(32, 150); Top(48, 75); Top(52, 30); await vm.TickAsync();
+    vm.Disconnect(keepRun: true);
+    bool noneL = store.LoadConsumption(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1)).Count(x => x.OrderNo == "21") == 0;
+    Top(32, 305); Top(48, 150); Top(52, 61); fake.Dm[165] = 3; fake.Cio[59] = (ushort)(fake.Cio.GetValueOrDefault(59) | 0b10001);   // the PLC finished both cycles on its own while the PC was blind
+    await vm.ConnectAndVerifyAsync(); await vm.TickAsync(); await vm.TickAsync();
+    var recsL = store.LoadConsumption(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1)).Where(x => x.OrderNo == "21").OrderBy(x => x.BatchNo).ToList();
+    Check(stL?.Outcome == CommandOutcome.Acknowledged && noneL && recsL.Count == 2 && recsL.All(x => x.Status == "COMPLETE") && recsL.Sum(x => x.Actual("AGG")) == 305 && recsL.Sum(x => x.Actual("CEM")) == 150 && recsL.Sum(x => x.Actual("WAT")) == 61 && vm.Order is { Completed: 2, Interrupted: null },
+        "Link loss: run kept across the outage and completed from the PLC run totals after reconnect [" + string.Join(";", recsL.Select(x => x.BatchNo + ":" + x.Status + ":" + x.Actual("AGG"))) + "] " + vm.CommandMessage);
+    { int r0 = WdCount("0578"); for (int i = 0; i < 8 && WdCount("0578") == r0; i++) { await Task.Delay(1000); await vm.TickAsync(); } fake.Cio.Clear(); fake.Dm[576] = 0; fake.Dm[578] = 0; await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder(); }
+    // ---- «إضافة الماء»: litres for the whole order, shared equally by its batches ----
+    { fake.Cio.Clear(); fake.Dm[576] = 0; fake.Dm[578] = 0; await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
+      var stW = await vm.StartProductionAsync(recipe3, new ProductionOrder(3m, "زبون6", "موقع", "", "", "", "", 20m, "22"));
+      Check(stW?.Outcome == CommandOutcome.Acknowledged && fake.Dm[31] == 2 && fake.Dm[26] == 40 && vm.Order?.CurrentBatch?.WaterKg == 40, "Extra water: 20 L on a 2-batch order = +10 per batch (water word D26 = 30 + 10 = " + fake.Dm[26] + ") " + vm.CommandMessage);
+      fake.Cio.Clear(); fake.Dm[576] = 0; await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder(); }
+    // ---- weighing thresholds (read only) ----
+    fake.Dm[288] = 5; fake.Dm[291] = 12; fake.Dm[329] = 40; var wf = fake.Frames.Count(f => f.Substring(3, 2) == "WD"); var wl = await vm.ReadWeightLimitsAsync();
+    Check(wl.Contains("AGBASAG") && wl.Contains("CMSONAG") && wl.Contains("CMVKNAG") && wl.Contains(": 12 ") && wl.Contains(": 40 ") && wl.Contains("لم يُكتب شيء"), "Limits: BASAG / SONAG / VKNAG are read from the PLC and listed (" + wl.Split('\n')[0] + ")");
+    Check(fake.Frames.Count(f => f.Substring(3, 2) == "WD") == wf, "Limits: reading never writes to the PLC");
+    // ---- between-batch compensation words (read only): last error / carried correction / corrected target ----
+    fake.Dm[1057] = 20; fake.Dm[1058] = 0xFFFF; fake.Dm[374] = 10; fake.Dm[118] = 55; fake.Dm[314] = 2; fake.Dm[315] = 1;   // CM1HATA +20, CM2HATA -1, CM1INC 10, CM1TARD 55
+    await vm.TickAsync(); await vm.TickAsync();
+    var comp = vm.Table?.Comp;
+    Check(comp is { Rows.Count: 4 } && comp.Rows[1].Name == "سمنت" && comp.Rows[1].LastErr > 0 && comp.Rows[1].Carry > 0 && comp.Rows[1].Target > 0 && comp.Params.Contains("÷2 ×1"),
+        "Comp: last error, carried correction and corrected target are read from the PLC and shown per material (" + comp?.Rows[1] + ")");
+    fake.Silent = true; await vm.TickAsync();
+    Check(vm.Phase == Propeton.Desktop.ViewModels.LinkPhase.Failed, "UI: silent port => phase Failed (red)");
+    Check(!vm.IsLinkAnswering && vm.StateText.Contains("مصالحة"), "UI: silent port => not Fresh, state unknown (" + vm.StateText + ")");
+    int before = fake.WriteCount;
+    var blocked = await vm.SendAsync("RESET_NEXT_REQUEST");
+    Check(blocked?.Outcome == CommandOutcome.Rejected && fake.WriteCount == before, "UI: no command is sent while the state is unknown");
+    Check(store.Count("command_attempts") >= 3, "UI: attempts audited as LIVE");
+}
+catch (Exception e) { Check(false, "UI: exception " + e); }
+finally { SqliteCleanup(); }
+
+// ---- themes: every theme keeps text readable on its own surfaces (WCAG-style contrast) ----
+{
+    System.Windows.Media.Color C(string h) => (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(h);
+    foreach (var th in Propeton.Desktop.Theming.ThemeManager.Themes)
+    {
+        double R(string fg, string bg) => Propeton.Desktop.Theming.ThemeManager.Contrast(C(th.Tokens[fg]), C(th.Tokens[bg]));
+        double main = Math.Min(R("FgMain", "PanelBg"), R("FgMain", "PageBg")), muted = R("FgMuted", "PanelBg"), btn = R("AccentFg", "Accent");
+        double needMain = th.HighContrast ? 15 : 7;
+        Check(main >= needMain && muted >= 4.5 && btn >= 4.5, "Theme " + th.Key + ": contrast main " + main.ToString("0.0") + " (>=" + needMain + "), muted " + muted.ToString("0.0") + " (>=4.5), button " + btn.ToString("0.0") + " (>=4.5)");
+    }
+    Check(Propeton.Desktop.Theming.ThemeManager.Themes.Count == 4, "Themes: light, dark, industrial, high contrast are present");
+    var m1 = Propeton.Desktop.Theming.ThemeManager.Map(System.Windows.Media.Colors.Orange, Propeton.Desktop.Theming.Role.Fg, Propeton.Desktop.Theming.ThemeManager.Themes[1]);
+    var m2 = Propeton.Desktop.Theming.ThemeManager.Map(System.Windows.Media.Colors.Orange, Propeton.Desktop.Theming.Role.Fg, Propeton.Desktop.Theming.ThemeManager.Themes[1]);
+    Check(m1 == m2, "Theme colour mapping is deterministic");
+}
+void SqliteCleanup() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var x in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(x); } catch { } } }
+Console.WriteLine(errors.Count == 0 ? "UI SMOKE PASSED" : "UI SMOKE FAILED: " + string.Join(" | ", errors));
+return errors.Count == 0 ? 0 : 1;

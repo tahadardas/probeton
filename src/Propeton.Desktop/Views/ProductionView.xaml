@@ -1,0 +1,73 @@
+﻿<UserControl x:Class="Propeton.Desktop.Views.ProductionView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Propeton.Desktop.Views" FlowDirection="LeftToRight">
+ <UserControl.Resources>
+  
+  <Style x:Key="Lbl" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource AccentText}"/><Setter Property="FontSize" Value="12"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="FlowDirection" Value="RightToLeft"/></Style>
+  <Style x:Key="Num" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource FgMain}"/><Setter Property="FontSize" Value="14"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style x:Key="Big" TargetType="TextBlock"><Setter Property="FontSize" Value="30"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style x:Key="Name" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Warn}"/><Setter Property="FontSize" Value="13"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="FlowDirection" Value="RightToLeft"/></Style>
+  <Style x:Key="Box" TargetType="Border"><Setter Property="Background" Value="{DynamicResource PanelBg}"/><Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Margin" Value="1"/></Style>
+ </UserControl.Resources>
+ <Grid Background="{DynamicResource PageBg}">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <!-- weights panel (same arrangement as the legacy screen) -->
+  <Border Background="{DynamicResource HeaderBg}"><local:FitBox DesignHeight="700">
+  <Grid Width="360" Margin="0">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <UniformGrid Columns="3" Margin="8,8,8,2"><TextBlock Style="{StaticResource Lbl}" Text="الميزان"/><TextBlock Style="{StaticResource Lbl}" Text="رقم الخلطة"/><TextBlock Style="{StaticResource Lbl}" Text="الكمية (كغ)"/></UniformGrid>
+   <Grid Grid.Row="1" Margin="8,0"><Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
+    <Border Style="{StaticResource Box}"><TextBlock Style="{StaticResource Name}" Text="ركام"/></Border><Border Grid.Column="1" Style="{StaticResource Box}"><TextBlock x:Name="PerAgg" Style="{StaticResource Num}" FontSize="22" FontWeight="Bold"/></Border><Border Grid.Column="2" Style="{StaticResource Box}"><TextBlock x:Name="BigAgg" Style="{StaticResource Big}" Foreground="#14803C"/></Border>
+    <Border Grid.Row="1" Style="{StaticResource Box}"><TextBlock Style="{StaticResource Name}" Text="سمنت"/></Border><Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Box}"><TextBlock x:Name="PerCem" Style="{StaticResource Num}" FontSize="22" FontWeight="Bold"/></Border><Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Box}"><TextBlock x:Name="BigCem" Style="{StaticResource Big}" Foreground="#C62828"/></Border>
+    <Border Grid.Row="2" Style="{StaticResource Box}"><TextBlock Style="{StaticResource Name}" Text="ماء"/></Border><Border Grid.Row="2" Grid.Column="1" Style="{StaticResource Box}"><TextBlock x:Name="PerWat" Style="{StaticResource Num}" FontSize="22" FontWeight="Bold"/></Border><Border Grid.Row="2" Grid.Column="2" Style="{StaticResource Box}"><TextBlock x:Name="BigWat" Style="{StaticResource Big}" Foreground="#C62828"/></Border>
+    <Border Grid.Row="3" Style="{StaticResource Box}"><TextBlock Style="{StaticResource Name}" Text="المضاف"/></Border><Border Grid.Row="3" Grid.Column="1" Style="{StaticResource Box}"><TextBlock x:Name="PerAdd" Style="{StaticResource Num}" FontSize="22" FontWeight="Bold"/></Border><Border Grid.Row="3" Grid.Column="2" Style="{StaticResource Box}"><TextBlock x:Name="BigAdd" Style="{StaticResource Big}" Foreground="#C62828"/></Border>
+   </Grid>
+   <UniformGrid Grid.Row="2" Columns="2" Margin="8,8,8,4">
+    <Button x:Name="BtnStart" Content="بدء الانتاج" Click="Start_Click" Background="#2F6DB5" Foreground="#FFFFFF" FontWeight="Bold"/>
+    <Button x:Name="BtnInfo" Content="معلومات الانتاج" Click="Info_Click" Background="#46525E" Foreground="#FFFFFF" FontWeight="Bold"/>
+   </UniformGrid>
+   <Grid Grid.Row="3" Margin="8,2">
+    <Border x:Name="InfoPane" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"><Grid x:Name="Table"/></Border>
+    <Border x:Name="StartPane" Visibility="Collapsed" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" Padding="3"><Grid x:Name="StartHost"/></Border>
+   </Grid>
+   <StackPanel Grid.Row="4" Margin="8,0">
+    <Grid x:Name="TotalsRow"><Grid.ColumnDefinitions><ColumnDefinition Width="1.05*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+     <TextBlock Style="{StaticResource Name}" Text="المجموع" FontSize="12"/><TextBlock Grid.Column="1" Style="{StaticResource Lbl}" x:Name="TotReq" Foreground="{DynamicResource FgMain}"/><TextBlock Grid.Column="3" Style="{StaticResource Lbl}" x:Name="TotMeas" Foreground="{DynamicResource FgMain}"/><TextBlock Grid.Column="4" Style="{StaticResource Lbl}" x:Name="TotDiff" Foreground="{DynamicResource Warn}"/></Grid>
+    <!-- the between-batch compensation lives in its own movable window (it squeezed the weights table here) -->
+    <Button x:Name="BtnComp" Content="⧉ التعويض بين الخلطات" Click="Comp_Click" Visibility="Collapsed" HorizontalAlignment="Center" Padding="12,3" Margin="0,4,0,0" FontSize="12" ToolTip="يفتح نافذة صغيرة تبقى فوق الشاشة ويمكن تحريكها ووضعها حيث تريد"/>
+    <TextBlock x:Name="OrderLine" Style="{StaticResource Lbl}" Foreground="{DynamicResource Ok}" FontWeight="Bold" Margin="0,3,0,0" TextWrapping="Wrap"/>
+    <Border x:Name="CompletionNotice" Visibility="Collapsed" Background="{DynamicResource OkBg}" BorderBrush="{DynamicResource Ok}" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,5,0,2">
+     <TextBlock x:Name="CompletionText" TextAlignment="Center" FlowDirection="RightToLeft" Foreground="{DynamicResource Ok}" FontWeight="Bold" TextWrapping="Wrap"/>
+    </Border>
+   </StackPanel>
+   <StackPanel Grid.Row="5" Margin="8,2,8,8">
+    <TextBlock x:Name="ControlHint" Text="أوامر التحكم معطلة حتى يثبت اتصال حي بالـPLC" TextAlignment="Center" TextWrapping="Wrap" FontSize="11" FlowDirection="RightToLeft" Foreground="{DynamicResource FgMuted}" FontWeight="SemiBold" Margin="2,0,2,2"/>
+    <TextBlock x:Name="StartSummary" Style="{StaticResource Lbl}" FontSize="13" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" Margin="2,2,2,4"/>
+    <Grid>
+     <!-- legacy Probeton: one full-width start button; once a run is on, «انتظار/الاستمرار» + «اعادة تشغيل» take its place -->
+     <Button x:Name="BtnGo" Content="▶  بدء" Click="Go_Click" Foreground="White" Background="#1E8F5A" FontWeight="Bold" FontSize="22" Padding="8,12"/>
+     <UniformGrid x:Name="RunButtons" Columns="2" Visibility="Collapsed">
+      <Button x:Name="BtnPause" Content="انتظار" Click="Pause_Click" Foreground="White" Background="#C62828" FontWeight="Bold" FontSize="18" Padding="8,10" ToolTip="ضغطة توقف التحميل مؤقتاً، وضغطة ثانية تكمل من حيث توقف"/>
+      <Button x:Name="BtnFullReset" Content="اعادة تشغيل" Click="Restart_Click" Foreground="White" Background="#B03A3F" FontWeight="Bold" FontSize="18" Padding="8,10" ToolTip="إلغاء الدورة الحالية وإرجاع الـPLC إلى وضع الاستعداد"/>
+     </UniformGrid>
+    </Grid>
+    <Button x:Name="BtnDischarge" Content="✔ تصديق التفريغ (فتح باب الخلاط)" Click="Discharge_Click" Visibility="Collapsed" Foreground="White" Background="#1E8F5A" FontWeight="Bold" FontSize="16" Padding="10" Margin="0,6,0,0"/>
+    <Button x:Name="BtnRecover" Content="↻ إكمال الخلطة المتوقفة بالكميات المتبقية" Click="Recover_Click" Visibility="Collapsed" Foreground="White" Background="#EF6C00" FontWeight="Bold" Margin="0,4,0,0" Padding="6"/>
+   </StackPanel>
+  </Grid>
+  </local:FitBox></Border>
+  <!-- plant drawing -->
+  <Grid Grid.Column="1">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <!-- batch timing strip: its own row above the drawing, so it can never cover a plant element -->
+   <Border x:Name="TimeCard" Visibility="Collapsed" HorizontalAlignment="Right" Style="{StaticResource Box}" Margin="6,6,6,0" Padding="10,4" FlowDirection="RightToLeft">
+    <StackPanel Orientation="Horizontal">
+     <StackPanel>
+      <TextBlock x:Name="TimeCap" Style="{StaticResource Lbl}" FontSize="11" HorizontalAlignment="Right"/>
+      <TextBlock x:Name="TimeBig" Style="{StaticResource Big}" FontSize="26" Foreground="{DynamicResource Ok}"/>
+     </StackPanel>
+     <TextBlock x:Name="TimeList" Style="{StaticResource Lbl}" FontSize="11" Margin="14,0,0,0" VerticalAlignment="Center" TextAlignment="Right" TextWrapping="Wrap" MaxWidth="260"/>
+    </StackPanel>
+   </Border>
+     <Viewbox Grid.Row="1" Margin="6" Stretch="Uniform"><Canvas x:Name="Plant" Width="760" Height="520" Background="{DynamicResource PanelAlt}"/></Viewbox>
+  </Grid>
+ </Grid>
+</UserControl>

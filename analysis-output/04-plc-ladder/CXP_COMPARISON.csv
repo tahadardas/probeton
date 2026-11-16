@@ -1,0 +1,4 @@
+﻿pair,similarity,main_rungs_a,main_rungs_b,change_blocks
+PI150-01T->PI150-02T,0.838,771,785,28
+PI150-02T->PI150-03T,0.951,785,786,12
+PI150-03T->PI150-04T,0.9464,786,782,16

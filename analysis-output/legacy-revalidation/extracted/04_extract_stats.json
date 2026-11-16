@@ -1,0 +1,118 @@
+{
+ "FILES/SYSBIT": {
+  "records": 426,
+  "deleted": 0
+ },
+ "FILES1/SYSBIT": {
+  "records": 426,
+  "deleted": 0
+ },
+ "FILES/SYSREG": {
+  "records": 517,
+  "deleted": 0
+ },
+ "FILES1/SYSREG": {
+  "records": 517,
+  "deleted": 0
+ },
+ "FILES/PARECORD": {
+  "records": 190,
+  "deleted": 0
+ },
+ "FILES1/PARECORD": {
+  "records": 190,
+  "deleted": 0
+ },
+ "FILES/INOUT": {
+  "records": 156,
+  "deleted": 0
+ },
+ "FILES1/INOUT": {
+  "records": 156,
+  "deleted": 0
+ },
+ "FILES/PDT": {
+  "records": 54,
+  "deleted": 0
+ },
+ "FILES1/PDT": {
+  "records": 54,
+  "deleted": 0
+ },
+ "FILES/PLCCOM": {
+  "records": 2,
+  "deleted": 0
+ },
+ "FILES1/PLCCOM": {
+  "records": 2,
+  "deleted": 0
+ },
+ "SYSBIT_summary": {
+  "write_T": 75,
+  "axion_nonempty": [
+   "BOSALTIM_ONAYI()",
+   "CALCULATE_MIXKAP1()",
+   "FINISH_PRODUCTION()",
+   "GETSTACKREG()",
+   "SEND_PRODUCTION_SEQ()",
+   "START_PRODUCTION()"
+  ],
+  "aktif_T": 222,
+  "tur_values": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8
+  ],
+  "distinct_adr": 98
+ },
+ "SYSREG_summary": {
+  "aktif_T": 390,
+  "tur_values": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   19,
+   25
+  ],
+  "distinct_adr": 464
+ },
+ "PLCCOM": {
+  "FILES": [
+   {
+    "DURUM": "38400,N,8,1"
+   },
+   {
+    "DURUM": "9600,O,8,1"
+   }
+  ],
+  "FILES1": [
+   {
+    "DURUM": "38400,N,8,1"
+   },
+   {
+    "DURUM": "9600,O,8,1"
+   }
+  ]
+ }
+}

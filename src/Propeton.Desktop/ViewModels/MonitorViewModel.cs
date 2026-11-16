@@ -1,0 +1,946 @@
+﻿using System.Collections.ObjectModel;
+using System.Globalization;
+using Propeton.Domain;
+using Propeton.Infrastructure.Database;
+using Propeton.Infrastructure.Diagnostics;
+using System.IO;
+using Propeton.Infrastructure.Recovery;
+using Propeton.Infrastructure.Plc;
+
+namespace Propeton.Desktop.ViewModels;
+
+public enum LinkPhase { Disconnected, Connecting, Connected, Failed }
+
+public sealed class SignalRow : ViewModelBase
+{
+    private string _value = "0";
+    public SignalRow(string name, string address, string meaning) { Name = name; Address = address; Meaning = meaning; }
+    public string Name { get; }
+    public string Address { get; }
+    public string Meaning { get; }
+    public string Value { get => _value; set => Set(ref _value, value); }
+}
+
+/// <summary>
+/// Live batch handshake monitor + registered commands over a REAL Host Link serial link. There is no simulator in this path:
+/// when the port is not answering, values are Unverified/Stale and the state is UnknownUntilReconciled.
+/// </summary>
+public sealed class MonitorViewModel : ViewModelBase
+{
+    private readonly TagCatalog _catalog;
+    private readonly SqlitePlantStore _store;
+    private readonly SettingsService _settings;
+    private readonly Func<SerialSettings, IReadOnlySet<(int Word, ushort Value)>, ISerialTransport>? _transportFactory;
+    private readonly SwitchableReader _liveReader = new();
+    private readonly SwitchableExecutor _executor = new();
+    private readonly BatchSignalReader _reader;
+    private readonly BatchStateMachine _sm = new();
+    private readonly PlcCommandCoordinator _commands;
+    private PlcLink? _link;
+    private string? _engineerName;
+    private string _commandMessage = "", _connectionText = "غير متصل", _lastError = "";
+    private int? _batchId, _liveBatchRowId;
+    private bool _busy, _connected;
+    private string _stateText = "", _qualityText = "", _requestsText = "";
+
+    public ITagReader LiveReader => _liveReader;
+    public PlcCommandCoordinator Coordinator => _commands;
+    public CommandRegistry Registry { get; }
+    public PlantSnapshot Snapshot { get; private set; } = new(DateTimeOffset.UtcNow, false, "LIVE", ProductionPhase.UnknownUntilReconciled, 0, 0, 0, 0, 0, 0, "غير متصل بالـPLC");
+    /// <summary>Set by the window: shows the engineer-authorization dialog; returns true when the engineer accepted.</summary>
+    public Func<Task<bool>>? EnsureAuthorized { get; set; }
+    public OperatorIdentity Operator => new(_engineerName ?? LoginName ?? Environment.UserName, _store.IsControllerAuthorized() ? new HashSet<string> { "Operator", "Engineer" } : new HashSet<string> { "Operator" });
+    /// <summary>Signed-in program user; recorded as the operator on commands and batches.</summary>
+    public string? LoginName { get; set; }
+    public bool IsAuthorized => _store.IsControllerAuthorized();
+
+    public MonitorViewModel(TagCatalog catalog, SqlitePlantStore store, SettingsService settings,
+        Func<SerialSettings, IReadOnlySet<(int Word, ushort Value)>, ISerialTransport>? transportFactory = null)
+    {
+        _catalog = catalog; _store = store; _settings = settings; _transportFactory = transportFactory;
+        _reader = new BatchSignalReader(_liveReader, catalog);
+        Registry = CommandRegistry.Build(catalog);
+        _commands = new PlcCommandCoordinator(Registry, _executor, store, () => _held && _sm.State is BatchState.Started or BatchState.Running ? BatchState.Waiting : _sm.State,
+            async ct => { var sig = await _reader.ReadAsync(ct); _sm.Observe(sig, DateTimeOffset.UtcNow); return sig; },
+            async ct => { await Task.Delay(Math.Max(200, _settings.GetInt("plc.poll_ms") / 2), ct); await RefreshAsync(); },
+            liveAuthorized: () => _store.IsControllerAuthorized(), liveLinkFresh: () => _connected);
+        string[] meaning = { "طلب بدء (كلمة)", "انتظار (كلمة)", "إعادة ضبط (كلمة)", "بدأت الدورة", "الإنتاج بدأ فعلًا", "انتظار", "اكتملت الصبة", "نهاية الإنتاج", "طلب دفعة تالية (نبضة)" };
+        for (int i = 0; i < BatchSignalReader.TagNames.Count; i++)
+        {
+            var n = BatchSignalReader.TagNames[i];
+            Signals.Add(new SignalRow(n, catalog.Get(n).Address.ToString(), meaning[i]));
+        }
+        _sm.Transitioned += t =>
+        {
+            Timeline.Insert(0, $"{t.AtUtc.LocalDateTime:HH:mm:ss}  {Arabic(t.From)} ← {Arabic(t.To)}  ({t.Reason})");
+            while (Timeline.Count > 200) Timeline.RemoveAt(Timeline.Count - 1);
+            try { _store.RecordBatchTransition(null, t, "PLC_OBSERVED", "Live"); } catch { /* UI must not crash on a log write */ }
+        };
+        StartCommand = new RelayCommand(async () => await SendAsync("START_REQUEST"), () => CanSend("START_REQUEST"));
+        NextBatchCommand = new RelayCommand(async () => await SendAsync("RESET_NEXT_REQUEST"), () => CanSend("RESET_NEXT_REQUEST"));
+        HoldCommand = new RelayCommand(async () => await PauseAsync("أمر شاشة المراقبة"), () => CanSend("HOLD_REQUEST"));
+        ReleaseCommand = new RelayCommand(async () => await ResumeAsync(), () => CanSend("HOLD_RELEASE_REQUEST"));
+        LinkCommand = new RelayCommand(() => { if (_link is null) { if (ConnectRequested is not null) ConnectRequested(); else _ = ConnectAndVerifyAsync(); } else Disconnect(keepRun: true); });
+        TestCommand = new RelayCommand(async () => await TestConnectionAsync());
+        ReconcileCommand = new RelayCommand(async () => { try { _sm.Reconcile(await _reader.ReadAsync(), DateTimeOffset.UtcNow); await RefreshAsync(); } catch (InvalidOperationException ex) { StateText = ex.Message; } });
+        StateText = Arabic(_sm.State); QualityText = "غير متصل";
+    }
+
+    public ObservableCollection<SignalRow> Signals { get; } = new();
+    public ObservableCollection<string> Timeline { get; } = new();
+    public RelayCommand StartCommand { get; }
+    public RelayCommand NextBatchCommand { get; }
+    public RelayCommand HoldCommand { get; }
+    public RelayCommand ReleaseCommand { get; }
+    public RelayCommand LinkCommand { get; }
+    public RelayCommand TestCommand { get; }
+    public RelayCommand ReconcileCommand { get; }
+    public string CommandMessage { get => _commandMessage; private set => Set(ref _commandMessage, value); }
+    public string ConnectionText { get => _connectionText; private set => Set(ref _connectionText, value); }
+    public string StateText { get => _stateText; private set => Set(ref _stateText, value); }
+    public string QualityText { get => _qualityText; private set => Set(ref _qualityText, value); }
+    public string RequestsText { get => _requestsText; private set => Set(ref _requestsText, value); }
+    public bool IsLinkOpen => _link is not null;
+    public LinkPhase Phase { get; private set; } = LinkPhase.Disconnected;
+    public event Action? PhaseChanged; public event Action? ConnectRequested;
+    private void SetPhase(LinkPhase p) { if (Phase == p) return; Phase = p; PhaseChanged?.Invoke(); }
+    private bool CanSend(string commandId)
+    {
+        if (!_connected || !Registry.TryGet(commandId, out var command)) return false;
+        var state = _held && _sm.State is BatchState.Started or BatchState.Running ? BatchState.Waiting : _sm.State;
+        return command.AllowedStates.Contains(state);
+    }
+    private void RefreshCommandAvailability()
+    {
+        StartCommand.RaiseCanExecuteChanged(); NextBatchCommand.RaiseCanExecuteChanged();
+        HoldCommand.RaiseCanExecuteChanged(); ReleaseCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>Opens the link and proves the PLC answers (reads D576 with FCS check). Drives the loading indicator and the green check.</summary>
+    public async Task<ConnectionTestResult> ConnectAndVerifyAsync()
+    {
+        Connect(); if (_link is null) { SetPhase(LinkPhase.Failed); return new(false, ConnectionText, 0, null); }
+        SetPhase(LinkPhase.Connecting);
+        var r = await TestConnectionAsync();
+        if (r.Ok) await RefreshAsync();
+        SetPhase(r.Ok && _connected ? LinkPhase.Connected : LinkPhase.Failed);
+        return r;
+    }
+    public bool IsLinkAnswering => _connected;
+    public string LinkButtonText => _link is null ? "اتصال بالـPLC" : "قطع الاتصال";
+    public string LastError => _lastError;
+
+    /// <summary>Creates the link from the saved settings. The port itself opens on the first exchange. Never falls back to a simulator.</summary>
+    public void Connect()
+    {
+        Disconnect(keepRun: true);   // reconnecting must not close the running batch: it is read again from the PLC
+        var port = _settings.Get("plc.com_port").Trim();
+        if (port.Length == 0) { ConnectionText = "لم يُحدَّد منفذ COM (الإعدادات › الاتصال)"; return; }
+        var serial = new SerialSettings(port, _settings.GetInt("plc.baud"), _settings.Get("plc.parity")[0], _settings.GetInt("plc.data_bits"), _settings.GetInt("plc.stop_bits"));
+        bool control = _settings.Get("plc.mode") == "Control";
+        _link = new PlcLink(serial, _settings.GetInt("plc.unit_no"), TimeSpan.FromMilliseconds(_settings.GetInt("plc.timeout_ms")), _catalog, Registry, control, _transportFactory);
+        _liveReader.Inner = _link.Reader; _executor.Link = _link;
+        ConnectionText = $"{port} {serial.Baud},{serial.Parity},{serial.DataBits},{serial.StopBits} — وحدة {_settings.GetInt("plc.unit_no"):00} — {(control ? "تحكم (أوامر مسجّلة)" : "قراءة فقط")}";
+        try { _store.RecordConnectionEvent("CONNECT", ConnectionText); } catch { }
+        Raise(nameof(LinkButtonText)); Raise(nameof(IsLinkOpen));
+    }
+
+    /// <summary>
+    /// Closes the link. With <paramref name="keepRun"/> the batch being tracked is NOT closed as incomplete: the PLC keeps running on its own and keeps its
+    /// measured weights (*OLC) and run totals (*TOP) until it is reset, so when the link comes back the same run is read again from the PLC and finished normally.
+    /// </summary>
+    public void Disconnect(bool keepRun = false)
+    {
+        if (!keepRun) PersistRun(_recorder.AbortRun(DateTimeOffset.UtcNow, Math.Max(1, _settings.GetInt("plc.weight_divisor"))));
+        else if (_recorder.Active) CommandMessage = "انقطع الاتصال أثناء الصبّة: المجبل يكمل وحده، وستُقرأ أوزان هذه الصبّة من الـPLC فور عودة الاتصال.";
+        var l = _link; _link = null; _liveReader.Inner = null; _executor.Link = null; _connected = false;
+        if (l is not null) { Task.Run(async () => await l.DisposeAsync()).Wait(2500); try { _store.RecordConnectionEvent("DISCONNECT", ConnectionText); } catch { } }
+        ConnectionText = "غير متصل"; QualityText = "غير متصل"; SetPhase(LinkPhase.Disconnected);
+        RefreshCommandAvailability();
+        Raise(nameof(LinkButtonText)); Raise(nameof(IsLinkOpen));
+    }
+
+    public async Task<ConnectionTestResult> TestConnectionAsync()
+    {
+        if (_link is null) Connect();
+        if (_link is null) return new(false, "لا يوجد منفذ مضبوط", 0, null);
+        var r = await _link.TestAsync();
+        CommandMessage = (r.Ok ? "✔ " : "✘ ") + r.Detail + $" ({r.ElapsedMs} م.ث)";
+        try { _store.RecordConnectionEvent(r.Ok ? "CONNECTION_TEST_OK" : "CONNECTION_TEST_FAILED", r.Detail); } catch { }
+        return r;
+    }
+
+    /// <summary>Records the engineer's authorization (name, program hash, reference). Required once before any live command.</summary>
+    public void Authorize(string engineer, string sha, string reference)
+    {
+        _store.AuthorizeController(engineer, sha, reference); _engineerName = engineer;
+        _settings.Set("plc.live_program_sha", sha, engineer);
+        Raise(nameof(IsAuthorized));
+    }
+
+    private async Task<bool> AuthorizedAsync(bool interactive = true)
+    {
+        if (_store.IsControllerAuthorized()) return true;
+        return interactive && EnsureAuthorized is not null && await EnsureAuthorized() && _store.IsControllerAuthorized();
+    }
+
+    public async Task<CommandReceipt?> SendAsync(string commandId, bool interactive = true)
+    {
+        try
+        {
+            if (_link is null) Connect();
+            if (!await AuthorizedAsync(interactive)) { CommandMessage = "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُرسل شيء."; return null; }
+            var r = await _commands.RequestAsync(Operator, commandId, Guid.NewGuid().ToString("N"));
+            CommandMessage = r.Outcome switch
+            {
+                CommandOutcome.Acknowledged => "تم الأمر وأكّده الـPLC: " + r.Detail,
+                CommandOutcome.SentUnverified => r.Detail,
+                CommandOutcome.TimeoutUnknown => "نتيجة غير معروفة (لا تُعد الإرسال): " + PlcErrorTranslator.Short(r.Detail),
+                _ => "رُفض/فشل الأمر: " + PlcErrorTranslator.Short(r.Detail)
+            };
+            return r;
+        }
+        catch (Exception ex) { CommandMessage = "خطأ: " + PlcErrorTranslator.Full(ex.Message); return null; }
+    }
+
+    public decimal MaxBatchM3 => _settings.GetDecimal("production.max_batch_m3");
+    /// <summary>Default order capacity (legacy «سعة الخلاطة»), never above the physical maximum.</summary>
+    public decimal DefaultCapacityM3 => Math.Min(_settings.GetDecimal("production.batch_capacity_m3"), MaxBatchM3);
+    public void RememberCapacity(decimal c) { if (c > 0 && c <= MaxBatchM3) _settings.Set("production.batch_capacity_m3", c.ToString(CultureInfo.InvariantCulture)); }
+    public RecipeBasis Basis => _settings.Get("recipe.weights_basis") == "PerBatch" ? RecipeBasis.PerBatch : RecipeBasis.PerM3;
+
+    /// <summary>Weights of ONE batch of the given volume as they will be written to the PLC (preview and real use the same code).</summary>
+    /// <summary>«إضافة الماء» is litres (= kg) for the WHOLE order (legacy Probeton): every batch gets an equal share.</summary>
+    public static decimal ExtraWaterPerBatch(decimal orderExtraKg, int batches) => orderExtraKg <= 0 || batches <= 0 ? 0 : Math.Round(orderExtraKg / batches, 1, MidpointRounding.AwayFromZero);
+    public (RecipeForm Batch, IReadOnlyList<RecipeWord>? Words, string? Error) PlanFor(RecipeForm recipe, decimal volumeM3, int batchNo, int? cycles = null, decimal extraWaterKg = 0)
+    {
+        var b0 = OrderPlanner.ForBatch(recipe, volumeM3, Basis, MaxBatchM3);
+        if (extraWaterKg > 0) b0 = b0 with { WaterKg = b0.WaterKg + extraWaterKg };   // this batch's share of the order's «إضافة الماء»
+        var (b, rerr) = CementSiloRouting.Route(b0, _store.GetSiloSlots().Where(x => x.Selected).Select(x => x.Silo).ToHashSet());
+        if (b is null) return (b0, null, rerr);
+        var (w, e) = RecipeDownloadPlan.Build(b, batchNo, RecipeDownloadPlan.ParamsFrom(_settings, cycles), _catalog);
+        return (b, w, e);
+    }
+
+    public sealed class ActiveOrder
+    {
+        public RecipeForm? CurrentBatch; public int CurrentNo;
+        public int RowId; public RecipeForm Recipe = null!; public ProductionOrder Order = null!; public BatchSplit Split = null!;
+        public int Started; public int Completed; public bool SawNonIdle;
+        /// <summary>Batches the PLC runs for the current START (D31 = SANAPER). Started already counts all of them; CurrentNo is the first one.</summary>
+        public int RunCycles = 1;
+        /// <summary>Batch that stopped before finishing; while set, the next batch is NOT offered (its missing part must be decided first).</summary>
+        public ConsumptionRecord? Interrupted;
+        public int Remaining => Split.Count - Started;
+    }
+    public ActiveOrder? Order { get; private set; }
+    public bool NextBatchDue { get; private set; }
+    public IReadOnlyList<string> LastRecipeLines { get; private set; } = Array.Empty<string>();
+
+    /// <summary>Starts a customer order: m³ → equal batches, saved with customer data, first batch downloaded + started.</summary>
+    public async Task<CommandReceipt?> StartProductionAsync(RecipeForm recipe, ProductionOrder order)
+    {
+        if (!await AuthorizedAsync()) { CommandMessage = "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُنشأ شيء."; return null; }
+        if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية Fresh من الـPLC؛ لم يبدأ الإنتاج."; return null; }
+        if (_sm.State != BatchState.Idle) { CommandMessage = "لا يمكن إنشاء طلبية أو تنزيل وصفة إلا عندما يؤكد PLC أن الحالة خاملـة."; return null; }
+        if (Order is { } active && (active.Remaining > 0 || active.Completed < active.Split.Count))
+        { CommandMessage = "توجد طلبية غير مكتملة؛ أكملها أو ألغها صراحةً قبل إنشاء طلبية جديدة."; return null; }
+        decimal cap = order.CapacityM3 > 0 ? order.CapacityM3 : DefaultCapacityM3;
+        if (cap > MaxBatchM3) { CommandMessage = $"سعة الطلبية {cap} م³ أكبر من أقصى حجم للخلطة {MaxBatchM3} م³؛ لم يُنشأ شيء."; return null; }
+        var (split, err) = OrderPlanner.Split(order.QuantityM3, cap);
+        if (split is null) { CommandMessage = err!; return null; }
+        if (CementSiloRouting.Route(recipe, _store.GetSiloSlots().Where(x => x.Selected).Select(x => x.Silo).ToHashSet()).Error is { } siloErr) { CommandMessage = "خطة الوصفة مرفوضة: " + siloErr; return null; }   // nothing created, nothing written
+        int row = _store.CreateLiveBatch(recipe, split.Count, Operator.Name, order, split.VolumeM3);
+        _orderDone.Clear(); _orderBatches.Clear();
+        Order = new ActiveOrder { RowId = row, Recipe = recipe, Order = order, Split = split };
+        _liveBatchRowId = row;
+        return await StartNextBatchAsync();
+    }
+
+    /// <summary>Reads D208..D282 from the PLC (read-only) and returns seconds per word (null = not valid BCD) plus a message.</summary>
+    public async Task<(string Message, Dictionary<int, decimal?>? Values)> ReadPlcTimesAsync()
+    {
+        if (_link is null || !_connected) return ("لا يوجد اتصال حي بالـPLC؛ اتصل أولاً.", null);
+        try
+        {
+            int ps = PlcTimeSync.PerSecond(_settings);
+            var raw = await PlcTimeSync.ReadEverythingAsync(_link);
+            var d = new Dictionary<int, decimal?>();
+            foreach (var p in PlcTimeTable.All) d[p.Word] = raw.TryGetValue(p.Word, out var w) ? PlcTimeSync.FromWord(w, ps) : null;
+            foreach (var l in PlcWeightLimits.All) d[l.Word] = raw.TryGetValue(l.Word, out var lw) ? unchecked((short)lw) : null;
+            string saved = "";
+            if (PlcBaseline.Load(_settings).Count == 0 && PlcBaseline.Save(_settings, raw) is null) saved = " حُفظت هذه القيم تلقائياً كقيم أصلية للرجوع إليها (زر ↺).";
+            int bad = PlcTimeTable.All.Count(p => d[p.Word] is null);
+            return ($"قُرئت {d.Count} كلمة (الأزمنة D{PlcTimeSync.FirstWord}..D{PlcTimeSync.LastWord} + حدود الوزن)" + (bad > 0 ? $" — {bad} كلمة قيمتها غير معقولة (> 9999)" : "") + "." + saved, d);
+        }
+        catch (Exception ex) when (ex is HostLinkException or TimeoutException or InvalidOperationException or IOException)
+        { return ("فشلت القراءة: " + PlcErrorTranslator.Short(ex.Message), null); }
+    }
+
+    /// <summary>Reads the ladder's weighing thresholds (BASAG / SONAG / VKNAG, read only) and formats one line per word: raw value and kg.</summary>
+    public async Task<string> ReadWeightLimitsAsync()
+    {
+        if (_link is null || !_connected) return "لا يوجد اتصال حي بالـPLC؛ اتصل أولاً.";
+        try
+        {
+            var raw = await PlcWeightLimitsIo.ReadAllAsync(_link);
+            var sc = _settings.Read();
+            var lines = PlcWeightLimits.All.Select(l =>
+            {
+                short v = raw.TryGetValue(l.Word, out var x) ? unchecked((short)x) : (short)0; decimal kg = sc.ToKg(l.Kind, v);
+                return $"D{l.Word} {l.Tag} — {l.Title}: {v} (≈ {kg:0.#} كغ)\n     {l.Meaning}";
+            });
+            return $"قُرئت {raw.Count} كلمة (قراءة فقط، لم يُكتب شيء):\n" + string.Join("\n", lines);
+        }
+        catch (Exception ex) when (ex is HostLinkException or TimeoutException or InvalidOperationException or IOException)
+        { return "فشلت القراءة: " + PlcErrorTranslator.Short(ex.Message); }
+    }
+
+    /// <summary>Stores the PLC's CURRENT time words and weighing limits as the "original" values (what the ↺ buttons go back to). Read only on the PLC side.</summary>
+    public async Task<string> SaveBaselineAsync()
+    {
+        if (_link is null || !_connected) return "لا يوجد اتصال حي بالـPLC؛ لم يُحفظ شيء.";
+        try
+        {
+            var raw = await PlcTimeSync.ReadEverythingAsync(_link);
+            return PlcBaseline.Save(_settings, raw) is { } err ? "تعذّر الحفظ: " + err : $"حُفظت {raw.Count} كلمة من الـPLC الآن كقيم أصلية.";
+        }
+        catch (Exception ex) when (ex is HostLinkException or TimeoutException or InvalidOperationException or IOException)
+        { return "فشلت القراءة: " + PlcErrorTranslator.Short(ex.Message); }
+    }
+
+    /// <summary>Sends the saved time settings that differ from the PLC (write + read-back each; stops at the first mismatch). Only while the PLC is idle.</summary>
+    public async Task<(bool Ok, string Message, IReadOnlyList<string> Lines)> SendPlcTimesAsync(Func<IReadOnlyList<string>, bool> confirm)
+    {
+        var none = (IReadOnlyList<string>)Array.Empty<string>();
+        if (_link is null || !_connected) return (false, "لا يوجد اتصال حي بالـPLC؛ لم يُرسل شيء.", none);
+        if (_sm.State != BatchState.Idle) return (false, "PLC ليس خاملاً (هناك صبّة/حالة نشطة)؛ لا تُرسل الأزمنة أثناء الإنتاج.", none);
+        var (words, err) = PlcTimeSync.BuildWords(_settings);
+        if (words is null) return (false, "قيمة غير صالحة: " + err, none);
+        Dictionary<int, ushort> cur;
+        try { cur = await PlcTimeSync.ReadEverythingAsync(_link); }
+        catch (Exception ex) when (ex is HostLinkException or TimeoutException or InvalidOperationException or IOException)
+        { return (false, "تعذّرت قراءة الحالة الحالية: " + PlcErrorTranslator.Short(ex.Message), none); }
+        if (PlcBaseline.Load(_settings).Count == 0) PlcBaseline.Save(_settings, cur);   // keep the machine's own values BEFORE the first write
+        int ps = PlcTimeSync.PerSecond(_settings);
+        var diff = words.Where(w => !cur.TryGetValue(w.Word, out var c) || c != w.Value).ToList();
+        if (diff.Count == 0) return (true, "كل الأزمنة مطابقة لما في الـPLC؛ لا حاجة للإرسال.", none);
+        var preview = diff.Select(w => $"D{w.Word}: {(cur.TryGetValue(w.Word, out var c) ? (PlcWeightLimits.IsLimit(w.Word) ? unchecked((short)c).ToString() : PlcTimeSync.FromWord(c, ps)?.ToString("0.##") ?? "؟") : "؟")} → {w.Meaning}").ToList();
+        if (!confirm(preview)) return (false, "أُلغي الإرسال.", none);
+        var r = await RecipeDownloader.RunAsync(_link, diff);
+        return (r.Ok, r.Detail, r.Lines);
+    }
+
+    /// <summary>Downloads the recipe words (write + readback) for the next batch of the active order, then sends START_REQUEST once.</summary>
+    public async Task<CommandReceipt?> StartNextBatchAsync()
+    {
+        var o = Order; if (o is null || o.Remaining <= 0) { CommandMessage = "لا توجد خلطة تالية في الطلبية."; return null; }
+        if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية Fresh من الـPLC؛ لم تُنزّل الوصفة ولم يبدأ شيء."; return null; }
+        if (_sm.State != BatchState.Idle) { CommandMessage = "PLC ليس خاملًا؛ لم تُنزّل الوصفة ولم يُرسل طلب بدء جديد."; return null; }
+        // Do not even download a recipe while the PLC reports a fault that makes the batch fail (nothing is sent).
+        var blockers = PlcFaults.Where(a => a.Severity == Severity.Critical || a.Code is "PLC_GAGR1DH" or "PLC_GCMDH" or "PLC_GSUDH" or "PLC_GKTDH").ToList();
+        if (blockers.Count > 0)
+        { CommandMessage = "لم يُرسل شيء — عطل قائم في الـPLC: " + string.Join(" • ", blockers.Select(a => a.Title)); return null; }
+        NextBatchDue = false; ResetStages();
+        int k = o.Started + 1;
+        // Multi-cycle: one START makes up to N batches inside the PLC (D31 = N); the ladder counts 1..N itself and only the last one ends the run.
+        bool multi = _settings.GetBool("production.multi_cycle");
+        int cycles = multi ? Math.Clamp(Math.Min(o.Remaining, _settings.GetInt("production.max_cycles_per_run")), 1, 99) : 1;
+        var (bform, words, err) = PlanFor(o.Recipe, o.Split.VolumeM3, (o.RowId % 300) * 100 + k, multi ? cycles : null, ExtraWaterPerBatch(o.Order.ExtraWaterKg, o.Split.Count));
+        o.CurrentBatch = bform; o.CurrentNo = k; o.RunCycles = cycles;
+        if (words is null) { CommandMessage = "خطة الوصفة مرفوضة: " + err; _store.UpdateLiveBatch(o.RowId, "RECIPE_PLAN_REJECTED", null, null, err); return null; }
+        var d = await RecipeDownloader.RunAsync(_link, words);
+        LastRecipeLines = d.Lines;
+        if (!d.Ok) { CommandMessage = "تنزيل الوصفة فشل: " + d.Detail + " — لم يُرسل طلب البدء."; _store.UpdateLiveBatch(o.RowId, "RECIPE_DOWNLOAD_FAILED", null, null, d.Detail); return null; }
+        var r = await SendAsync("START_REQUEST");
+        string status = r?.Outcome switch { CommandOutcome.Acknowledged => "RUNNING", CommandOutcome.TimeoutUnknown => "START_UNKNOWN_RECONCILE", CommandOutcome.SentUnverified => "START_SENT", null => "NOT_SENT", _ => "START_REJECTED" };
+        _store.UpdateLiveBatch(o.RowId, status, r?.CorrelationId, r?.Outcome.ToString(), cycles > 1 ? $"batches {k}-{k + cycles - 1}/{o.Split.Count} (one start, D31={cycles})" : $"batch {k}/{o.Split.Count}");
+        if (r?.Outcome is CommandOutcome.Acknowledged or CommandOutcome.SentUnverified) { o.Started = k + cycles - 1; o.SawNonIdle = false; _store.SetLiveBatchesStarted(o.RowId, o.Started); }
+        if (o.Remaining == 0 && r?.Outcome == CommandOutcome.Acknowledged) _store.UpdateLiveBatch(o.RowId, "ALL_BATCHES_STARTED", null, null, null);
+        return r;
+    }
+    // ---- completion of an interrupted batch (technician approves/edits the remaining quantities) ----
+    public RecoveryFiles? Recovery { get; set; }
+    public ConsumptionRecord? PendingRecovery { get; private set; }
+    public event Action<ConsumptionRecord>? BatchInterrupted;
+    private DateTimeOffset _lastCheckpoint;
+
+    /// <summary>At startup: turns a crash checkpoint into an INCOMPLETE record and reloads a pending completion offer.</summary>
+    public void RestoreRecovery()
+    {
+        if (Recovery is null) return;
+        if (Recovery.Load(Recovery.InflightPath) is { } cp)
+        {
+            var rec = cp with { Status = cp.Status.EndsWith("_MULTI", StringComparison.Ordinal) ? "INCOMPLETE_CRASH_MULTI" : "INCOMPLETE_CRASH", EndedUtc = File.GetLastWriteTimeUtc(Recovery.InflightPath) };
+            try { rec = rec with { DbId = _store.SaveConsumption(rec) }; } catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
+            Recovery.Delete(Recovery.InflightPath);
+            if (BatchRecovery.Plan(rec, out _) is not null) { PendingRecovery = rec; try { Recovery.Save(Recovery.PendingPath, rec); } catch (IOException) { } }
+        }
+        else if (Recovery.Load(Recovery.PendingPath) is { } p && BatchRecovery.Plan(p, out _) is not null) PendingRecovery = p;
+    }
+
+    /// <summary>The technician decided not to complete the batch. Recorded for audit; the order continues with its next batch.</summary>
+    public void DismissRecovery(string technician)
+    {
+        if (PendingRecovery is { } r)
+            _store.RecordNotificationEvent(new DesiredAlarm("RECOVERY_DISMISSED_" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Severity.Info, "تجاهل إكمال خلطة متوقفة",
+                $"الفني: {technician}. الخلطة {r.BatchNo} ({r.Recipe}) تُركت دون إكمال."));
+        if (Order is { } o) o.Interrupted = null;
+        PendingRecovery = null; if (Recovery is not null) Recovery.Delete(Recovery.PendingPath);
+    }
+
+    /// <summary>
+    /// Re-activates the interrupted batch with the quantities the technician approved (absolute kg, already reviewed/edited by him).
+    /// Same safeguards as a normal start: engineer authorization, fresh link, PLC idle, write+readback of the recipe words, START sent once.
+    /// </summary>
+    public async Task<CommandReceipt?> StartRecoveryAsync(RecoveryPlan plan, IReadOnlyDictionary<string, decimal> approved, string technician)
+    {
+        if (string.IsNullOrWhiteSpace(technician)) { CommandMessage = "اسم الفني مطلوب للاعتماد."; return null; }
+        if (!await AuthorizedAsync()) { CommandMessage = "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُنشأ شيء."; return null; }
+        if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية Fresh من الـPLC؛ لم يبدأ شيء."; return null; }
+        if (_sm.State != BatchState.Idle) { CommandMessage = "PLC ليس خاملاً: أعد المجبل إلى الحالة الخاملة من لوحة الـPLC أولاً."; return null; }
+        var (batch, err) = BatchRecovery.ToBatch(plan, approved);
+        if (batch is null) { CommandMessage = err!; return null; }
+        var selected = _store.GetSiloSlots().Where(x => x.Selected).Select(x => x.Silo).ToHashSet();
+        if (CementSiloPolicy.Validate(batch, selected) is { } siloErr) { CommandMessage = siloErr; return null; }
+        var src = plan.Source; ActiveOrder o; int k;
+        if (Order is { } cur && src.LiveBatchId == cur.RowId && src.BatchNo == cur.CurrentNo) { o = cur; k = src.BatchNo; }
+        else
+        {
+            if (Order is { } open && (open.Remaining > 0 || open.Completed < open.Split.Count))
+            { CommandMessage = "توجد طلبية غير مكتملة؛ أكملها أو ألغها صراحةً قبل إكمال خلطة متوقفة."; return null; }
+            var po = new ProductionOrder(src.VolumeM3, src.Customer, src.Site, src.Truck, src.Driver, "", "", 0, src.OrderNo);
+            int row = _store.CreateLiveBatch(batch, 1, Operator.Name, po, src.VolumeM3);
+            _orderDone.Clear(); _orderBatches.Clear();
+            o = Order = new ActiveOrder { RowId = row, Recipe = batch, Order = po, Split = new BatchSplit(1, src.VolumeM3) };
+            _liveBatchRowId = row; k = 1;
+        }
+        var (words, werr) = RecipeDownloadPlan.Build(batch, (o.RowId % 300) * 100 + k, RecipeDownloadPlan.ParamsFrom(_settings), _catalog);
+        if (words is null) { CommandMessage = "خطة الوصفة مرفوضة: " + werr; return null; }
+        NextBatchDue = false; ResetStages(); o.CurrentBatch = batch; o.CurrentNo = k; o.RunCycles = 1;
+        var d = await RecipeDownloader.RunAsync(_link, words);
+        LastRecipeLines = d.Lines;
+        if (!d.Ok) { CommandMessage = "تنزيل الكميات فشل: " + d.Detail + " — لم يُرسل طلب البدء."; _store.UpdateLiveBatch(o.RowId, "RECOVERY_DOWNLOAD_FAILED", null, null, d.Detail); return null; }
+        string summary = string.Join("، ", plan.Lines.Select(l => $"{l.Name}: نزل {l.Delivered:0.#} / متبقٍ مقترح {l.Remaining:0.#} / معتمد {(approved.TryGetValue(l.Key, out var a) ? a : 0):0.#}"));
+        _store.RecordNotificationEvent(new DesiredAlarm("RECOVERY_APPROVED_" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Severity.Warning, "اعتماد إكمال خلطة متوقفة",
+            $"الفني: {technician}. الخلطة {src.BatchNo} ({src.Recipe}). {summary}"));
+        var r = await SendAsync("START_REQUEST");
+        string status = r?.Outcome switch { CommandOutcome.Acknowledged => "RECOVERY_RUNNING", CommandOutcome.TimeoutUnknown => "START_UNKNOWN_RECONCILE", CommandOutcome.SentUnverified => "START_SENT", null => "NOT_SENT", _ => "START_REJECTED" };
+        _store.UpdateLiveBatch(o.RowId, status, r?.CorrelationId, r?.Outcome.ToString(), $"إكمال الخلطة {src.BatchNo} بموافقة {technician}");
+        if (r?.Outcome is CommandOutcome.Acknowledged or CommandOutcome.SentUnverified)
+        {
+            o.Started = Math.Max(o.Started, k); o.SawNonIdle = false; o.Interrupted = null; _store.SetLiveBatchesStarted(o.RowId, o.Started);
+            PendingRecovery = null; Recovery?.Delete(Recovery.PendingPath);
+        }
+        return r;
+    }
+
+    public void CancelOrder()
+    {
+        if (Order is { } o) _store.UpdateLiveBatch(o.RowId, "OPERATOR_CANCELLED", null, null, $"started={o.Started}; completed={o.Completed}");
+        Order = null; NextBatchDue = false; _orderDone.Clear(); _orderBatches.Clear();
+    }
+
+    public void BindBatch(int? batchId) => _batchId = batchId;
+
+    public async Task TickAsync()
+    {
+        if (_busy || _link is null) return; _busy = true;
+        await _pollGate.WaitAsync();
+        try { await RefreshAsync(); }
+        finally { _pollGate.Release(); _busy = false; }
+    }
+
+    private DateTimeOffset? _doneSince; private DateTimeOffset _autoResetAt = DateTimeOffset.MinValue; private bool _autoResetBusy;
+    private async Task AutoResetAsync(BatchState st)
+    {
+        try { await SendAsync(st == BatchState.Discharged ? "FULL_RESET" : "RESET_NEXT_REQUEST", interactive: false); }
+        finally { _autoResetBusy = false; }
+    }
+
+    private bool _wasConnected; private DateTimeOffset? _lostAt;
+    /// <summary>Writes LINK_LOST / LINK_RESTORED to connection_events (with the transport error) so every outage is traceable in the database as well as in serial-diagnostics.jsonl.</summary>
+    private void TrackLinkTransitions()
+    {
+        try
+        {
+            if (_wasConnected && !_connected) { _lostAt = DateTimeOffset.UtcNow; _store.RecordConnectionEvent("LINK_LOST", "حالة الصبّة: " + _sm.State + " — " + (_link?.Reader.LastError ?? "بلا نص خطأ") + " — التفاصيل: logs\\serial-diagnostics.jsonl"); }
+            else if (!_wasConnected && _connected && _lostAt is { } l) { _store.RecordConnectionEvent("LINK_RESTORED", $"عاد الرد بعد {(DateTimeOffset.UtcNow - l).TotalSeconds:0} ث"); _lostAt = null; }
+        }
+        catch { }
+        _wasConnected = _connected;
+    }
+
+    private async Task RefreshAsync()
+    {
+        var s = await _reader.ReadAsync();
+        _sm.Observe(s, DateTimeOffset.UtcNow);
+        _connected = s.Quality == SignalQuality.Fresh;
+        TrackLinkTransitions();
+
+        // A fresh reading after first connect / link drop must not leave the state stuck in UnknownUntilReconciled (Start would stay grey).
+        if (_connected && _sm.State == BatchState.UnknownUntilReconciled) _sm.Reconcile(s, DateTimeOffset.UtcNow);
+        StartBlockReason = BuildStartBlockReason(s);
+        _held = _connected && (s.HoldWord != 0 || s.MPlcBek);
+        RefreshCommandAvailability();
+        if (_link is not null && Phase != LinkPhase.Connecting) SetPhase(_connected ? LinkPhase.Connected : LinkPhase.Failed);
+        if (Order is { } od)
+        {
+            if (_sm.State != BatchState.Idle) od.SawNonIdle = true;
+            if (_sm.State is BatchState.StartRequested or BatchState.Started or BatchState.Running or BatchState.Waiting
+                && od.CurrentNo == od.Started + 1)
+            {
+                od.Started = od.CurrentNo + od.RunCycles - 1; _store.SetLiveBatchesStarted(od.RowId, od.Started);
+                _store.UpdateLiveBatch(od.RowId, "RUNNING_RECONCILED", null, null, $"batch {od.CurrentNo}/{od.Split.Count}");
+            }
+            NextBatchDue = od.Remaining > 0 && od.SawNonIdle && _sm.State == BatchState.Idle && _connected && od.Interrupted is null;
+            // Auto-next: when the PLC has finished the batch (Discharged/Ended/Completed) and more batches remain, reset it by itself after a short settle time.
+            bool finished = _sm.State is BatchState.Discharged or BatchState.Ended or BatchState.Completed;
+            // Same trigger for "next batch" and for the END of the order: the ladder keeps the incline belt (MBESLST) and the finished flags
+            // until a reset request clears them (MAIN#46/47), so without it the belt keeps running and the completion state stays forever.
+            bool wantReset = od.Remaining > 0 ? _settings.GetBool("production.auto_next_batch") : _settings.GetBool("production.auto_reset_at_end");
+            if (finished && od.SawNonIdle && _connected && od.Interrupted is null && !_held && wantReset)
+            {
+                _doneSince ??= DateTimeOffset.UtcNow;
+                if (!_autoResetBusy && DateTimeOffset.UtcNow - _doneSince >= TimeSpan.FromSeconds(Math.Clamp(_settings.GetInt("production.auto_reset_delay_s"), 2, 60)) && DateTimeOffset.UtcNow - _autoResetAt > TimeSpan.FromSeconds(30))
+                { _autoResetBusy = true; _autoResetAt = DateTimeOffset.UtcNow; _ = AutoResetAsync(_sm.State); }
+            }
+            else _doneSince = null;
+        }
+        _lastError = _link?.Reader.LastError ?? "";
+        var vals = new[] { s.StartRequestWord, s.HoldWord, s.ResetWord, s.MStart ? 1 : 0, s.MPlcBas ? 1 : 0, s.MPlcBek ? 1 : 0, s.MUrtBit ? 1 : 0, s.MUrtSon ? 1 : 0, s.MUpdate ? 1 : 0 };
+        for (int i = 0; i < vals.Length; i++) Signals[i].Value = vals[i].ToString(CultureInfo.InvariantCulture);
+        StateText = Arabic(_sm.State);
+        QualityText = _connected ? "Fresh (حي)" : s.Quality + (_lastError.Length > 0 ? " — " + PlcErrorTranslator.Short(_lastError) : "");
+        RequestsText = "طلبات الدفعة التالية المرصودة: " + _sm.NextBatchRequests.ToString(CultureInfo.InvariantCulture);
+        Snapshot = await BuildSnapshotAsync(s);
+    }
+
+    private readonly ConsumptionRecorder _recorder = new();
+    private WeightScale? _scale;
+    // ---- overweight protection + pause/resume (named commands only: HOLD_REQUEST D577=1, HOLD_RELEASE_REQUEST D581=1) ----
+    private readonly OverweightGuard _guard = new();
+    private IReadOnlySet<string> _lastLit = new HashSet<string>();
+    private bool _held, _pauseBusy;
+    /// <summary>True while the PLC itself reports a hold (MURTBEK D577 != 0 or MPLCBEK 59.03). Read back from the PLC, not remembered by the program.</summary>
+    public bool IsHeld => _held;
+    /// <summary>Why Start is disabled (empty when allowed): shows the exact PLC signals under the buttons.</summary>
+    public string StartBlockReason { get; private set; } = "";
+    // Ladder MAIN#18/19/25/26 (PI150-04T == live PLC, verified 2026-11-07): the PLC accepts a PC start only when
+    // ISYSOK 64.00 AND (IOTOMOD 64.01 OR SEMIOTO 97.02) AND NOT panel mode (PANEL_OK = P_On AND MSYS1KV 217.00). In panel mode it zeroes D576.
+    /// <summary>Arabic PLC fault alarms computed from live bits (empty when not connected / nothing fresh).</summary>
+    public IReadOnlyList<DesiredAlarm> PlcFaults { get; private set; } = Array.Empty<DesiredAlarm>();
+    /// <summary>Cement silo MAX/MIN level switches from the PLC (null while not connected).</summary>
+    public IReadOnlyList<SiloSensor>? SiloSensors { get; private set; }
+    private readonly GateWatch _gateWatch = new();
+    private DateTime? _stallSince;
+    private void EvaluateFaults(IReadOnlyDictionary<string, TagValue> live, ISet<string> lit)
+    {
+        if (!_connected) { PlcFaults = Array.Empty<DesiredAlarm>(); SiloSensors = null; return; }
+        bool? Lv(string n) => live.TryGetValue(n, out var lv) && lv.Quality == SignalQuality.Fresh ? lv.Value != 0 : null;
+        SiloSensors = Enumerable.Range(1, 4).Select(k => new SiloSensor(k, Lv($"ICM{k}MAX"), Lv($"ICM{k}MIN"))).ToList();
+        var bits = new Dictionary<string, bool>();
+        foreach (var n in PlcFaultRules.Tags)
+            if (live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh) bits[n] = v.Value != 0;
+        bool active = _sm.State is BatchState.StartRequested or BatchState.Started or BatchState.Running or BatchState.Waiting or BatchState.Discharged;
+        var faults = PlcFaultRules.Evaluate(bits, active, _settings.GetBool("mixer.bypass")).ToList();
+        // Batch started but nothing is moving for 10 s: explain with the exact aggregate-start interlocks.
+        bool starting = _sm.State is BatchState.Started or BatchState.Running && !_held;
+        if (starting && lit.Count == 0) _stallSince ??= DateTime.UtcNow; else _stallSince = null;
+        if (_stallSince is { } t0 && (DateTime.UtcNow - t0).TotalSeconds >= 10)
+        {
+            var vals = new Dictionary<string, long>();
+            foreach (var n in StageMap.StallTags) if (live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh) vals[n] = n is "AGR1LCR" or "AGBASAG" ? (short)(ushort)v.Value : v.Value;
+            var why = PlcFaultRules.GateStallReasons(vals);
+            faults.Add(new("PLC_AGG_STALL", Severity.Warning, "الصبّة بدأت لكن لم تفتح أي بوابة ولم يعمل أي سير",
+                why.Count > 0 ? "الأسباب المحتملة من السلم: " + string.Join(" • ", why) : "لا شرط ظاهر يفسّر التوقف؛ راجع الوصفة المنزّلة ولوحة PLC."));
+        }
+        // Jammed pneumatic gates (no position sensor exists): judge from the aggregate scale.
+        _gateWatch.StuckSeconds = _settings.GetInt("safety.gate_stuck_seconds"); _gateWatch.MinRiseKg = _settings.GetInt("safety.gate_min_rise_kg"); _gateWatch.LeakKg = _settings.GetInt("safety.gate_leak_kg");
+        int dv = _settings.GetInt("plc.weight_div_agg"); if (dv <= 0) dv = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
+        decimal ga = _settings.GetDecimal("plc.gain_agg");
+        decimal? scale = live.TryGetValue("AGR1LCR", out var sv) && sv.Quality == SignalQuality.Fresh ? (ga > 0 ? (short)(ushort)sv.Value * ga : (short)(ushort)sv.Value / (decimal)dv) : null;
+        var gon = Enumerable.Range(1, 4).Select(k => (live.TryGetValue($"QAG{k}1AC", out var a1) && a1.Value != 0) || (live.TryGetValue($"QAG{k}2AC", out var a2) && a2.Value != 0)).ToList();
+        bool weighing = _sm.State is BatchState.Started or BatchState.Running;
+        faults.AddRange(_gateWatch.Update(DateTimeOffset.UtcNow, gon, scale, weighing, out var raised));
+        // Jammed gate / overweight: alarm only. The program never pauses the plant by itself (operator decision).
+        if (_settings.GetBool("silo.level_alarm"))
+            foreach (var sn in SiloSensors) if (sn.Min == true) faults.Add(new($"PLC_SILO{sn.Silo}_MIN", Severity.Warning, $"سيلو الإسمنت {sn.Silo}: وصل الحد الأدنى", "حساس المستوى الأدنى (ICM" + sn.Silo + "MIN) فعّال — أعد التعبئة قبل الصبّة التالية."));
+        PlcFaults = faults;
+    }
+    private static readonly string[] DischargeTags = { "MHAZIR", "MBOSALT" };
+    /// <summary>PLC says weighing is done and waits for the PC discharge approval (MHAZIR 59.07 = 1 and D623 not yet 1).</summary>
+    public bool DischargeReady { get; private set; }
+    private bool _dischargeSent, _autoFailed;
+    private void EvaluateDischarge(IReadOnlyDictionary<string, TagValue> live)
+    {
+        bool Fresh(string n) => live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh;
+        if (!_connected || !DischargeTags.All(Fresh)) { DischargeReady = false; return; }
+        bool haz = live["MHAZIR"].Value != 0;
+        if (!haz) { _dischargeSent = false; _autoFailed = false; DischargeReady = false; return; }
+        bool active = _sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting or BatchState.Discharged;
+        DischargeReady = active && live["MBOSALT"].Value != 1 && !_dischargeSent;
+        if (DischargeReady && !_autoFailed && !_settings.GetBool("production.confirm_before_discharge") && !_held)
+        {
+            _dischargeSent = true; DischargeReady = false;
+            _ = AutoApproveAsync();
+        }
+    }
+    private async Task AutoApproveAsync()
+    {
+        var r = await SendAsync("APPROVE_DISCHARGE", interactive: false);
+        if (r is null || r.Outcome is CommandOutcome.Rejected or CommandOutcome.Failed) { _autoFailed = true; _dischargeSent = false; }
+    }
+    public async Task ApproveDischargeAsync()
+    {
+        _dischargeSent = true; DischargeReady = false;
+        var r = await SendAsync("APPROVE_DISCHARGE");
+        if (r is null || r.Outcome is CommandOutcome.Rejected or CommandOutcome.Failed) _dischargeSent = false;
+    }
+    private static readonly string[] PrereqTags = { "ISYSOK", "IOTOMOD", "SEMIOTO", "MSYS1KV" };
+    /// <summary>Hard PLC-side reason why a PC start would be ignored (empty = prerequisites satisfied or unknown).</summary>
+    public string PlcPrereqBlock { get; private set; } = "";
+    private void EvaluatePrereq(IReadOnlyDictionary<string, TagValue> live)
+    {
+        bool Fresh(string n) => live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh;
+        bool On(string n) => live[n].Value != 0;
+        if (!_connected || !PrereqTags.All(Fresh)) { PlcPrereqBlock = ""; return; }
+        if (On("MSYS1KV")) PlcPrereqBlock = "الـPLC في وضع اللوحة (217.00 = ON): أوامر الحاسوب لا تُقبل، أعد وضع التحكم إلى الحاسوب من اللوحة";
+        else if (!On("ISYSOK")) PlcPrereqBlock = "النظام غير جاهز (ISYSOK 64.00 = OFF): تحقق من الطوارئ والطاقة";
+        else if (!On("IOTOMOD") && !On("SEMIOTO")) PlcPrereqBlock = "المفتاح ليس على الوضع الآلي (64.01 و97.02 = OFF)";
+        else PlcPrereqBlock = "";
+    }
+    private string BuildStartBlockReason(BatchSignals s)
+    {
+        if (s.Quality != SignalQuality.Fresh) return "القراءة غير حديثة (" + s.Quality + ")";
+        if (PlcPrereqBlock.Length > 0) return PlcPrereqBlock;
+        if (_sm.State == BatchState.Idle && !_held) return "";
+        var on = new List<string>();
+        if (s.StartRequestWord != 0) on.Add("D576=" + s.StartRequestWord);
+        if (s.HoldWord != 0) on.Add("D577=" + s.HoldWord);
+        if (s.MStart) on.Add("59.01");
+        if (s.MPlcBas) on.Add("59.02");
+        if (s.MPlcBek) on.Add("59.03");
+        if (s.MUrtBit) on.Add("59.04");
+        if (s.MUrtSon) on.Add("59.00");
+        return "الحالة " + _sm.State + " — إشارات PLC المفعّلة: " + (on.Count > 0 ? string.Join(" ", on) : "لا شيء");
+    }
+    public OverStatus? Over { get; private set; }
+    public event Action<OverStatus>? OverweightRaised;
+    public sealed record PauseResult(bool Sent, string Message, IReadOnlyList<string> StillOn);
+    public PauseResult? LastPause { get; private set; }
+    public void AcknowledgeOverweight() { _guard.Acknowledge(); Over = null; }
+    private static bool IsLoadingOutput(string n) => (n.StartsWith("QAG") || n.StartsWith("QCM") || n.StartsWith("QSU") || n.StartsWith("QKT") || n.StartsWith("QWB")) && !n.EndsWith("KLAC");
+
+    /// <summary>Sends ONE hold request (never re-sent), then checks the PLC outputs: loading outputs must go OFF. Not an emergency stop.</summary>
+    public async Task<PauseResult> PauseAsync(string reason, bool interactive = true)
+    {
+        if (_pauseBusy) return LastPause ?? new(false, "طلب إيقاف قيد التنفيذ", Array.Empty<string>());
+        _pauseBusy = true;
+        try
+        {
+            if (_held) return LastPause = new(true, "الـPLC في وضع الانتظار أصلاً.", Array.Empty<string>());
+            var r = await SendAsync("HOLD_REQUEST", interactive);
+            bool sent = r?.Outcome is CommandOutcome.Acknowledged or CommandOutcome.SentUnverified or CommandOutcome.TimeoutUnknown;
+            if (!sent) return LastPause = new(false, "لم يُرسل طلب الانتظار: " + CommandMessage, Array.Empty<string>());
+            await Task.Delay(1600);
+            var still = _lastLit.Where(IsLoadingOutput).OrderBy(x => x).ToList();
+            string msg = (r!.Outcome == CommandOutcome.TimeoutUnknown ? "طلب الانتظار: نتيجة غير معروفة (لم يُعد الإرسال). " : "أُرسل طلب الانتظار (D577=1). ")
+                + (still.Count == 0 ? "خرجات التحميل مطفأة في الـPLC." : "تحذير: ما زالت هذه الخرجات تعمل: " + string.Join("، ", still) + " — استعمل زر الطوارئ الفعلي إن استمر التحميل.");
+            return LastPause = new(true, msg + " [" + reason + "]", still);
+        }
+        finally { _pauseBusy = false; }
+    }
+
+    /// <summary>Resume exactly where the ladder paused: MBEKCOZ=1 clears the hold; the ladder's step flags are kept (it does not restart the batch).</summary>
+    public async Task<string> ResumeAsync()
+    {
+        var r = await SendAsync("HOLD_RELEASE_REQUEST");
+        if (r is null || r.Outcome is not (CommandOutcome.Acknowledged or CommandOutcome.SentUnverified)) return CommandMessage;
+        await Task.Delay(1600);
+        _guard.Acknowledge(); Over = null;
+        return _held ? "أُرسل طلب المتابعة لكن الـPLC ما زال في وضع الانتظار — راجع اللوحة." : "عاد الـPLC من الانتظار ويتابع الخلطة من حيث توقفت.";
+    }
+
+    private readonly PlantHealthEvaluator _health = new();
+    /// <summary>Set by the UI while the live diagnostics page is open: adds the health tags to the (already block-read) cycle.</summary>
+    public bool DiagnosticsActive { get; set; }
+    private bool WantHealth => DiagnosticsActive || _settings.GetBool("notify.health_alarms");
+    public HealthReport? Health { get; private set; }
+    public ProductionTable? Table { get; private set; }
+    /// <summary>Recipe shown on the table when no customer order is running (per 1 m³).</summary>
+    public RecipeForm? IdleRecipe { get; set; }
+    private readonly Dictionary<string, decimal> _orderDone = new();
+    private readonly List<(decimal M3, double Seconds)> _orderBatches = new();
+    public event Action<ConsumptionRecord>? BatchRecorded;
+    public ConsumptionRecord? LastConsumption { get; private set; }
+    private BatchContext? CurrentContext()
+    {
+        var o = Order; if (o?.CurrentBatch is not { } b) return null;
+        return new BatchContext(o.RowId, o.CurrentNo, (o.Recipe.Code + " " + o.Recipe.Name).Trim(), o.Split.VolumeM3, o.Order.Customer, o.Order.Site, o.Order.Truck, o.Order.Driver, o.Order.OrderNo, b.AggregatesKg, b.CementKg, b.WaterKg, b.AdditiveKg, o.RunCycles);
+    }
+    /// <summary>Number of batches and first batch number of the run announced by the last <see cref="BatchRecorded"/> (cycles &gt; 1 = a multi-cycle run, announced once).</summary>
+    public int LastRunCycles { get; private set; } = 1;
+    public int LastRunFirst { get; private set; }
+    private void PersistRun(IReadOnlyList<ConsumptionRecord> recs)
+    {
+        if (recs.Count == 0) return;
+        _times = new TimesInfo(null, recs.Select(r => Math.Max(0, ((r.EndedUtc ?? r.StartedUtc) - r.StartedUtc).TotalSeconds)).ToList(), false);
+        if (recs.Count == 1) { LastRunCycles = 1; LastRunFirst = recs[0].BatchNo; Persist(recs[0]); return; }
+        // A multi-cycle run is stored as one row per batch (reports/forecasts unchanged) but announced to the operator ONCE.
+        var stored = new List<ConsumptionRecord>();
+        foreach (var r in recs) { Persist(r, announce: false); if (LastConsumption is { } lc && lc.BatchNo == r.BatchNo) stored.Add(lc); }
+        if (stored.Count == 0) return;
+        LastRunCycles = stored.Count; LastRunFirst = stored[0].BatchNo;
+        var sum = ConsumptionRecorder.Combine(stored) with { DbId = stored[^1].DbId };
+        BatchRecorded?.Invoke(sum);
+        if (recs.Any(x => x.Status.EndsWith("_MULTI", StringComparison.Ordinal)) && Order is { } o && recs[0].LiveBatchId == o.RowId)
+        {
+            o.Interrupted = stored[^1];
+            CommandMessage = "توقفت الطلبية أثناء تشغيل متعدد الخلطات: حُفظ ما نزل فعلاً، ولا يُعاد تغذيته كخلطة واحدة. ألغِ الطلبية وابدأ طلبية جديدة بالكمية المتبقية.";
+        }
+    }
+
+    private void Persist(ConsumptionRecord? rec, bool announce = true)
+    {
+        if (rec is null) return;
+        try
+        {
+            int id = _store.SaveConsumption(rec); LastConsumption = rec with { DbId = id };
+            if (Order is { } o && rec.LiveBatchId == o.RowId)
+            {
+                foreach (var it in rec.Items) if (ProductionTable.KeyOf(it) is { } k) _orderDone[k] = (_orderDone.TryGetValue(k, out var x) ? x : 0) + it.ActualKg;
+                if (rec.EndedUtc is { } e && rec.Status.StartsWith("COMPLETE", StringComparison.Ordinal))
+                {
+                    _orderBatches.Add((rec.VolumeM3, (e - rec.StartedUtc).TotalSeconds));
+                    o.Completed = Math.Max(o.Completed, rec.BatchNo); _store.SetLiveBatchesDone(o.RowId, o.Completed);
+                    _store.UpdateLiveBatch(o.RowId, o.Completed == o.Split.Count ? "COMPLETED" : "BATCH_COMPLETED", null, null,
+                        $"completed {o.Completed}/{o.Split.Count}");
+                }
+            }
+            if (announce) BatchRecorded?.Invoke(LastConsumption);
+            if (rec.Status.StartsWith("COMPLETE", StringComparison.Ordinal)) Recovery?.Delete(Recovery.InflightPath);
+            if (BatchRecovery.IsInterrupted(rec))
+            {
+                Recovery?.Delete(Recovery.InflightPath);
+                if (LastConsumption is { } lc && BatchRecovery.Plan(lc, out _) is not null)
+                {
+                    PendingRecovery = lc; try { Recovery?.Save(Recovery.PendingPath, lc); } catch (IOException) { }
+                    if (Order is { } oi && lc.LiveBatchId == oi.RowId) oi.Interrupted = lc;
+                    BatchInterrupted?.Invoke(lc);
+                }
+            }
+        }
+        catch (Exception ex) { CommandMessage = "تعذر حفظ استهلاك الصبّة: " + ex.Message; }
+    }
+    private readonly Dictionary<string, StageState> _stages = StageMap.All.ToDictionary(x => x.Id, _ => StageState.Waiting);
+    private BatchState _prevState = BatchState.Idle;
+
+    /// <summary>Latches per-stage progress for the current batch: Waiting → Active (output on) → Done (was active, now off). Reset when a batch starts or returns to Idle.</summary>
+    private HashSet<string> UpdateStages(IReadOnlyDictionary<string, TagValue> vals)
+    {
+        var lit = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var n in StageMap.AllBits) if (vals.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh && v.Value != 0) lit.Add(n);
+        if (_sm.State == BatchState.StartRequested && _prevState != BatchState.StartRequested)
+            foreach (var k in _stages.Keys.ToList()) _stages[k] = StageState.Waiting;
+        _prevState = _sm.State;
+        foreach (var st in StageMap.All)
+        {
+            bool on = st.Bits.Any(lit.Contains);
+            _stages[st.Id] = on ? StageState.Active : _stages[st.Id] == StageState.Active ? StageState.Done : _stages[st.Id];
+        }
+        return lit;
+    }
+    public void ResetStages() { foreach (var k in _stages.Keys.ToList()) _stages[k] = StageState.Waiting; }
+
+    /// <summary>Analog input unit CJ1W-AD081 (CIO 2001-2008 values, CIO 2009 disconnection bits) — read only, one frame. Addresses from the PLC IO table (iotaple.pdf).</summary>
+    private async Task<IReadOnlyList<AnalogChannel>?> ReadAnalogAsync()
+    {
+        try
+        {
+            if (_link is null) return null;
+            var w = await _link.Reader.ReadRawAsync(HostLinkArea.Cio, 2001, 9);
+            return Enumerable.Range(0, 8).Select(i => new AnalogChannel(i + 1, (short)w[i], ((w[8] >> i) & 1) != 0)).ToList();
+        }
+        catch (Exception ex) when (ex is HostLinkException or TimeoutException or System.IO.IOException or InvalidOperationException or ArgumentOutOfRangeException) { return null; }
+    }
+
+    private ProductionTable BuildTable(IReadOnlyDictionary<string, TagValue> live, int div)
+    {
+        var ws = _scale ?? WeightScale.Legacy(div);
+        decimal W(string tag) => live.TryGetValue(tag, out var v) && v.Quality == SignalQuality.Fresh ? ws.ToKg(WeightScale.KindOf(tag), Math.Max(0, (int)(short)(ushort)v.Value)) : 0;
+        bool On(string bit) => live.TryGetValue(bit, out var v) && v.Quality == SignalQuality.Fresh && v.Value != 0;
+        // Live net of the item being weighed now = scale reading - tare (ladder: AGnOLC = AGR1LCR - AG1DARA); final *OLC is used once the item is done.
+        decimal Net(string lcr, string dara) => Math.Max(0, W(lcr) - W(dara));
+        var m = new Dictionary<string, decimal>();
+        for (int i = 0; i < 4; i++)
+        {
+            int k = i + 1; decimal ag = W(StageMap.AggWeights[i]), cm = W(StageMap.CemWeights[i]);
+            m["AGG" + k] = ag > 0 ? ag : On($"QAG{k}1AC") || On($"QAG{k}2AC") ? Net("AGR1LCR", "AG1DARA") : 0;
+            m["CEM" + k] = cm > 0 ? cm : On($"QCM{k}ST") ? Net("CMLCR", "DARACM1") : 0;
+        }
+        decimal wat = StageMap.WatWeights.Sum(W), add = StageMap.AddWeights.Sum(W);
+        m["WAT"] = wat > 0 ? wat : On("QSU11AC") || On("QSU12AC") || On("QSU21AC") || On("QSU22AC") ? Net("SU1LCR", "DARASU1") : 0;
+        m["ADD"] = add > 0 ? add : On("QKT1ST") || On("QKT2ST") ? Net("KT1LCR", "DARAKT1") : 0;
+        bool anyOut = Enumerable.Range(1, 4).Any(k => On($"QAG{k}1AC") || On($"QAG{k}2AC") || On($"QCM{k}ST")) || On("QSU11AC") || On("QSU12AC") || On("QSU21AC") || On("QSU22AC") || On("QKT1ST") || On("QKT2ST");
+        bool stale = _sm.State is BatchState.StartRequested or BatchState.Started && !anyOut && m.Values.Any(v => v > 0);
+        var o = Order; double sec = _orderBatches.Sum(b => b.Seconds);
+        decimal rate = sec > 0 ? Math.Round(_orderBatches.Sum(b => b.M3) / (decimal)(sec / 3600.0), 2) : 0;
+        if (o is not null)
+        {
+            // Multi-cycle run: the counter follows the PLC's own cycle counter (1,2,3…) and the cumulative column follows the ladder's run totals.
+            int cur = o.CurrentNo; IReadOnlyDictionary<string, decimal> cum = _orderDone; bool addLive = _recorder.Active;
+            if (o.RunCycles > 1)
+            {
+                if (_mxper > 0) cur = o.CurrentNo + Math.Clamp(_mxper - 1, 0, o.RunCycles - 1);
+                if (_topKg.Count > 0) { var dd = new Dictionary<string, decimal>(_orderDone); foreach (var kv in _topKg) dd[kv.Key] = (dd.TryGetValue(kv.Key, out var x0) ? x0 : 0) + kv.Value; cum = dd; addLive = false; }
+            }
+            // the PLC counters restart at 1 on every START and end one above the run's cycle count
+            var scy = _scaleCyc is null || _sm.State == BatchState.Idle ? null : _scaleCyc.Select(c => c <= 0 ? 0 : o.CurrentNo + Math.Min(c, Math.Max(1, o.RunCycles)) - 1).ToArray();
+            return ProductionTable.Build(o.CurrentBatch, o.Split.VolumeM3, o.Order.QuantityM3, cur, o.Split.Count, true, m, cum, addLive, rate) with { MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = scy };
+        }
+        return ProductionTable.Build(IdleRecipe, 1, 1, 0, 1, false, m, _orderDone, _recorder.Active, 0) with { MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = _sm.State == BatchState.Idle ? null : _scaleCyc };
+    }
+
+    private CompInfo? _comp;
+    // ---- batch timing: start of the batch -> its end. A multi-cycle run is cut at the PLC's cycle counter (MXPER), so each number is the time that batch added to the run. ----
+    private TimesInfo? _times; private DateTimeOffset _tStart; private int _tMx; private bool _tWasActive; private readonly List<double> _tDone = new();
+    private void UpdateTimes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!_recorder.Active) { _tWasActive = false; if (_times is { Running: true }) _times = new TimesInfo(null, _tDone.ToList(), false); return; }
+        if (!_tWasActive) { _tWasActive = true; _tDone.Clear(); _tStart = _recorder.StartedAt ?? now; _tMx = Math.Max(1, _mxper); }
+        if (Order is { RunCycles: > 1 } && _mxper > _tMx)
+        {
+            while (_tMx < _mxper) { _tDone.Add(Math.Max(0, (now - _tStart).TotalSeconds)); _tStart = now; _tMx++; }
+        }
+        _times = new TimesInfo(_tStart, _tDone.ToList(), true);
+    }
+    /// <summary>Reads the ladder's between-batch compensation (read only). Null when the words are not all fresh, so the screen shows nothing instead of a guess.</summary>
+    private CompInfo? BuildComp(IReadOnlyDictionary<string, TagValue> live)
+    {
+        if (!_connected || !StageMap.CompTags.All(t => live.TryGetValue(t, out var v) && v.Quality == SignalQuality.Fresh)) return null;
+        var ws = _scale ?? WeightScale.Legacy(Math.Max(1, _settings.GetInt("plc.weight_divisor")));
+        decimal Kg(string t) => ws.ToKg(WeightScale.KindOf(t), (short)(ushort)live[t].Value);
+        CompRow Row(string name, string p, int n) => new(name, Enumerable.Range(1, n).Sum(k => Kg($"{p}{k}HATA")), Enumerable.Range(1, n).Sum(k => Kg($"{p}{k}INC")), Enumerable.Range(1, n).Sum(k => Kg($"{p}{k}TARD")));
+        int P(string t) => (short)(ushort)live[t].Value;
+        string Co(string name, string p) => $"{name} ÷{P(p + "HTBOL")} ×{P(p + "HTCRP")}";
+        return new CompInfo(new[] { Row("ركام", "AG", 4), Row("سمنت", "CM", 4), Row("ماء", "SU", 2), Row("مضاف", "KT", 2) },
+            "معاملات الـPLC (الفرق ÷ أ × ب): " + string.Join(" — ", Co("ركام", "AG"), Co("سمنت", "CM"), Co("ماء", "SU"), Co("مضاف", "KT")));
+    }
+
+    private long _guardAt;
+    /// <summary>Overweight guard: runs from the full poll and from the fast weights poll; samples closer than 200 ms are ignored so "two consecutive samples" keeps its meaning.</summary>
+    private void EvaluateGuard(ProductionTable tb, IReadOnlySet<string> lit, bool throttle = false)
+    {
+        if (throttle) { long now = Environment.TickCount64; if (now - _guardAt < 200) return; _guardAt = now; }
+            _guard.PauseOver = _settings.GetInt("safety.pause_over_kg"); _guard.AlarmOver = _settings.GetInt("safety.alarm_over_kg");
+            _guard.ToleranceKg = k => k.StartsWith("AGG") ? _settings.GetInt("safety.tol_agg_kg") : k.StartsWith("CEM") ? _settings.GetInt("safety.tol_cem_kg") : k == "WAT" ? _settings.GetInt("safety.tol_wat_kg") : 0;
+            // Only batches started from this program have known targets; a batch started from the PLC panel has none, so the guard stays off for it.
+            bool active = Order?.CurrentBatch is not null && _sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting;
+            var st = _guard.Evaluate(active, tb.Rows.Select(r => new OverInput(r.Key, r.Name, r.Required, r.Measured, true)).ToList(), lit);
+            Over = st.Level == OverLevel.None ? null : st;
+            if (st.Escalated && st.Level != OverLevel.None)
+            {
+                OverweightRaised?.Invoke(st);
+            }
+    }
+
+    private static IReadOnlySet<string> FastLit(IReadOnlyDictionary<string, TagValue> live) => FastBits.Where(b => live.TryGetValue(b, out var v) && v.Quality == SignalQuality.Fresh && v.Value != 0).ToHashSet();
+
+    private async Task<PlantSnapshot> BuildSnapshotAsync(BatchSignals s)
+    {
+        var phase = _sm.State switch
+        {
+            BatchState.Idle => ProductionPhase.Idle, BatchState.StartRequested or BatchState.Started => ProductionPhase.Preparing,
+            BatchState.Running => ProductionPhase.Weighing, BatchState.Waiting => ProductionPhase.Paused, BatchState.Discharged => ProductionPhase.Discharging,
+            BatchState.Ended or BatchState.Completed => ProductionPhase.Completed, _ => ProductionPhase.UnknownUntilReconciled
+        };
+        decimal progress = _sm.State switch { BatchState.StartRequested => 5, BatchState.Started => 10, BatchState.Running or BatchState.Waiting => 50, BatchState.Discharged => 85, BatchState.Ended or BatchState.Completed => 100, _ => 0 };
+        // Live outputs + measured weights in one read (guard + serialised link; read-only).
+        IReadOnlyDictionary<string, TagValue> live = _connected
+            ? await _liveReader.ReadAsync(StageMap.AllBits.Concat(StageMap.AllWeightTags).Concat(WantHealth ? PlantLayout.Tags : Array.Empty<string>()).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(CementStock.LevelTags).Concat(StageMap.AllBits).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Distinct().ToArray())
+            : new Dictionary<string, TagValue>();
+        var lit = _connected ? UpdateStages(live) : new HashSet<string>();
+        EvaluatePrereq(live); EvaluateDischarge(live); EvaluateFaults(live, lit);
+        int div = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
+        _scale = _settings.Read(); _recorder.Scale = _scale;
+        UpdateRunProgress(live); _comp = BuildComp(live); UpdateTimes();
+        _scaleCyc = _connected && StageMap.ScaleCycleTags.All(t => live.TryGetValue(t, out var cv) && cv.Quality == SignalQuality.Fresh) ? StageMap.ScaleCycleTags.Select(t => (int)live[t].Value).ToArray() : null;
+        if (_connected && WantHealth) Health = _health.Evaluate(live, DiagnosticsActive ? await ReadAnalogAsync() : null, DateTimeOffset.UtcNow);
+        else if (!_connected) Health = null;
+        Table = BuildTable(live, div); _lastLit = lit;
+        if (_connected && Table is { } tb) EvaluateGuard(tb, lit);
+        if (_connected) PersistRun(_recorder.ObserveRun(_sm.State, live, DateTimeOffset.UtcNow, CurrentContext, div));
+        if (_connected && Recovery is not null && _recorder.Active && (DateTimeOffset.UtcNow - _lastCheckpoint).TotalSeconds >= 3)
+        {
+            _lastCheckpoint = DateTimeOffset.UtcNow;
+            try { if (_recorder.Checkpoint(_lastCheckpoint, div) is { } cp) Recovery.Save(Recovery.InflightPath, cp); } catch (IOException) { }
+        }
+        // Live gross scale word (the number the PLC panel/HMI shows) divided by its own divisor; follows the PLC every poll (rises and falls with the scale).
+        var w = ComputeWeights(live, div);
+        return new PlantSnapshot(DateTimeOffset.UtcNow, _connected, "LIVE", phase, w.Agg, w.Cem, w.Wat, w.AddG, 0, progress,
+            Arabic(_sm.State), new Dictionary<string, StageState>(_stages), lit);
+    }
+
+    public static string Arabic(BatchState s) => s switch
+    {
+        BatchState.Idle => "خامل",
+        BatchState.StartRequested => "طلب بدء (D576=1)",
+        BatchState.Started => "بدأت الدورة (MSTART)",
+        BatchState.Running => "قيد الإنتاج (MPLCBAS)",
+        BatchState.Waiting => "انتظار (MPLCBEK)",
+        BatchState.Discharged => "اكتملت الصبة (MURTBIT)",
+        BatchState.Ended => "نهاية الإنتاج (MURTSON)",
+        BatchState.Completed => "اكتمال الدورة (MURTSON + MURTBIT)",
+        _ => "غير معروف — يلزم مصالحة مع PLC"
+    };
+
+    /// <summary>Weights shown on the production screen: the PLC word the panel/HMI shows (gain-scaled), or a configured weight tag. Same logic for the full and the fast poll.</summary>
+    private (int Agg, int Cem, int Wat, int AddG) ComputeWeights(IReadOnlyDictionary<string, TagValue> live, int div)
+    {
+        decimal Lcr(string tag, string divKey) { int d = _settings.GetInt(divKey); if (d <= 0) d = div; decimal g = _settings.GetDecimal(divKey.Replace("weight_div_", "gain_")); return live.TryGetValue(tag, out var tv) && tv.Quality == SignalQuality.Fresh ? (g > 0 ? Math.Max(0, (int)(short)(ushort)tv.Value) * g : Math.Max(0, (int)(short)(ushort)tv.Value) / (decimal)d) : 0; }
+        int Weight(string key) { var n = _settings.Get(key).Trim(); return n.Length > 0 && live.TryGetValue(n, out var tv) && tv.Quality == SignalQuality.Fresh ? (int)tv.Value : -1; }
+        int agg = Weight("plc.tag.agg_weight"), cem = Weight("plc.tag.cement_weight"), wat = Weight("plc.tag.water_weight"), add = Weight("plc.tag.additive_weight");
+        return (agg >= 0 ? agg : (int)Math.Round(Lcr("AGR1LCR", "plc.weight_div_agg")), cem >= 0 ? cem : (int)Math.Round(Lcr("CMLCR", "plc.weight_div_cem")), wat >= 0 ? wat : (int)Math.Round(Lcr("SU1LCR", "plc.weight_div_wat")), add >= 0 ? add : (int)Math.Round(Lcr("KT1LCR", "plc.weight_div_add") * 1000));
+    }
+
+    // ---- multi-cycle run progress (read-only): cycle counter MXPER and the ladder's run totals *TOP, converted to kg ----
+    private readonly Dictionary<string, decimal> _topKg = new(); private int _mxper;
+    private int[]? _scaleCyc;
+    private IEnumerable<string> MultiRunTags() => Order is { RunCycles: > 1 } && _sm.State != BatchState.Idle ? StageMap.AllTopTags.Append(StageMap.CycleTag) : Array.Empty<string>();
+    private void UpdateRunProgress(IReadOnlyDictionary<string, TagValue> live)
+    {
+        if (Order is not { RunCycles: > 1 } || _sm.State == BatchState.Idle || !_recorder.Active) { _topKg.Clear(); _mxper = 0; return; }
+        var sc = _scale ?? WeightScale.Legacy(Math.Max(1, _settings.GetInt("plc.weight_divisor")));
+        bool Fresh(string t) => live.TryGetValue(t, out var v) && v.Quality == SignalQuality.Fresh;
+        decimal T(string t) => Fresh(t) ? sc.ToKg(WeightScale.KindOf(t), Math.Max(0, live[t].Value)) : 0;
+        if (!StageMap.AllTopTags.All(Fresh)) return;   // keep the last complete picture rather than a partial one
+        for (int i = 0; i < 4; i++) { _topKg["AGG" + (i + 1)] = T(StageMap.AggTops[i]); _topKg["CEM" + (i + 1)] = T(StageMap.CemTops[i]); }
+        _topKg["WAT"] = StageMap.WatTops.Sum(T); _topKg["ADD"] = StageMap.AddTops.Sum(T);
+        if (Fresh(StageMap.CycleTag)) _mxper = (int)live[StageMap.CycleTag].Value;
+    }
+
+    private readonly SemaphoreSlim _pollGate = new(1, 1);
+    private static readonly string[] FastBits = Enumerable.Range(1, 4).SelectMany(k => new[] { $"QAG{k}1AC", $"QAG{k}2AC", $"QCM{k}ST" }).Concat(new[] { "QSU11AC", "QSU12AC", "QSU21AC", "QSU22AC", "QKT1ST", "QKT2ST" }).ToArray();
+    /// <summary>Fast weights-only poll (read-only): re-reads just the scale/tare/final-weight words and the few output bits the table needs, so the numbers follow the PLC within ~0.15 s instead of waiting for the full status read. Skipped while the full read holds the link.</summary>
+    public async Task<bool> FastTickAsync()
+    {
+        if (_link is null || !_connected || Snapshot is null) return false;
+        if (!await _pollGate.WaitAsync(0)) return false;
+        try
+        {
+            var names = StageMap.AllWeightTags.Concat(StageMap.LiveScale).Concat(StageMap.Tares).Concat(FastBits);
+            foreach (var k in new[] { "plc.tag.agg_weight", "plc.tag.cement_weight", "plc.tag.water_weight", "plc.tag.additive_weight" }) { var n = _settings.Get(k).Trim(); if (n.Length > 0) names = names.Append(n); }
+            var live = await _liveReader.ReadAsync(names.Distinct().ToArray());
+            if (!_connected || live.Count == 0 || !live.Values.Any(v => v.Quality == SignalQuality.Fresh)) return false;
+            int div = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
+            var w = ComputeWeights(live, div);
+            Table = BuildTable(live, div); EvaluateGuard(Table, FastLit(live), true);
+            Snapshot = Snapshot with { TimestampUtc = DateTimeOffset.UtcNow, AggregateKg = w.Agg, CementKg = w.Cem, WaterKg = w.Wat, AdditiveGrams = w.AddG };
+            return true;
+        }
+        catch (Exception ex) when (ex is HostLinkException or TimeoutException or System.IO.IOException or InvalidOperationException or ArgumentOutOfRangeException) { return false; }
+        finally { _pollGate.Release(); }
+    }
+}
