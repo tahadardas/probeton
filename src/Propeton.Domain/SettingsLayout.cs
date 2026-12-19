@@ -54,8 +54,8 @@ public static class SettingsLayout
         {
             G("تفاوت الأوزان", K("weighing.tol_aggregate_pct", "weighing.tol_cement_pct", "weighing.tol_water_pct", "weighing.tol_additive_pct", "weighing.decimals")),
             G("التنبيه من زيادة الوزن", K("safety.pause_over_kg", "safety.alarm_over_kg", "safety.tol_agg_kg", "safety.tol_cem_kg", "safety.tol_wat_kg", "safety.siren"), "تنبيه فقط: البرنامج لا يوقف المجبل من تلقاء نفسه."),
-            G("كشف بوابة الركام العالقة", K("safety.gate_min_rise_kg", "safety.gate_leak_kg")),
-            G("الوزن الدقيق للركام (إغلاق البوابة الأولى قبل الهدف)", P("recipe.fine_kg."), "يُرسل مع كل بدء إنتاج. زِد القيمة إذا زاد وزن الركام عن المطلوب، وأنقصها إذا صار الوزن بطيئاً جداً."),
+            G("كشف بوابة الركام العالقة", K("safety.gate_watch", "safety.gate_stuck_seconds", "safety.gate_min_rise_kg", "safety.gate_leak_kg")),
+            G("الوزن الدقيق للركام (إغلاق البوابة الأولى قبل الهدف)", Or(K("weighing.auto_fine_tune"), P("recipe.fine_kg.")), "يُرسل مع كل بدء إنتاج. زِد القيمة إذا زاد وزن الركام عن المطلوب، وأنقصها إذا صار الوزن بطيئاً جداً."),
             G("حدود الوزن في الـPLC", P("plc.limit."), "BASAG / SONAG / VKNAG — تُرسل بزر «إرسال إلى PLC» في قسم الأزمنة."),
         }),
         new("🔌", "الاتصال بالـPLC", "المنفذ والبروتوكول، معايرة الوزن، الوسوم، وتنزيل الوصفة.", new[]

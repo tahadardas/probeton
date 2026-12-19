@@ -28,6 +28,6 @@ backups/
 *.sqlite-shm
 
 # legacy originals (customer program and data)
-legacy-original/
-propeton/
-Probeton/
+/legacy-original/
+/propeton/
+/Probeton/

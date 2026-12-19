@@ -1,13 +1,15 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Propeton.Infrastructure.Security;
 
 // Developer tool (NEVER shipped to a customer). Type the device code shown by Propeton Next, choose how long the activation lasts, get the activation code.
-// The signing key is NOT inside this program: it is read from license_private.key (beside Activate.exe, in a "secrets" folder above it, or a file you pick).
+// The signing key is NOT inside this program. It is read from an ENCRYPTED file (license_private.key.enc) that is unlocked with a password at startup,
+// so the private key never sits on disk as plaintext. A plain license_private.key is still accepted as a fallback, with a loud warning to encrypt it.
 namespace Activate;
 
 public static class Program
@@ -25,7 +27,7 @@ public sealed class MainWindow : Window
     private static readonly string StateDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PropetonActivate");
     private static readonly string KeyPathFile = Path.Combine(StateDir, "keypath.txt"), LogFile = Path.Combine(StateDir, "issued.csv");
 
-    private string? _key;      // private key text (kept in memory only)
+    private string? _key;      // decrypted private key text (kept in memory only)
     private readonly TextBox _machine = Box(22, true), _note = Box(15, false), _custom = Box(18, true), _out = Box(14, true);
     private readonly ComboBox _unit = new() { FontSize = 16, MinWidth = 90, Margin = new Thickness(8, 0, 0, 0) };
     private readonly RadioButton _rYear = Radio("سنة", true), _rHalf = Radio("6 أشهر"), _rTwo = Radio("يومان"), _rCustom = Radio("مدة أخرى:");
@@ -74,49 +76,112 @@ public sealed class MainWindow : Window
         _copy.Click += (_, _) => { try { Clipboard.SetText(_out.Text); Say("نُسخ رمز التفعيل إلى الحافظة.", true); } catch { Say("تعذر النسخ؛ حدّد النص وانسخه يدوياً.", false); } };
         p.Children.Add(_copy); p.Children.Add(_msg);
         Content = p;
-        LoadKey(FindKey());
-        Loaded += (_, _) => _machine.Focus();
+        Loaded += (_, _) => { LoadKeyAtStartup(); _machine.Focus(); };
     }
 
     private void Say(string text, bool ok) { _msg.Text = text; _msg.Foreground = ok ? Brushes.SeaGreen : Brushes.OrangeRed; }
 
-    private static string? FindKey()
+    private static string? FindEnc()
     {
-        try { if (File.Exists(KeyPathFile)) { var saved = File.ReadAllText(KeyPathFile).Trim(); if (File.Exists(saved)) return saved; } } catch (IOException) { }
+        try { if (File.Exists(KeyPathFile)) { var saved = File.ReadAllText(KeyPathFile).Trim(); if (saved.EndsWith(".enc", StringComparison.OrdinalIgnoreCase) && File.Exists(saved)) return saved; } } catch (IOException) { }
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (int i = 0; i < 6 && dir is not null; i++, dir = dir.Parent)
-        {
-            foreach (var c in new[] { Path.Combine(dir.FullName, "license_private.key"), Path.Combine(dir.FullName, "secrets", "license_private.key") }) if (File.Exists(c)) return c;
-        }
+            foreach (var c in new[] { Path.Combine(dir.FullName, "license_private.key.enc"), Path.Combine(dir.FullName, "secrets", "license_private.key.enc") }) if (File.Exists(c)) return c;
         return null;
     }
 
-    /// <summary>Loads the key and proves it is the one the shipped program trusts (a test code must verify against the compiled-in public key).</summary>
-    private void LoadKey(string? path)
+    private static string? FindPlain()
     {
-        _key = null;
-        if (path is null) { _keyState.Text = "⚠ لم يُعثر على ملف المفتاح license_private.key. ضعه بجانب Activate.exe أو اختره بالزر."; _keyState.Foreground = Brushes.OrangeRed; return; }
+        try { if (File.Exists(KeyPathFile)) { var saved = File.ReadAllText(KeyPathFile).Trim(); if (saved.EndsWith(".key", StringComparison.OrdinalIgnoreCase) && File.Exists(saved)) return saved; } } catch (IOException) { }
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (int i = 0; i < 6 && dir is not null; i++, dir = dir.Parent)
+            foreach (var c in new[] { Path.Combine(dir.FullName, "license_private.key"), Path.Combine(dir.FullName, "secrets", "license_private.key") }) if (File.Exists(c)) return c;
+        return null;
+    }
+
+    private void LoadKeyAtStartup()
+    {
+        var enc = FindEnc();
+        if (enc is not null) { UnlockEncrypted(enc); return; }
+        var plain = FindPlain();
+        if (plain is not null) { LoadPlain(plain); return; }
+        _keyState.Text = "⚠ لم يُعثر على ملف المفتاح. ضع license_private.key.enc (أو license_private.key) بجانب Activate.exe أو اختره بالزر.";
+        _keyState.Foreground = Brushes.OrangeRed;
+    }
+
+    /// <summary>Asks for the password and decrypts the key. On cancel, the program closes (no key = nothing to do).</summary>
+    private void UnlockEncrypted(string path)
+    {
+        string blob;
+        try { blob = File.ReadAllText(path).Trim(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _keyState.Text = "⚠ تعذّرت قراءة ملف المفتاح: " + path; _keyState.Foreground = Brushes.OrangeRed; return; }
+        while (true)
+        {
+            var pw = AskPassword("أدخل كلمة مرور المفتاح لفتح Activate", path);
+            if (pw is null) { Close(); return; }          // cancel = close the program
+            var plain = EncryptedKey.Decrypt(blob, pw);
+            if (plain is not null && KeyMatchesApp(plain))
+            {
+                _key = plain;
+                _keyState.Text = "✔ المفتاح جاهز (مشفّر): " + path; _keyState.Foreground = Brushes.SeaGreen;
+                Remember(path);
+                return;
+            }
+            if (MessageBox.Show("كلمة المرور غير صحيحة أو الملف تالف. إعادة المحاولة؟", "Activate", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) { Close(); return; }
+        }
+    }
+
+    private void LoadPlain(string path)
+    {
         try
         {
             var k = File.ReadAllText(path).Trim();
-            var probe = LicenseToken.Issue(k, "TEST-TEST-TEST-TEST", TimeSpan.FromDays(1), DateTimeOffset.UtcNow);
-            if (LicenseToken.Verify(probe, "TEST-TEST-TEST-TEST").State != LicenseState.Active) throw new InvalidOperationException("mismatch");
-            _key = k; _keyState.Text = "✔ المفتاح جاهز: " + path; _keyState.Foreground = Brushes.SeaGreen;
-            try { Directory.CreateDirectory(StateDir); File.WriteAllText(KeyPathFile, path); } catch (IOException) { }
+            if (EncryptedKey.LooksEncrypted(k)) { UnlockEncrypted(path); return; }
+            if (!KeyMatchesApp(k)) { _keyState.Text = "⚠ هذا الملف ليس مفتاح الترخيص الصحيح لهذا الإصدار: " + path; _keyState.Foreground = Brushes.OrangeRed; return; }
+            _key = k; Remember(path);
+            _keyState.Text = "⚠ المفتاح غير مشفّر: " + path + " — شغّل Make_Encrypted_Key.bat لتشفيره ثم احذف هذا الملف.";
+            _keyState.Foreground = Brushes.OrangeRed;
         }
-        catch (Exception)
-        {
-            _keyState.Text = "⚠ هذا الملف ليس مفتاح الترخيص الصحيح لهذا الإصدار من البرنامج: " + path; _keyState.Foreground = Brushes.OrangeRed;
-        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _keyState.Text = "⚠ تعذّرت قراءة الملف: " + path; _keyState.Foreground = Brushes.OrangeRed; }
     }
+
+    /// <summary>Proves the loaded key is the one the shipped program trusts: a test code must verify against the compiled-in public key.</summary>
+    private static bool KeyMatchesApp(string privateKey)
+    {
+        try
+        {
+            var probe = LicenseToken.Issue(privateKey, "TEST-TEST-TEST-TEST", TimeSpan.FromDays(1), DateTimeOffset.UtcNow);
+            return LicenseToken.Verify(probe, "TEST-TEST-TEST-TEST").State == LicenseState.Active;
+        }
+        catch (Exception) { return false; }
+    }
+
+    private static void Remember(string path) { try { Directory.CreateDirectory(StateDir); File.WriteAllText(KeyPathFile, path); } catch (IOException) { } }
 
     private void PickKey()
     {
-        var d = new Microsoft.Win32.OpenFileDialog { Title = "ملف مفتاح الترخيص", Filter = "license_private.key|*.key|كل الملفات|*.*" };
-        if (d.ShowDialog(this) == true) LoadKey(d.FileName);
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "ملف مفتاح الترخيص", Filter = "مفاتيح الترخيص|*.enc;*.key|كل الملفات|*.*" };
+        if (d.ShowDialog(this) != true) return;
+        if (d.FileName.EndsWith(".enc", StringComparison.OrdinalIgnoreCase)) UnlockEncrypted(d.FileName); else LoadPlain(d.FileName);
     }
 
-    /// <summary>End of the activation period counted from now, or null + reason.</summary>
+    private string? AskPassword(string prompt, string path)
+    {
+        var box = new PasswordBox { FontSize = 18, Padding = new Thickness(8, 6, 8, 6), FlowDirection = FlowDirection.LeftToRight };
+        var panel = new StackPanel { Margin = new Thickness(22) };
+        panel.Children.Add(new TextBlock { Text = prompt, FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = Path.GetFileName(path), FontSize = 12, Foreground = Brushes.Gray, Margin = new Thickness(0, 2, 0, 10) });
+        panel.Children.Add(box);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
+        var ok = new Button { Content = "فتح", IsDefault = true, Padding = new Thickness(26, 7, 26, 7), FontSize = 15, Margin = new Thickness(0, 0, 10, 0) };
+        var cancel = new Button { Content = "إلغاء", IsCancel = true, Padding = new Thickness(18, 7, 18, 7), FontSize = 14 };
+        row.Children.Add(ok); row.Children.Add(cancel); panel.Children.Add(row);
+        var dlg = new Window { Title = "كلمة مرور المفتاح", Content = panel, SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 360, WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.NoResize, FlowDirection = FlowDirection.RightToLeft, Owner = IsLoaded ? this : null, ShowInTaskbar = false };
+        ok.Click += (_, _) => { dlg.DialogResult = true; };
+        dlg.Loaded += (_, _) => box.Focus();
+        return dlg.ShowDialog() == true ? box.Password : null;
+    }
+
     private (DateTimeOffset? Until, string? Error) Until(DateTimeOffset now)
     {
         if (_rYear.IsChecked == true) return (now.AddYears(1), null);
@@ -132,7 +197,7 @@ public sealed class MainWindow : Window
     private void Issue()
     {
         _out.Text = ""; _copy.IsEnabled = false;
-        if (_key is null) { Say("لا يوجد مفتاح صالح. اختر ملف license_private.key أولاً.", false); return; }
+        if (_key is null) { Say("لا يوجد مفتاح صالح. افتح ملف المفتاح المشفّر أولاً.", false); return; }
         var id = MachineId.Normalize(_machine.Text);
         if (id.Length != 16 || !id.All(Uri.IsHexDigit)) { Say("رمز الجهاز غير صحيح. يجب أن يكون 16 خانة بالشكل XXXX-XXXX-XXXX-XXXX كما يظهر في نافذة التفعيل.", false); return; }
         var now = DateTimeOffset.UtcNow; var (until, err) = Until(now);

@@ -5,6 +5,8 @@ using Propeton.Infrastructure.Security;
 //   RecoveryIssuer genkey <private-key-file>                     -> creates the key pair, prints the public key to compile into RecoveryToken.PublicKeyB64
 //   RecoveryIssuer issue <private-key-file> <user> <machine-id> [hours]
 //   RecoveryIssuer license <license-private-key-file> <machine-id> [days=365]   -> yearly activation code bound to that PC
+//   RecoveryIssuer encryptkey <plain-key-file> <password> <out-.enc-file>         -> password-encrypt the signing key (never stores plaintext)
+//   RecoveryIssuer checkenc   <.enc-file> <password>                              -> decrypt and confirm it matches the app public key
 if (args.Length >= 1 && args[0] == "machineid") { Console.WriteLine(MachineId.Get()); return 0; }
 if (args.Length < 2) { Console.WriteLine("usage: genkey <file> | issue <file> <user> <machine-id> [hours=48] | license <file> <machine-id> [days=365]"); return 1; }
 if (args[0] == "genkey")
@@ -28,6 +30,21 @@ if (args[0] == "license" && args.Length >= 3)
     return 0;
 }
 if (args[0] == "liccheck" && args.Length >= 2) { var (_, st) = LicenseToken.Verify(args[1], MachineId.Get()); Console.WriteLine(st == LicenseState.Active ? "ACTIVE-THIS-MACHINE" : st.ToString()); return st == LicenseState.Active ? 0 : 2; }
+if (args[0] == "encryptkey" && args.Length >= 4)
+{
+    File.WriteAllText(args[3], EncryptedKey.Encrypt(File.ReadAllText(args[1]).Trim(), args[2]));
+    Console.WriteLine("ENCRYPTED -> " + args[3]);
+    return 0;
+}
+if (args[0] == "checkenc" && args.Length >= 3)
+{
+    var plain = EncryptedKey.Decrypt(File.ReadAllText(args[1]).Trim(), args[2]);
+    if (plain is null) { Console.WriteLine("BAD-PASSWORD-OR-FILE"); return 2; }
+    var probe = LicenseToken.Issue(plain, "TEST-TEST-TEST-TEST", TimeSpan.FromDays(1), DateTimeOffset.UtcNow);
+    var okk = LicenseToken.Verify(probe, "TEST-TEST-TEST-TEST").State == LicenseState.Active;
+    Console.WriteLine(okk ? "OK-DECRYPTS-AND-MATCHES-APP" : "DECRYPTS-BUT-WRONG-KEY");
+    return okk ? 0 : 2;
+}
 if (args[0] == "licverify" && args.Length >= 2)   // does this private key match the public key compiled into the app?
 {
     var code = LicenseToken.Issue(File.ReadAllText(args[1]).Trim(), "TEST-TEST-TEST-TEST", TimeSpan.FromDays(1), DateTimeOffset.UtcNow);

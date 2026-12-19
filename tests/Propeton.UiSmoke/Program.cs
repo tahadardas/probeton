@@ -23,7 +23,7 @@ try
     foreach (var g in new[] { "safety.tol_agg_kg", "safety.tol_cem_kg", "safety.tol_wat_kg" }) settings.Set(g, "0"); // global threshold in UI tests
 
     var fake = new FakeHostLinkPlc();
-    var vm = new MonitorViewModel(cat, store, settings, (s, a) => SerialTransportFactory.Wrap(fake, a));
+    var vm = new MonitorViewModel(cat, store, settings, (s, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true };
     var offlineControls = ProductionControlPolicy.Resolve(vm.Snapshot, held: false);
     Check(!offlineControls.CanStart && !offlineControls.CanPause && !offlineControls.CanResume && !offlineControls.CanReset, "UI: every production control is disabled/grey while disconnected");
     Exception? navigationFailure = null;

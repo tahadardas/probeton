@@ -158,8 +158,19 @@ INSERT INTO batch_consumption(live_batch_id,batch_no,status) VALUES(1,1,'COMPLET
 var f4=Path.Combine(Path.GetTempPath(),"propeton-set-"+Guid.NewGuid().ToString("N")+".sqlite");
 try {
   var s4=new SqlitePlantStore(f4); s4.Initialize(); var set=new SettingsService(s4);
-  { var fine=Propeton.Infrastructure.Plc.RecipeDownloadPlan.ParamsFrom(set); int exp=(int)(Propeton.Infrastructure.Database.WeightScaleSettings.Read(set).ToUnits(Propeton.Domain.WeightKind.Aggregate,200m) ?? 200m*set.GetInt("recipe.plc_weight_scale"));
-    Check(exp>0 && Enumerable.Range(482,6).All(w=>fine.ParamWords[w]==exp),"Recipe: fine-weighing D482..D487 default = legacy 200 kg in scale units (0 kept both aggregate gates open to the target -> overweight)"); }
+  { var fine=Propeton.Infrastructure.Plc.RecipeDownloadPlan.ParamsFrom(set); int exp=(int)(Propeton.Infrastructure.Database.WeightScaleSettings.Read(set).ToUnits(Propeton.Domain.WeightKind.Aggregate,250m) ?? 250m*set.GetInt("recipe.plc_weight_scale"));
+    Check(exp>0 && Enumerable.Range(482,6).All(w=>fine.ParamWords[w]==exp),"Recipe: fine-weighing D482..D487 default = 250 kg in scale units (0 kept both aggregate gates open to the target -> overweight)"); }
+    {
+        int f0 = WeightAutoTune.Baseline;
+        int fUp = WeightAutoTune.NextFine(f0, 60m, 1450m);
+        Check(fUp > f0 && fUp <= 600 && fUp <= (int)(1450m * 0.4m), "AutoTune: overshoot raises the fine-weigh value, clamped to a fraction of the dose");
+        int fHuge = WeightAutoTune.NextFine(590, 5000m, 1450m);
+        Check(fHuge <= (int)(1450m * 0.4m) && fHuge >= WeightAutoTune.FloorKg, "AutoTune: a wild overshoot cannot push the value past the clamp");
+        int v = 250; for (int i = 0; i < 40; i++) v = WeightAutoTune.NextFine(v, 0m, 1450m);
+        Check(v == WeightAutoTune.Baseline, "AutoTune: with no overshoot it settles back to the baseline (does not drift)");
+        int small = WeightAutoTune.NextFine(250, 20m, 30m);
+        Check(small == WeightAutoTune.FloorKg, "AutoTune: on a tiny dose the value is held at the floor, never above the dose");
+    }
   Check(SettingsCatalog.All.Select(x=>x.Key).Distinct().Count()==SettingsCatalog.All.Count,"Settings: keys unique");
   Check(SettingsCatalog.All.All(d=>SettingsCatalog.Validate(d,d.Default)==null),"Settings: every default is valid");
   {
@@ -432,6 +443,18 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
         Check(g2.Activate(short1, now).Ok, "Licence: short code activates");
         Check(g2.Evaluate(now.AddDays(10)).State == LicenseState.Expired, "Licence: past the expiry it locks again (re-activation needed)");
         Check(g2.Evaluate(now).State == LicenseState.Expired, "Licence: once a later date was seen, turning the clock back does not revive the expired licence");
+        // E3: the signing key can be stored password-encrypted (what the Activate tool reads) and never decrypts with the wrong password
+        {
+            var plainKey = priv; var pwd = "Taharoding1@";
+            var enc = EncryptedKey.Encrypt(plainKey, pwd);
+            Check(EncryptedKey.LooksEncrypted(enc) && !EncryptedKey.LooksEncrypted(plainKey), "KeyVault: an encrypted blob is recognisable and a plain key is not");
+            Check(EncryptedKey.Decrypt(enc, pwd) == plainKey, "KeyVault: the right password returns the exact signing key");
+            Check(EncryptedKey.Decrypt(enc, "wrong") is null && EncryptedKey.Decrypt(enc, pwd + " ") is null, "KeyVault: a wrong password returns nothing (no partial key leak)");
+            var bytes = Convert.FromBase64String(enc); bytes[^1] ^= 0xFF; Check(EncryptedKey.Decrypt(Convert.ToBase64String(bytes), pwd) is null, "KeyVault: a tampered blob is rejected (AES-GCM tag)");
+            // the decrypted key still issues codes the shipped app accepts (end-to-end through the test public key)
+            var code = LicenseToken.Issue(EncryptedKey.Decrypt(enc, pwd)!, g2.MachineId, TimeSpan.FromDays(30), now);
+            Check(new LicenseGate(Path.Combine(Path.GetTempPath(), "pn_lic3_" + Guid.NewGuid().ToString("N")), pub).Activate(code, now).Ok, "KeyVault: a code signed by the decrypted key activates");
+        }
         try { Directory.Delete(dir, true); Directory.Delete(dir2, true); } catch (IOException) { }
     }
     var bad = tok.Substring(0, tok.Length - 3) + (tok.EndsWith("AAA") ? "BBB" : "AAA");

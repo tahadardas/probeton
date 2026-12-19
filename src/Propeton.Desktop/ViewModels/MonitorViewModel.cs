@@ -238,8 +238,13 @@ public sealed class MonitorViewModel : ViewModelBase
     public IReadOnlyList<string> LastRecipeLines { get; private set; } = Array.Empty<string>();
 
     /// <summary>Starts a customer order: m³ → equal batches, saved with customer data, first batch downloaded + started.</summary>
+    /// <summary>Tests inject () =&gt; true; production leaves it null and a fresh LicenseGate is evaluated here, independently of the startup gate in App.</summary>
+    public Func<bool>? LicenceCheck { get; set; }
+    private bool LicenceOk() { try { return LicenceCheck?.Invoke() ?? new Propeton.Infrastructure.Security.LicenseGate().Evaluate(DateTimeOffset.UtcNow).Ok; } catch { return false; } }
+
     public async Task<CommandReceipt?> StartProductionAsync(RecipeForm recipe, ProductionOrder order)
     {
+        if (!LicenceOk()) { CommandMessage = "التفعيل مطلوب لهذا الجهاز؛ لم يُنشأ شيء."; return null; }
         if (!await AuthorizedAsync()) { CommandMessage = "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُنشأ شيء."; return null; }
         if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية Fresh من الـPLC؛ لم يبدأ الإنتاج."; return null; }
         if (_sm.State != BatchState.Idle) { CommandMessage = "لا يمكن إنشاء طلبية أو تنزيل وصفة إلا عندما يؤكد PLC أن الحالة خاملـة."; return null; }
@@ -555,14 +560,16 @@ public sealed class MonitorViewModel : ViewModelBase
             faults.Add(new("PLC_AGG_STALL", Severity.Warning, "الصبّة بدأت لكن لم تفتح أي بوابة ولم يعمل أي سير",
                 why.Count > 0 ? "الأسباب المحتملة من السلم: " + string.Join(" • ", why) : "لا شرط ظاهر يفسّر التوقف؛ راجع الوصفة المنزّلة ولوحة PLC."));
         }
-        // Jammed pneumatic gates (no position sensor exists): judge from the aggregate scale.
+        // Jammed pneumatic gates (no position sensor exists): judge from the aggregate scale. OFF by default — these notifications stressed the link.
+        if (_settings.GetBool("safety.gate_watch")) {
         _gateWatch.StuckSeconds = _settings.GetInt("safety.gate_stuck_seconds"); _gateWatch.MinRiseKg = _settings.GetInt("safety.gate_min_rise_kg"); _gateWatch.LeakKg = _settings.GetInt("safety.gate_leak_kg");
         int dv = _settings.GetInt("plc.weight_div_agg"); if (dv <= 0) dv = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
         decimal ga = _settings.GetDecimal("plc.gain_agg");
         decimal? scale = live.TryGetValue("AGR1LCR", out var sv) && sv.Quality == SignalQuality.Fresh ? (ga > 0 ? (short)(ushort)sv.Value * ga : (short)(ushort)sv.Value / (decimal)dv) : null;
         var gon = Enumerable.Range(1, 4).Select(k => (live.TryGetValue($"QAG{k}1AC", out var a1) && a1.Value != 0) || (live.TryGetValue($"QAG{k}2AC", out var a2) && a2.Value != 0)).ToList();
         bool weighing = _sm.State is BatchState.Started or BatchState.Running;
-        faults.AddRange(_gateWatch.Update(DateTimeOffset.UtcNow, gon, scale, weighing, out var raised));
+        faults.AddRange(_gateWatch.Update(DateTimeOffset.UtcNow, gon, scale, weighing, out _));
+        } else _gateWatch.Reset();
         // Jammed gate / overweight: alarm only. The program never pauses the plant by itself (operator decision).
         if (_settings.GetBool("silo.level_alarm"))
             foreach (var sn in SiloSensors) if (sn.Min == true) faults.Add(new($"PLC_SILO{sn.Silo}_MIN", Severity.Warning, $"سيلو الإسمنت {sn.Silo}: وصل الحد الأدنى", "حساس المستوى الأدنى (ICM" + sn.Silo + "MIN) فعّال — أعد التعبئة قبل الصبّة التالية."));
@@ -701,6 +708,21 @@ public sealed class MonitorViewModel : ViewModelBase
         }
     }
 
+    /// <summary>After a completed batch, nudges each aggregate's fine-weigh value (recipe.fine_kg.agN) toward (baseline + this batch's overshoot). Bounded and pure (WeightAutoTune). Aggregates only.</summary>
+    private void AutoTuneFine(ConsumptionRecord rec)
+    {
+        if (!_settings.GetBool("weighing.auto_fine_tune")) return;
+        foreach (var it in rec.Items)
+        {
+            if (it.Group != "AGG" || it.TargetKg is not { } tgt || tgt <= 0) continue;
+            var parts = it.Material.Split(' '); if (parts.Length == 0 || !int.TryParse(parts[^1], out var n) || n is < 1 or > 6) continue;
+            var key = RecipeDownloadPlan.FineKey(n);
+            int cur = _settings.GetInt(key);
+            int next = WeightAutoTune.NextFine(cur, it.ActualKg - tgt, tgt);
+            if (next != cur) { try { _settings.Set(key, next.ToString(System.Globalization.CultureInfo.InvariantCulture)); } catch { } }
+        }
+    }
+
     private void Persist(ConsumptionRecord? rec, bool announce = true)
     {
         if (rec is null) return;
@@ -716,6 +738,8 @@ public sealed class MonitorViewModel : ViewModelBase
                     o.Completed = Math.Max(o.Completed, rec.BatchNo); _store.SetLiveBatchesDone(o.RowId, o.Completed);
                     _store.UpdateLiveBatch(o.RowId, o.Completed == o.Split.Count ? "COMPLETED" : "BATCH_COMPLETED", null, null,
                         $"completed {o.Completed}/{o.Split.Count}");
+                    AutoTuneFine(rec);
+
                 }
             }
             if (announce) BatchRecorded?.Invoke(LastConsumption);
