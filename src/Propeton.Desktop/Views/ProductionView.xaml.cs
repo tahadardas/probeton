@@ -42,6 +42,7 @@ public partial class ProductionView : UserControl
     private readonly string[] _names = ProductionTable.Names;
     private readonly TextBlock[] _binLbl = new TextBlock[4];
     private TextBlock _info = null!, _status = null!, _bottom = null!;
+    private readonly TextBlock _totBatch = new();
     public ProductionView()
     {
         InitializeComponent();
@@ -173,7 +174,8 @@ public partial class ProductionView : UserControl
         Box(11, 0, new TextBlock { Text = "المجموع", Style = (Style)FindResource("Name"), FontSize = 18, FontWeight = FontWeights.Bold }, true);
         var sums = new[] { TotReq, TotMeas, TotDiff }; int[] at = { 1, 3, 4 };
         for (int i = 0; i < 3; i++) { sums[i].FontSize = 21; sums[i].VerticalAlignment = VerticalAlignment.Center; Box(11, at[i], sums[i], true); }
-        Box(11, 2, null, true);
+        _totBatch.Style = TotMeas.Style; _totBatch.Foreground = TotMeas.Foreground; _totBatch.FontWeight = FontWeights.Bold; _totBatch.FontSize = 21; _totBatch.VerticalAlignment = VerticalAlignment.Center;
+        Box(11, 2, _totBatch, true);
     }
 
     /// <summary>More than required: light red behind «مقاس» and «فرق» so the technician sees it at once.</summary>
@@ -266,6 +268,7 @@ public partial class ProductionView : UserControl
         Cue(0, BigAgg, agg, p.Connected, Req(0, 1, 2, 3)); Cue(1, BigCem, cem, p.Connected, Req(4, 5, 6, 7)); Cue(2, BigWat, wat, p.Connected, Req(8)); Cue(3, BigAdd, add, p.Connected, Req(9));
         if (t is not null)
         {
+            t = t.Shown(d);
             decimal Per(params int[] ix) => ix.Sum(i => t.Rows[i].PerUnit);
             // legacy «لكل وحدة»: the batch number each scale is on now (a scale that weighs ahead shows the next number)
             string Cy(int i) => p.Connected && t.ScaleCycles is { } sc && i < sc.Count && sc[i] > 0 ? sc[i].ToString(CultureInfo.InvariantCulture) : "";
@@ -274,9 +277,9 @@ public partial class ProductionView : UserControl
             {
                 var r = t.Rows[i]; bool hide = i is >= 4 and <= 7 && i - 4 >= c.SiloCount;
                 if (hide) { ClearRow(i); _total[i].Text = _unit[i].Text = ""; continue; }
-                Set(i, r.Required, r.Measured, d); _total[i].Text = F(r.Total, d); _unit[i].Text = F(r.PerUnit, i == 9 ? 1 : 0);
+                Set(i, r.Required, r.Measured, d); if (t.BatchRequired == 0) _rows[i].Diff.Text = ""; _total[i].Text = F(r.Total, i == 9 ? Math.Max(d, 1) : d); _unit[i].Text = F(r.PerUnit, i == 9 ? 1 : 0);
             }
-            TotReq.Text = F(t.TotalRequired, d); TotMeas.Text = F(t.TotalMeasured, d); TotDiff.Text = F(t.TotalMeasured - t.TotalRequired, d);
+            TotReq.Text = F(t.BatchRequired, d); _totBatch.Text = F(t.BatchMeasured, d); TotMeas.Text = F(t.TotalMeasured, d); TotDiff.Text = t.BatchRequired > 0 ? F(t.BatchDiff, d) : "";
             UpdateComp(t.Comp); UpdateTimes(t);
             OrderLine.Text = t.HasOrder ? $"الخلطة {t.BatchNo}/{t.BatchCount} — {F(t.BatchM3, 2)} م³ من {F(t.OrderM3, 2)} م³" + (t.M3PerHour > 0 ? $" — {F(t.M3PerHour, 2)} م³/ساعة" : "") : "لا طلبية جارية";
         }
@@ -302,7 +305,7 @@ public partial class ProductionView : UserControl
         CompletionText.Text = $"✓ {what ?? "اكتملت الصبّة " + record.BatchNo} بنجاح وحُفظت نتائج الوزن — يمكن للفني متابعة التفريغ أو الدفعة التالية.";
         CompletionNotice.Visibility = Visibility.Visible;
     }
-    private void Set(int i, decimal req, decimal meas, int d) { var r = _rows[i]; r.Req.Text = F(req, d); r.Meas.Text = F(meas, d); r.Diff.Text = F(meas - req, d); MarkOver(i, Math.Round(meas, d) > Math.Round(req, d)); }
+    private void Set(int i, decimal req, decimal meas, int d) { var r = _rows[i]; if (i == 9) d = Math.Max(d, 1); r.Req.Text = F(req, d); r.Meas.Text = F(meas, d); r.Diff.Text = meas > 0 ? F(meas - req, d) : ""; MarkOver(i, Math.Round(meas, d) > Math.Round(req, d)); }
     private void ClearRow(int i) { var r = _rows[i]; if (r.Req == null) return; r.Req.Text = r.Meas.Text = r.Diff.Text = ""; MarkOver(i, false); }
     /// <summary>The PLC says it is held: the red pause button becomes the resume button.</summary>
     private string _startBlock = "";

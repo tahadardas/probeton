@@ -10,6 +10,8 @@ public sealed record ConsumptionRecord(
 {
     /// <summary>Seconds of each batch of a merged pour (filled by the reports only; not stored).</summary>
     public IReadOnlyList<double>? BatchSeconds { get; init; }
+    /// <summary>Finished batches of a merged pour (null on a stored record). Its VolumeM3 is the volume of these only.</summary>
+    public int? DoneBatches { get; init; }
     public decimal Actual(string group) => Items.Where(i => i.Group == group).Sum(i => i.ActualKg);
     public decimal? Target(string group) { var t = Items.Where(i => i.Group == group && i.TargetKg is not null).ToList(); return t.Count == 0 ? null : t.Sum(i => i.TargetKg!.Value); }
 }

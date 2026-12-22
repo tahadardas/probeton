@@ -1,4 +1,5 @@
 ﻿using Propeton.Domain;
+using Propeton.Infrastructure.Plc;
 
 namespace Propeton.Desktop.ViewModels;
 
@@ -6,6 +7,8 @@ namespace Propeton.Desktop.ViewModels;
 public sealed record TableRow(string Key, string Name, decimal PerUnit, decimal Required, decimal Measured, decimal Total)
 {
     public decimal Diff => Measured - Required;
+    /// <summary>A material not weighed yet is not short: there is no difference to show.</summary>
+    public bool Weighed => Measured > 0;
 }
 
 /// <summary>Everything the production screen shows besides the plant drawing. Pure data, built from PLC readings + the active order.</summary>
@@ -23,6 +26,10 @@ public sealed record CompInfo(IReadOnlyList<CompRow> Rows, string Params);
 public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, int BatchCount, decimal BatchM3, decimal OrderM3,
     decimal TotalRequired, decimal TotalMeasured, decimal M3PerHour, bool HasOrder)
 {
+    // Footer of the table: each column is the sum of the rows above it.
+    public decimal BatchRequired => Rows.Sum(r => r.Required);
+    public decimal BatchMeasured => Rows.Sum(r => r.Measured);
+    public decimal BatchDiff => Rows.Where(r => r.Weighed).Sum(r => r.Diff);
     /// <summary>True while a batch is armed but no weighing output has run yet: the final *OLC words may still hold the previous batch.</summary>
     public bool MaybeStale { get; init; }
     /// <summary>m³ of the order already produced (finished batches only, including the finished cycles of a running multi-cycle run).</summary>
@@ -40,6 +47,50 @@ public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, 
         "AGG" or "CEM" when int.TryParse(i.Material.Split(' ').Last(), out var n) && n is >= 1 and <= 4 => i.Group + n,
         "WAT" => "WAT", "ADD" => "ADD", _ => null
     };
+
+    /// <summary>
+    /// «مقاس» per material from one set of readings: the finished weight (*OLC) once the PLC has computed it, else the live net of the scale
+    /// (reading minus the scale's one tare). <paramref name="gated"/> remembers which item each scale weighed last, so the number does not drop to
+    /// zero in the seconds between its gate closing and the PLC storing the finished weight. Water and additive are two items on one scale each:
+    /// the finished first one and the live second one are added.
+    /// </summary>
+    public static Dictionary<string, decimal> Measure(Func<string, decimal> kg, Func<string, bool> on, IDictionary<string, int> gated, bool running)
+    {
+        var m = new Dictionary<string, decimal>();
+        decimal Net(string lcr, string dara) => Math.Max(0, kg(lcr) - kg(dara));
+        void Scale(string key, string lcr, string dara, int items, Func<int, bool> open, Func<int, decimal> done, Action<int, decimal> put)
+        {
+            if (!running) gated.Remove(key);
+            bool anyOpen = false;
+            for (int i = 1; i <= items; i++) if (open(i)) { gated[key] = i; anyOpen = true; }
+            bool netUsed = false;
+            for (int i = 1; i <= items; i++)
+            {
+                decimal v = done(i);
+                if (v <= 0 && !netUsed && (open(i) || (!anyOpen && running && gated.TryGetValue(key, out var last) && last == i))) { v = Net(lcr, dara); netUsed = true; }
+                put(i, v);
+            }
+        }
+        Scale("AGG", "AGR1LCR", "AG1DARA", 4, k => on($"QAG{k}1AC") || on($"QAG{k}2AC"), k => kg(StageMap.AggWeights[k - 1]), (k, v) => m["AGG" + k] = v);
+        Scale("CEM", "CMLCR", "DARACM1", 4, k => on($"QCM{k}ST"), k => kg(StageMap.CemWeights[k - 1]), (k, v) => m["CEM" + k] = v);
+        decimal wat = 0, add = 0;
+        Scale("WAT", "SU1LCR", "DARASU1", 2, k => on($"QSU{k}1AC") || on($"QSU{k}2AC"), k => kg(StageMap.WatWeights[k - 1]), (_, v) => wat += v);
+        Scale("ADD", "KT1LCR", "DARAKT1", 2, k => on($"QKT{k}ST"), k => kg(StageMap.AddWeights[k - 1]), (_, v) => add += v);
+        m["WAT"] = wat; m["ADD"] = add;
+        return m;
+    }
+
+    /// <summary>The table as it is printed: every number rounded first, so «فرق» and the totals agree with the digits above them.</summary>
+    public ProductionTable Shown(int decimals)
+    {
+        var rows = Rows.Select(r =>
+        {
+            int d = r.Key == "ADD" ? Math.Max(decimals, 1) : decimals;
+            decimal R(decimal v) => Math.Round(v, d, MidpointRounding.AwayFromZero);
+            return r with { Required = R(r.Required), Measured = R(r.Measured), Total = R(r.Total) };
+        }).ToList();
+        return this with { Rows = rows, TotalMeasured = rows.Sum(r => r.Total) };
+    }
 
     public static ProductionTable Build(RecipeForm? batch, decimal batchM3, decimal orderM3, int batchNo, int batchCount, bool hasOrder,
         IReadOnlyDictionary<string, decimal> measured, IReadOnlyDictionary<string, decimal> cumulativeDone, bool addLive, decimal m3PerHour)

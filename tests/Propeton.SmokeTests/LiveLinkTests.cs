@@ -220,6 +220,16 @@ public static class LiveLinkTests
             mr4.ObserveRun(BatchState.Running, Mv(0, 0, 0, 1), mtm, () => one, 1);
             check(mr4.ObserveRun(BatchState.Ended, Mv(0, 0, 0, 1), mtm, () => one, 1).Count == 1, "Cycles: a normal 1-cycle batch still produces exactly one record");
         }
+        // ---- silo changed mid-batch: 700 kg required, 300 from silo 1, then 400 from silo 2 ----
+        {
+            var redirected = new ConsumptionRecorder(); var sctx = new BatchContext(1, 1, "R", 2m, "", "", "", "", "", null, new[] { 700m, 0, 0, 0 }, null, null);
+            var t0 = DateTimeOffset.UtcNow;
+            IReadOnlyDictionary<string, TagValue> Cm(int kg) => new Dictionary<string, TagValue> { ["CM1OLC"] = new("CM1OLC", kg, SignalQuality.Fresh, t0) };
+            redirected.ObserveRun(BatchState.Running, Cm(0), t0, () => sctx, 1); redirected.Redirect(2, 300);
+            var cem = redirected.ObserveRun(BatchState.Completed, Cm(705), t0, () => sctx, 1)[0].Items.Where(i => i.Group == "CEM").OrderBy(i => i.Material).ToList();
+            check(cem.Count == 2 && cem[0].TargetKg == 300m && cem[0].ActualKg == 300m && cem[1].TargetKg == 400m && cem[1].ActualKg == 405m,
+                "Calc: a silo change moves its share of the required weight too (" + string.Join(", ", cem.Select(i => i.Material + " " + i.TargetKg + "/" + i.ActualKg)) + ")");
+        }
         var recs = new[] { done!, done! with { BatchNo = 2, Customer = "آخر" } };
         var mt = Propeton.Infrastructure.Reports.ReportService.MaterialTotals(recs); var pt = Propeton.Infrastructure.Reports.ReportService.ProductionTotals(recs, Propeton.Infrastructure.Reports.GroupBy.Customer);
         check(mt.Rows.Any(r => r[0] == "ركام 1" && r[3] == "304.0") && pt.Rows.Count == 2 && pt.Totals![1] == "2", "Report: material totals and per-customer totals");

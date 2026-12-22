@@ -159,6 +159,16 @@ public sealed class ConsumptionRecorder
         kg[source] = kg.GetValueOrDefault(source) + (total - done);
         var items = rec.Items.Select(x => x.Group == "CEM" ? x with { ActualKg = kg.GetValueOrDefault(x.Material) } : x).ToList();
         items.AddRange(kg.Where(p => p.Value > 0 && cem.All(x => x.Material != p.Key)).Select(p => new ConsumptionItem("CEM", p.Key, null, p.Value)));
+        // The required weight follows the cement (reports, and the remainder of a stopped batch): each earlier silo owed what it delivered,
+        // the one in use at the end owes the rest, so any excess or shortage shows on it.
+        var used = kg.Where(p => p.Value > 0 || p.Key == main.Material).Select(p => p.Key).ToList();
+        if (main.TargetKg is { } owed && used.Count > 1 && cem.Count(x => x.TargetKg > 0) == 1)
+            for (int i = 0; i < used.Count; i++)
+            {
+                decimal share = i == used.Count - 1 ? owed : Math.Min(kg[used[i]], owed); owed -= share;
+                int at = items.FindIndex(x => x.Group == "CEM" && x.Material == used[i]);
+                items[at] = items[at] with { TargetKg = share };
+            }
         return rec with { Items = items };
     }
 

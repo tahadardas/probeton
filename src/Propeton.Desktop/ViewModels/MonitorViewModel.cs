@@ -574,7 +574,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     /// <summary>Cement silo MAX/MIN level switches from the PLC (null while not connected).</summary>
     public IReadOnlyList<SiloSensor>? SiloSensors { get; private set; }
     private readonly GateWatch _gateWatch = new();
-    private DateTime? _stallSince;
+    private DateTime? _stallSince; private bool _ranSinceStart;
     private void EvaluateFaults(IReadOnlyDictionary<string, TagValue> live, ISet<string> lit)
     {
         if (!_connected) { PlcFaults = Array.Empty<DesiredAlarm>(); SiloSensors = null; return; }
@@ -586,7 +586,10 @@ public sealed partial class MonitorViewModel : ViewModelBase
         bool active = _sm.State is BatchState.StartRequested or BatchState.Started or BatchState.Running or BatchState.Waiting or BatchState.Discharged;
         var faults = PlcFaultRules.Evaluate(bits, active, _settings.GetBool("mixer.bypass")).ToList();
         // Batch started but nothing is moving for 10 s: explain with the exact aggregate-start interlocks.
-        bool starting = _sm.State is BatchState.Started or BatchState.Running && !_held;
+        // Only until something has worked: mixing and waiting are quiet too, and the message says no gate or belt ever ran.
+        if (_sm.State is BatchState.Idle or BatchState.StartRequested) _ranSinceStart = false;
+        else if (lit.Count > 0 || !_recorder.NothingWeighed) _ranSinceStart = true;
+        bool starting = _sm.State is BatchState.Started or BatchState.Running && !_held && !_ranSinceStart;
         if (starting && lit.Count == 0) _stallSince ??= DateTime.UtcNow; else _stallSince = null;
         if (_stallSince is { } t0 && (DateTime.UtcNow - t0).TotalSeconds >= 10)
         {
@@ -775,6 +778,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     private void PersistRun(IReadOnlyList<ConsumptionRecord> recs)
     {
         if (recs.Count == 0) return;
+        _topKg.Clear();   // these weights now count in the order's own total: not twice
         if (_orderStart is not null) _orderEnd = recs.Max(r => r.EndedUtc ?? r.StartedUtc);
         _times = Times(null, recs.Select(r => Math.Max(0, ((r.EndedUtc ?? r.StartedUtc) - r.StartedUtc).TotalSeconds)).ToList(), false);
         if (recs.Count == 1) { LastRunCycles = 1; LastRunFirst = recs[0].BatchNo; Persist(recs[0]); return; }
@@ -892,24 +896,14 @@ public sealed partial class MonitorViewModel : ViewModelBase
         catch (Exception ex) when (ex is HostLinkException or TimeoutException or System.IO.IOException or InvalidOperationException or ArgumentOutOfRangeException) { return null; }
     }
 
+    private readonly Dictionary<string, int> _gated = new();   // item each scale weighed last
     private ProductionTable BuildTable(IReadOnlyDictionary<string, TagValue> live, int div)
     {
         var ws = _scale ?? WeightScale.Legacy(div);
         BuildGuardTargets(live);
         decimal W(string tag) => live.TryGetValue(tag, out var v) && v.Quality == SignalQuality.Fresh ? ws.ToKg(WeightScale.KindOf(tag), Math.Max(0, (int)(short)(ushort)v.Value)) : 0;
         bool On(string bit) => live.TryGetValue(bit, out var v) && v.Quality == SignalQuality.Fresh && v.Value != 0;
-        // Live net of the item being weighed now = scale reading - tare (ladder: AGnOLC = AGR1LCR - AG1DARA); final *OLC is used once the item is done.
-        decimal Net(string lcr, string dara) => Math.Max(0, W(lcr) - W(dara));
-        var m = new Dictionary<string, decimal>();
-        for (int i = 0; i < 4; i++)
-        {
-            int k = i + 1; decimal ag = W(StageMap.AggWeights[i]), cm = W(StageMap.CemWeights[i]);
-            m["AGG" + k] = ag > 0 ? ag : On($"QAG{k}1AC") || On($"QAG{k}2AC") ? Net("AGR1LCR", "AG1DARA") : 0;
-            m["CEM" + k] = cm > 0 ? cm : On($"QCM{k}ST") ? Net("CMLCR", "DARACM1") : 0;
-        }
-        decimal wat = StageMap.WatWeights.Sum(W), add = StageMap.AddWeights.Sum(W);
-        m["WAT"] = wat > 0 ? wat : On("QSU11AC") || On("QSU12AC") || On("QSU21AC") || On("QSU22AC") ? Net("SU1LCR", "DARASU1") : 0;
-        m["ADD"] = add > 0 ? add : On("QKT1ST") || On("QKT2ST") ? Net("KT1LCR", "DARAKT1") : 0;
+        var m = ProductionTable.Measure(W, On, _gated, _sm.State is not (BatchState.Idle or BatchState.UnknownUntilReconciled));
         bool anyOut = Enumerable.Range(1, 4).Any(k => On($"QAG{k}1AC") || On($"QAG{k}2AC") || On($"QCM{k}ST")) || On("QSU11AC") || On("QSU12AC") || On("QSU21AC") || On("QSU22AC") || On("QKT1ST") || On("QKT2ST");
         bool stale = _sm.State is BatchState.StartRequested or BatchState.Started && !anyOut && m.Values.Any(v => v > 0);
         var o = Order; double sec = _orderBatches.Sum(b => b.Seconds);
@@ -928,7 +922,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
             var scy = _scaleCyc is null || _sm.State == BatchState.Idle ? null : _scaleCyc.Select(c => c <= 0 ? 0 : o.CurrentNo + Math.Min(c, Math.Max(1, o.RunCycles)) - 1).ToArray();
             return ProductionTable.Build(o.CurrentBatch, o.Split.VolumeM3, o.Order.QuantityM3, cur, o.Split.Count, true, m, cum, addLive, rate) with { ProducedM3 = Math.Min(produced, o.Order.QuantityM3), MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = scy };
         }
-        return ProductionTable.Build(_panelBatch ?? IdleRecipe, 1, 1, 0, 1, false, m, _orderDone, _recorder.Active, 0) with { MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = _sm.State == BatchState.Idle ? null : _scaleCyc };
+        return ProductionTable.Build(_panelBatch ?? (PanelRun ? null : IdleRecipe), 1, 1, 0, 1, false, m, new Dictionary<string, decimal>(), true, 0) with { MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = _sm.State == BatchState.Idle ? null : _scaleCyc };
     }
 
     private CompInfo? _comp;

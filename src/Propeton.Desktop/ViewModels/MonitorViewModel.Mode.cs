@@ -12,6 +12,7 @@ public sealed partial class MonitorViewModel
     /// <summary>Persistent alarms from the panel state; they clear by themselves.</summary>
     public IReadOnlyList<DesiredAlarm> OperatorAlarms { get; private set; } = Array.Empty<DesiredAlarm>();
     public event Action? OperatorAlarmsChanged;
+    private long[] _scalesSeen = Array.Empty<long>();
     public TimeSpan DischargeStuckAfter { get; set; } = TimeSpan.FromSeconds(120);
 
     private void EvaluateOperatorNotices(IReadOnlyDictionary<string, TagValue> live)
@@ -24,6 +25,11 @@ public sealed partial class MonitorViewModel
 
         if (PanelRun && _panelRead && _panelBatch is null && _settings.GetBool("safety.guard_panel_runs"))
             alarms.Add(new("PANEL_UNMONITORED", Severity.Warning, "خلطة من اللوحة دون مراقبة وزن", "لا توجد أوزان مطلوبة مقروءة من الـPLC، فلن يصدر تنبيه زيادة لهذه الخلطة."));
+
+        // A paused batch is not finishing because the operator stopped it, and a scale that is still moving is still working.
+        var scales = Propeton.Infrastructure.Plc.StageMap.LiveScale.Where(Fresh).Select(t => (long)(short)(ushort)live[t].Value).ToArray();
+        if (_held || scales.Length == _scalesSeen.Length && scales.Zip(_scalesSeen).Any(p => Math.Abs(p.First - p.Second) > 20)) _stuck.Reset();
+        _scalesSeen = scales;
 
         if (DoneTags.All(Fresh))
         {

@@ -476,6 +476,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { return (null, "", PlcErrorTranslator.Short(ex.Message)); }
     }
     private bool _startingFromForm;
+    private readonly LinkLossGrace _linkGrace = new(); private bool _linkReported;
     private async Task StartFromFormAsync(StartFormState s, RecipeForm recipe)
     {
         var monitor = _monitor;
@@ -548,8 +549,9 @@ public partial class MainWindow : Window
         if (_last == null) _last = new PlantSnapshot(DateTimeOffset.UtcNow, false, "LIVE", ProductionPhase.Idle, 0, 0, 0, 0, 0, 0, "");
         var split = Enumerable.Range(1, 4).Sum(i => _settings.GetDecimal("production.agg_split_" + i.ToString(CultureInfo.InvariantCulture)));
         if (DateTime.UtcNow - _backupAgeAt > TimeSpan.FromMinutes(1)) { _backupAgeAt = DateTime.UtcNow; _backupAge = BackupService.LatestAgeDays(BackupService.DefaultDir(_dbPath)); }
+        bool linkLost = _linkGrace.Lost(_last.Connected, DateTimeOffset.UtcNow); if (linkLost) _linkReported = true; else if (_last.Connected) _linkReported = false;
         var ctx = new AlarmContext(_settings.Get("mixer.status") == "MIXER_OUT_OF_SERVICE_UNVERIFIED", _settings.Get("plc.reference_profile"), split,
-            _backupAge, _settings.GetInt("notify.backup_age_days"), _last.Connected);
+            _backupAge, _settings.GetInt("notify.backup_age_days"), !linkLost);
         var desired = AlarmRules.Evaluate(_last, ctx).Concat(SafetyAlarmRules.From(_monitor?.IsHeld == true, _monitor?.Health)).Concat(_monitor?.PlcFaults ?? Array.Empty<DesiredAlarm>()).Concat(_monitor?.OperatorAlarms ?? Array.Empty<DesiredAlarm>()).ToList();
         if (_settings.GetBool("mixer.bypass")) desired.RemoveAll(a => a.Code == "MIXER_UNVERIFIED");
         desired.AddRange(FeatureAlarms()); desired.AddRange(_openOver.Values);
@@ -557,7 +559,7 @@ public partial class MainWindow : Window
         if (_last.Connected) _lastPlcAlarms = desired.Where(a => a.Severity == Severity.Critical && IsPlantAlarm(a.Code)).ToList();
         else desired.AddRange(_lastPlcAlarms.Where(a => desired.All(d => d.Code != a.Code)).Select(a => a with { Message = "(آخر حالة معروفة قبل انقطاع الاتصال) " + a.Message })); AlertSound.Volume = _settings.GetInt("sound.volume") / 100.0;
         // Link lost while an order is in progress: the plant may keep running unsupervised -> critical (siren).
-        if (!_last.Connected && _monitor?.Order is not null)
+        if (linkLost && _monitor?.Order is not null)
         {
             int i = desired.FindIndex(a => a.Code == "PLC_CONNECTION_LOST");
             if (i >= 0) desired[i] = new("PLC_CONNECTION_LOST", Severity.Critical, "انقطع الاتصال بالـPLC أثناء الإنتاج", "الدورة قد تستمر في الجهاز بلا مراقبة. تحقق من كابل RS-232 والمنفذ، وراقب لوحة PLC مباشرة، وأوقف الإنتاج بزر الطوارئ إن لزم.");
@@ -695,7 +697,7 @@ public partial class MainWindow : Window
             var previous = _last;
             if (_monitor != null) await _monitor.TickAsync();
             var p = _monitor?.Snapshot ?? _last!; _last = p; _runtime?.Tick(p.LitOutputs, p.Connected, DateTime.UtcNow);
-            foreach (var notification in OperationalNotificationRules.EvaluateTransition(previous, p)) PublishOperational(notification);
+            foreach (var notification in OperationalNotificationRules.EvaluateTransition(previous, p)) if (notification.Code != "PLC_CONNECTED" || _linkReported) PublishOperational(notification);
             _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor?.Table); _production.SetHeld(_monitor?.IsHeld == true); _production.SetDischargeReady(_monitor?.DischargeReady == true); _production.SetStartBlock(_monitor?.StartBlockReason ?? "", _monitor?.PlcPrereqBlock is { Length: > 0 }); _production.SetRecoveryPending(_monitor?.PendingRecovery is not null);
             if (_monitor?.PendingRecovery is { } pr && !ReferenceEquals(pr, _recoveryOffered) && p.Connected) { _recoveryOffered = pr; _ = Dispatcher.BeginInvoke(ShowRecovery); }
             ClockText.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);

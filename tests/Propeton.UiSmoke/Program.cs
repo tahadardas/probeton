@@ -300,6 +300,16 @@ try
       var stuck = vm.OperatorAlarms.FirstOrDefault(a => a.Code == "BATCH_NOT_FINISHING");
       Check(stuck is not null && stuck.Title.Contains("الإسمنت") && stuck.Message.Contains("40") && stuck.Message.Contains("10"), "UI: unfinished batch names the cement scale and its empty limit (" + stuck?.Message + ")");
       fake.Cio.Remove(44); fake.Dm.Remove(146); fake.Dm.Remove(291); await vm.TickAsync(); }
+    // ---- false alarms: paused batch, and a running batch with a quiet moment (mixing) ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[577] = 1; fake.Cio[44] = (1 << 5) | (1 << 3) | (1 << 4);
+      for (int i = 0; i < 4; i++) await vm.TickAsync();
+      Check(!vm.OperatorAlarms.Any(a => a.Code == "BATCH_NOT_FINISHING"), "False alarm: a batch the operator paused is not «unfinished»");
+      fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[577] = 0; vm.CancelOrder(); await vm.TickAsync(); await vm.TickAsync();
+      fake.Cio[59] = 0b110; await vm.TickAsync(); await Task.Delay(10_500); await vm.TickAsync();
+      Check(vm.PlcFaults.Any(a => a.Code == "PLC_AGG_STALL"), "A batch where nothing ever opens is still reported");
+      fake.Cio[72] = 1; await vm.TickAsync(); fake.Cio.Remove(72); await vm.TickAsync(); await Task.Delay(10_500); await vm.TickAsync();
+      Check(!vm.PlcFaults.Any(a => a.Code == "PLC_AGG_STALL"), "False alarm: a quiet moment after weighing is not «no gate opened»");
+      fake.Cio.Clear(); fake.Cio[64] = 0b10; await vm.TickAsync(); await vm.TickAsync(); }
     // ---- produced volume counts a batch as soon as the PLC says it is in the mixer, and keeps it after a reset ----
     { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
       var st = await vm.StartProductionAsync(recipe3, new ProductionOrder(2m, "زبون7", "موقع", "", "", "", "", 0m, "23"));
@@ -370,6 +380,27 @@ try
       Check(Count("0576") == starts && Count("0586") == resets + 1 && vm.OrderHeld == MonitorViewModel.RecoveredReason && vm.Order!.Started == 0 && !vm.NextBatchDue,
           "UI: after recovery nothing is started, the operator decides (" + vm.OrderHeld + " | started " + vm.Order?.Started + ")");
       vm.CancelOrder(); settings.Set("production.multi_cycle", "true"); settings.Set("safety.stuck_start_seconds", "20"); }
+    // ---- live table: hand-computed footer (required 1000+500+300+150+2, weighed 1010 sand only) ----
+    { var tb = ProductionTable.Build(new RecipeForm(0, 1, "n", "C", new decimal[] { 1000, 500, 0, 0 }, new decimal[] { 300, 0, 0, 0 }, 150, 2, 0), 2m, 10m, 2, 5, true,
+          new Dictionary<string, decimal> { ["AGG1"] = 1010 }, new Dictionary<string, decimal> { ["AGG1"] = 990 }, true, 0);
+      Check(tb.BatchRequired == 1952 && tb.BatchMeasured == 1010 && tb.TotalMeasured == 2000 && tb.BatchDiff == 10, "UI: footer columns are the sums of the rows; unweighed materials are not a shortage (" + tb.BatchRequired + "/" + tb.BatchMeasured + "/" + tb.TotalMeasured + "/" + tb.BatchDiff + ")"); }
+    // ---- live table «مقاس»: hand-computed scale readings ----
+    { var w = new Dictionary<string, decimal>(); var lit = new HashSet<string>(); var gated = new Dictionary<string, int>();
+      decimal K(string t) => w.TryGetValue(t, out var v) ? v : 0;
+      w["SU1OLC"] = 100; w["DARASU1"] = 100; w["SU1LCR"] = 160; lit.Add("QSU21AC");
+      var one = ProductionTable.Measure(K, lit.Contains, gated, true);
+      Check(one["WAT"] == 160, "UI: second water tank is added to the finished first one (" + one["WAT"] + ")");
+      w["DARAKT1"] = 0; w["KT1OLC"] = 2; w["DARAKT1"] = 2; w["KT1LCR"] = 3.5m; lit.Add("QKT2ST");
+      Check(ProductionTable.Measure(K, lit.Contains, gated, true)["ADD"] == 3.5m, "UI: second additive is added too");
+      w["AG1DARA"] = 0; w["AGR1LCR"] = 995; lit.Add("QAG11AC"); ProductionTable.Measure(K, lit.Contains, gated, true); lit.Clear(); w["AGR1LCR"] = 1002;
+      var settle = ProductionTable.Measure(K, lit.Contains, gated, true);
+      Check(settle["AGG1"] == 1002 && settle["AGG2"] == 0, "UI: the number stays while the PLC has not stored the finished weight (" + settle["AGG1"] + ")");
+      w["AG1OLC"] = 1003; w["AG1DARA"] = 1003;
+      Check(ProductionTable.Measure(K, lit.Contains, gated, true)["AGG1"] == 1003, "UI: then the finished weight takes over");
+      var shown = ProductionTable.Build(new RecipeForm(0, 1, "n", "C", new decimal[] { 755.5m, 0, 0, 0 }, new decimal[] { 0, 0, 0, 0 }, 0, 4.25m, 0), 1, 1, 1, 1, true,
+          new Dictionary<string, decimal> { ["AGG1"] = 756.4m, ["ADD"] = 4.32m }, new Dictionary<string, decimal>(), true, 0).Shown(0);
+      Check(shown.Rows[0].Required == 756 && shown.Rows[0].Measured == 756 && shown.Rows[0].Diff == 0 && shown.Rows[9].Required == 4.3m && shown.Rows[9].Diff == 0 && shown.BatchDiff == 0,
+          "UI: the difference agrees with the printed digits (" + shown.Rows[0].Required + "/" + shown.Rows[0].Measured + "/" + shown.Rows[0].Diff + ", additive " + shown.Rows[9].Required + "/" + shown.Rows[9].Measured + ")"); }
     // ---- one short read failure keeps the known phase; a lasting one raises «unknown» ----
     { await vm.TickAsync(); var known = vm.Snapshot!.Phase; fake.Silent = true; await vm.TickAsync();
       Check(vm.Snapshot!.Phase == known && known != ProductionPhase.UnknownUntilReconciled, "UI: a single failed read does not raise the unknown-state phase (" + vm.Snapshot.Phase + ")");

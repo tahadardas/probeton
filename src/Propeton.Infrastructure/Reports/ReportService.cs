@@ -21,6 +21,11 @@ public static class ReportService
     private static double Seconds(ConsumptionRecord x) => x.EndedUtc is { } e ? Math.Max(0, (e - x.StartedUtc).TotalSeconds) : 0;
     private static string Took(ConsumptionRecord x) => x.EndedUtc is null ? "—" : Dur(Seconds(x));
     private static string PerBatch(ConsumptionRecord x) => x.BatchSeconds is { Count: > 0 } b ? string.Join("، ", b.Select((s, i) => $"{i + 1}: {Dur(s)}")) : Took(x);
+    private static bool Done(ConsumptionRecord x) => x.Status.StartsWith("COMPLETE", StringComparison.Ordinal);
+    // A merged pour stands for several batches; a stored record is one.
+    private static int Batches(ConsumptionRecord x) => x.BatchSeconds?.Count ?? 1;
+    private static int Finished(ConsumptionRecord x) => x.DoneBatches ?? (Done(x) ? 1 : 0);
+    private static decimal Poured(ConsumptionRecord x) => x.DoneBatches is null && !Done(x) ? 0 : x.VolumeM3;
     public static string StatusAr(string s) => s switch
     {
         "COMPLETE" => "مكتملة", "COMPLETE_ESTIMATED" => "مكتملة (توزيع الأوزان على الخلطات تقديري)", "INCOMPLETE" => "غير مكتملة", "COMPLETE_PANEL" => "مكتملة (من لوحة PLC)", "INCOMPLETE_PANEL" => "غير مكتملة (من لوحة PLC)",
@@ -36,7 +41,8 @@ public static class ReportService
         {
             var segs = g.OrderBy(x => x.StartedUtc).ToList(); var first = segs[0];
             var batches = segs.GroupBy(x => x.BatchNo > 0 ? x.BatchNo : -x.DbId).ToList();
-            decimal vol = batches.Sum(b => b.Max(x => x.VolumeM3));
+            var finished = batches.Where(b => b.Any(Done)).ToList();
+            decimal vol = finished.Sum(b => b.Max(x => x.VolumeM3));   // a stopped batch is not poured concrete
             var items = new Dictionary<(string, string), (decimal? T, decimal A)>(); var order = new List<(string, string)>();
             foreach (var b in batches)
             {
@@ -52,13 +58,14 @@ public static class ReportService
                     items[k] = (v.T is null ? cur.T : (cur.T ?? 0) + v.T, cur.A + v.A);
                 }
             }
-            bool allComplete = batches.All(b => b.Any(x => x.Status.StartsWith("COMPLETE", StringComparison.Ordinal)));
+            bool allComplete = finished.Count == batches.Count;
             string Pick(Func<ConsumptionRecord, string> f) => segs.Select(f).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? "";
             res.Add(first with
             {
                 BatchNo = batches.Count, EndedUtc = segs.Max(x => x.EndedUtc), Status = allComplete ? segs.Any(x => x.Status == "COMPLETE_ESTIMATED") ? "COMPLETE_ESTIMATED" : "COMPLETE" : "INCOMPLETE", VolumeM3 = vol,
                 Recipe = Pick(x => x.Recipe), Customer = Pick(x => x.Customer), Site = Pick(x => x.Site), Truck = Pick(x => x.Truck), Driver = Pick(x => x.Driver), OrderNo = Pick(x => x.OrderNo),
                 Items = order.Select(k => new ConsumptionItem(k.Item1, k.Item2, items[k].T, items[k].A)).ToList(),
+                DoneBatches = finished.Count,
                 BatchSeconds = batches.OrderBy(b => b.Min(x => x.StartedUtc)).Select(b => b.Sum(Seconds)).ToList()
             });
         }
@@ -102,10 +109,10 @@ public static class ReportService
             GroupBy.Day => x.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd", Inv), GroupBy.Month => x.StartedUtc.ToLocalTime().ToString("yyyy-MM", Inv), GroupBy.Year => x.StartedUtc.ToLocalTime().ToString("yyyy", Inv), GroupBy.Recipe => x.Recipe, GroupBy.Customer => x.Customer, GroupBy.Site => x.Site, GroupBy.Truck => x.Truck, _ => x.Driver
         };
         var rows = r.GroupBy(x => Key(x) is { Length: > 0 } k ? k : "—").OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => new[] { g.Key, g.Count().ToString(Inv), N(g.Sum(x => x.VolumeM3), 2), N(g.Sum(x => x.Actual("AGG"))), N(g.Sum(x => x.Actual("CEM"))), N(g.Sum(x => x.Actual("WAT"))), N(g.Sum(x => x.Actual("ADD"))), Dur(g.Sum(Seconds)) }).ToList();
+            .Select(g => new[] { g.Key, g.Sum(Batches).ToString(Inv), N(g.Sum(x => x.VolumeM3), 2), N(g.Sum(x => x.Actual("AGG"))), N(g.Sum(x => x.Actual("CEM"))), N(g.Sum(x => x.Actual("WAT"))), N(g.Sum(x => x.Actual("ADD"))), Dur(g.Sum(Seconds)) }).ToList();
         string head = by switch { GroupBy.Day => "اليوم", GroupBy.Month => "الشهر", GroupBy.Year => "السنة", GroupBy.Recipe => "الوصفة", GroupBy.Customer => "المشتري", GroupBy.Site => "الموقع", GroupBy.Truck => "الشاحنة", _ => "السائق" };
         return new("مجموع التجهيز", new[] { head, "الخلطات", "م³", "ركام كغ", "سمنت كغ", "ماء كغ", "مضاف كغ", "زمن الإنتاج" }, rows,
-            new[] { "المجموع", r.Count.ToString(Inv), N(r.Sum(x => x.VolumeM3), 2), N(r.Sum(x => x.Actual("AGG"))), N(r.Sum(x => x.Actual("CEM"))), N(r.Sum(x => x.Actual("WAT"))), N(r.Sum(x => x.Actual("ADD"))), Dur(r.Sum(Seconds)) });
+            new[] { "المجموع", r.Sum(Batches).ToString(Inv), N(r.Sum(x => x.VolumeM3), 2), N(r.Sum(x => x.Actual("AGG"))), N(r.Sum(x => x.Actual("CEM"))), N(r.Sum(x => x.Actual("WAT"))), N(r.Sum(x => x.Actual("ADD"))), Dur(r.Sum(Seconds)) });
     }
 
     public static bool IsComplete(ConsumptionRecord x) => x.Status.StartsWith("COMPLETE", StringComparison.Ordinal);
@@ -116,27 +123,30 @@ public static class ReportService
         string Key(ConsumptionRecord x) { var t = x.StartedUtc.ToLocalTime(); return by switch { GroupBy.Month => t.ToString("yyyy-MM", Inv), GroupBy.Year => t.ToString("yyyy", Inv), _ => t.ToString("yyyy-MM-dd", Inv) }; }
         var rows = r.GroupBy(Key).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g =>
         {
-            var ok = g.Where(IsComplete).ToList(); decimal m3 = ok.Sum(x => x.VolumeM3);
-            return new[] { g.Key, ok.Count.ToString(Inv), N(m3, 2), (g.Count() - ok.Count).ToString(Inv), Dur(ok.Sum(Seconds)) };
+            decimal m3 = g.Sum(Poured);
+            return new[] { g.Key, g.Sum(Finished).ToString(Inv), N(m3, 2), g.Sum(x => Batches(x) - Finished(x)).ToString(Inv), Dur(g.Where(x => Finished(x) > 0).Sum(Seconds)) };
         }).ToList();
-        var done = r.Where(IsComplete).ToList();
         string head = by switch { GroupBy.Month => "الشهر", GroupBy.Year => "السنة", _ => "اليوم" };
         string title = by switch { GroupBy.Month => "الأمتار المكعبة المصبوبة — شهري", GroupBy.Year => "الأمتار المكعبة المصبوبة — سنوي", _ => "الأمتار المكعبة المصبوبة — يومي" };
         return new(title, new[] { head, "الخلطات المكتملة", "م³ المصبوب", "خلطات غير مكتملة (غير محسوبة)", "زمن الإنتاج" }, rows,
-            new[] { "المجموع", done.Count.ToString(Inv), N(done.Sum(x => x.VolumeM3), 2), (r.Count - done.Count).ToString(Inv), Dur(done.Sum(Seconds)) });
+            new[] { "المجموع", r.Sum(Finished).ToString(Inv), N(r.Sum(Poured), 2), r.Sum(x => Batches(x) - Finished(x)).ToString(Inv), Dur(r.Where(x => Finished(x) > 0).Sum(Seconds)) });
     }
 
     /// <summary>مجموع المواد المصروفة: per material across the period.</summary>
     public static ReportTable MaterialTotals(IReadOnlyList<ConsumptionRecord> r)
     {
         var all = r.SelectMany(x => x.Items.Select(i => (x, i))).GroupBy(t => t.i.Material).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+        // The difference compares only weights that had a required value: a panel batch (no required weight) is listed apart, not counted as excess.
+        static decimal Targeted(IEnumerable<ConsumptionItem> i) => i.Where(x => x.TargetKg is not null).Sum(x => x.ActualKg);
+        static decimal Free(IEnumerable<ConsumptionItem> i) => i.Where(x => x.TargetKg is null).Sum(x => x.ActualKg);
         var rows = all.Select(g =>
         {
-            var withT = g.Where(t => t.i.TargetKg is not null).ToList(); decimal act = g.Sum(t => t.i.ActualKg); decimal? tgt = withT.Count == 0 ? null : withT.Sum(t => t.i.TargetKg!.Value);
-            return new[] { g.Key, g.Count().ToString(Inv), tgt is null ? "—" : N(tgt.Value), N(act), tgt is null ? "—" : N(act - tgt.Value), Pct(tgt, act) };
+            var items = g.Select(t => t.i).ToList(); decimal? tgt = items.Any(i => i.TargetKg is not null) ? items.Sum(i => i.TargetKg ?? 0) : null;
+            return new[] { g.Key, g.Sum(t => Batches(t.x)).ToString(Inv), tgt is null ? "—" : N(tgt.Value), N(items.Sum(i => i.ActualKg)), tgt is null ? "—" : N(Targeted(items) - tgt.Value), Pct(tgt, Targeted(items)), N(Free(items)) };
         }).ToList();
-        return new("مجموع المواد المصروفة (كغ)", new[] { "المادة", "الخلطات", "المطلوب", "المعطى", "الفرق", "الفرق %" }, rows,
-            new[] { "المجموع", "", "", N(r.Sum(x => x.Items.Sum(i => i.ActualKg))), "", "" });
+        var every = all.SelectMany(g => g.Select(t => t.i)).ToList(); decimal? want = every.Any(i => i.TargetKg is not null) ? every.Sum(i => i.TargetKg ?? 0) : null;
+        return new("مجموع المواد المصروفة (كغ)", new[] { "المادة", "الخلطات", "المطلوب", "المعطى", "الفرق", "الفرق %", "معطى بلا مطلوب" }, rows,
+            new[] { "المجموع", "", want is null ? "—" : N(want.Value), N(every.Sum(i => i.ActualKg)), want is null ? "—" : N(Targeted(every) - want.Value), Pct(want, Targeted(every)), N(Free(every)) });
     }
 
     /// <summary>One batch as a printable consumption slip.</summary>
@@ -145,8 +155,10 @@ public static class ReportService
         var rows = x.Items.Select(i => new[] { i.Material, i.TargetKg is null ? "—" : N(i.TargetKg.Value), N(i.ActualKg), i.TargetKg is null ? "—" : N(i.ActualKg - i.TargetKg.Value), Pct(i.TargetKg, i.ActualKg) }).ToList();
         string title = $"صبّة {(x.BatchNo > 0 ? x.BatchNo.ToString(Inv) : "—")} — {x.Recipe} — {N(x.VolumeM3, 2)} م³ — {Dt(x.StartedUtc)} إلى {Clock(x.EndedUtc)} — زمن الخلطات مجتمعة {Took(x)}" + (x.BatchSeconds is { Count: > 1 } ? $" ({PerBatch(x)})" : "") + $" — {StatusAr(x.Status)}"
             + (x.Customer.Length > 0 ? " — " + x.Customer : "") + (x.Site.Length > 0 ? " — " + x.Site : "") + (x.Truck.Length > 0 ? " — " + x.Truck : "") + (x.Driver.Length > 0 ? " — " + x.Driver : "");
+        decimal? req = x.Items.Any(i => i.TargetKg is not null) ? x.Items.Sum(i => i.TargetKg ?? 0) : null;
+        decimal given = x.Items.Where(i => i.TargetKg is not null).Sum(i => i.ActualKg);
         return new(title, new[] { "المادة", "المطلوب كغ", "المعطى كغ", "الفرق كغ", "الفرق %" }, rows,
-            new[] { "المجموع", x.Items.Any(i => i.TargetKg is not null) ? N(x.Items.Sum(i => i.TargetKg ?? 0)) : "—", N(x.Items.Sum(i => i.ActualKg)), "", "" });
+            new[] { "المجموع", req is null ? "—" : N(req.Value), N(x.Items.Sum(i => i.ActualKg)), req is null ? "—" : N(given - req.Value), Pct(req, given) });
     }
 
     public static string ToCsv(ReportTable t)

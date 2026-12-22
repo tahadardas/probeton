@@ -23,7 +23,7 @@ public static class AlarmRules
             l.Add(new("MIXER_UNVERIFIED", Severity.Warning, "الخلاط معطّل — موضع التعطيل غير مثبت",
                 "لا يُفعَّل الخلاط ولا تُتجاوز قفوله من البرنامج. يلزم تأكيد المهندس (راجع قائمة التحقق الميدانية)."));
         if (c.ReferenceProfile == "PI150-04T")
-            l.Add(new("PROFILE_04T_RISK", Severity.Warning, "الملف المرجعي 04T: لا يحاكي تغذية الخلاط الراجعة",
+            l.Add(new("PROFILE_04T_RISK", Severity.Info, "الملف المرجعي 04T: لا يحاكي تغذية الخلاط الراجعة",
                 "01T/02T/03T يحاكون باب الخلاط (156.xx) بينما 04T يعتمد الحساسات الحقيقية فقط. تحميله على مجبل خلاطه معطّل قد يوقف الدورة — البرنامج لا يحمّل أي برنامج على المتحكم."));
         if (Math.Abs(c.AggregateSplitSum - 100m) > 0.1m)
             l.Add(new("SETTINGS_SPLIT_SUM", Severity.Warning, "مجموع نسب الركام ≠ 100%", $"المجموع الحالي {c.AggregateSplitSum:0.##}% — صحّح الإعدادات."));
@@ -34,6 +34,19 @@ public static class AlarmRules
         if (s.Phase == ProductionPhase.UnknownUntilReconciled)
             l.Add(new("BATCH_UNKNOWN", Severity.Critical, "حالة الصبّة مجهولة حتى المصالحة", "انقطعت قراءة إشارات الـPLC. تعود الحالة وحدها عند عودة القراءة؛ لا يُرسل أي أمر قبل ذلك."));
         return l;
+    }
+}
+
+/// <summary>A single missed reading is not a lost link: the alarm waits for a few seconds of silence. Commands stay blocked meanwhile.</summary>
+public sealed class LinkLossGrace
+{
+    public TimeSpan Delay { get; set; } = TimeSpan.FromSeconds(5);
+    private DateTimeOffset? _since; private bool _seen;
+    public bool Lost(bool connected, DateTimeOffset now)
+    {
+        if (connected) { _seen = true; _since = null; return false; }
+        _since ??= now;
+        return !_seen || now - _since >= Delay;
     }
 }
 
@@ -55,7 +68,7 @@ public static class OperationalNotificationRules
             switch (current.Phase)
             {
                 case ProductionPhase.Preparing:
-                    result.Add(new("BATCH_STARTED", Severity.Info, "بدأت صبّة جديدة", "قَبِل PLC طلب البدء وبدأت مرحلة التحضير.")); break;
+                    result.Add(new("BATCH_STARTED", Severity.Info, "طلب بدء صبّة", "وصل طلب البدء إلى الـPLC؛ بانتظار أن يبدأ الوزن.")); break;
                 case ProductionPhase.Paused:
                     result.Add(new("BATCH_PAUSED", Severity.Warning, "الإنتاج متوقف مؤقتاً", "PLC في وضع الانتظار. الاستئناف يتابع الخلطة نفسها من موضع التوقف.")); break;
                 case ProductionPhase.Weighing when previous.Phase == ProductionPhase.Paused:

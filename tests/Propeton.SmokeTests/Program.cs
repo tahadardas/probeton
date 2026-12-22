@@ -202,6 +202,12 @@ try {
   var live=snap with{Connected=true,Mode="LIVE"};
   Check(OperationalNotificationRules.EvaluateTransition(snap,live).Single().Code=="PLC_CONNECTED","Notifications: reconnect produces one operator event");
   Check(OperationalNotificationRules.EvaluateTransition(live,live with{Phase=ProductionPhase.Preparing}).Single().Code=="BATCH_STARTED","Notifications: batch start is announced");
+  Check(al.Single(a=>a.Code=="PROFILE_04T_RISK").Severity==Severity.Info,"False alarm: the standing 04T note does not pop up at every start");
+  Check(!OperationalNotificationRules.EvaluateTransition(live,live with{Phase=ProductionPhase.Preparing}).Single().Message.Contains("قَبِل"),"False alarm: a start request is not announced as accepted");
+  { var g=new LinkLossGrace(); var t=DateTimeOffset.UnixEpoch;
+    Check(g.Lost(false,t),"Link: never connected is reported at once");
+    Check(!g.Lost(true,t) && !g.Lost(false,t.AddSeconds(1)) && !g.Lost(false,t.AddSeconds(5)) && g.Lost(false,t.AddSeconds(6)),"False alarm: one missed reading is not a lost link; 5 s of silence is");
+    Check(!g.Lost(true,t.AddSeconds(7)) && !g.Lost(false,t.AddSeconds(8)),"Link: the allowance starts again after it returns"); }
   Check(OperationalNotificationRules.EvaluateTransition(live with{Phase=ProductionPhase.Weighing},live with{Phase=ProductionPhase.Paused}).Single() is {Code:"BATCH_PAUSED",Severity:Severity.Warning},"Notifications: pause is a warning");
   Check(OperationalNotificationRules.EvaluateTransition(live with{Phase=ProductionPhase.Paused},live with{Phase=ProductionPhase.Weighing}).Single().Code=="BATCH_RESUMED","Notifications: resume explicitly says the same batch continues");
   var fresh1=s4.SyncAlarms(al); var fresh2=s4.SyncAlarms(al);
@@ -368,6 +374,19 @@ try {
     var prodT=ReportService.Production(pour);
     Check(prodT.Rows[0][11]=="02:57" && prodT.Rows[0][12].Contains("1: 01:25") && prodT.Rows[0][12].Contains("2: 01:17") && prodT.Totals![11]=="02:57" && prodT.Headers.Length==prodT.Totals.Length && prodT.Headers.Length==prodT.Rows[0].Length,"Reports time: pour total is first start to last end, each batch listed");
     Check(ReportService.Dur(3725)=="1:02:05","Reports time: hours format");
+
+    // ---- hand-computed: an order of 5 x 2 m3 whose last batch stopped half way ----
+    ConsumptionRecord P(int no,string st,decimal actual)=>new(no,7,no,at.AddMinutes(no*5),at.AddMinutes(no*5+3),st,"R",2m,"","","","","",1,new[]{new ConsumptionItem("AGG","ركام 1",1000m,actual)});
+    var five=ReportService.MergeByPour(new[]{P(1,"COMPLETE",1010),P(2,"COMPLETE",990),P(3,"COMPLETE",1000),P(4,"COMPLETE",1005),P(5,"INCOMPLETE",400)});
+    var pv=ReportService.PouredVolume(five,GroupBy.Day);
+    Check(pv.Totals![1]=="4" && pv.Totals![2]=="8.00" && pv.Totals![3]=="1","Calc: 4 finished batches of a stopped order count as 8 m3 (got "+pv.Totals![1]+" / "+pv.Totals![2]+" / "+pv.Totals![3]+")");
+    var tot=ReportService.ProductionTotals(five,GroupBy.Day);
+    Check(tot.Totals![1]=="5" && tot.Totals![2]=="8.00" && ReportService.MaterialTotals(five).Rows[0][1]=="5","Calc: the batches column counts batches, not orders (got "+tot.Totals![1]+" / "+tot.Totals![2]+")");
+    var panel=new ConsumptionRecord(9,null,1,at,at.AddMinutes(1),"COMPLETE_PANEL","",0m,"","","","","",1,new[]{new ConsumptionItem("AGG","ركام 1",null,700m)});
+    var mixed=ReportService.MaterialTotals(new[]{P(1,"COMPLETE",1010),panel}).Rows[0];
+    Check(mixed[2]=="1,000.0" && mixed[3]=="1,710.0" && mixed[4]=="10.0" && mixed[5]=="1.0%" && mixed.Length>6 && mixed[6]=="700.0","Calc: a panel batch with no required weight is not an excess ("+string.Join(" | ",mixed)+")");
+    var slip=ReportService.BatchSlip(P(1,"COMPLETE",1010));
+    Check(slip.Totals![3]=="10.0" && slip.Totals![4]=="1.0%","Calc: the slip totals its difference ("+string.Join(" | ",slip.Totals!)+")");
     Check(PlcErrorTranslator.ForEndCode("0B").Cause.Length>0 && PlcErrorTranslator.ForEndCode("13").Fix.Length>0,"PLC errors: end codes translated to Arabic cause + fix");
     Check(PlcErrorTranslator.Short("TimeoutException: timed out").Any(c=>c>='\u0600' && c<='\u06FF'),"PLC errors: timeout text is Arabic");
     try{File.Delete(ufile);}catch{}
