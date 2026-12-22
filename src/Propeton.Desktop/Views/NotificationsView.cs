@@ -12,6 +12,8 @@ public sealed class NotificationsView : UserControl
     private readonly SqlitePlantStore _store; private readonly DataGrid _grid = new(); private readonly CheckBox _only = new() { Content = "النشطة فقط", IsChecked = true, Foreground = (Brush)Application.Current.FindResource("FgMain"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _summary = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) };
     public event Action? Changed;
+    /// <summary>Who is acknowledging: the signed-in user.</summary>
+    public Func<string> Actor { get; set; } = () => Environment.UserName;
     public NotificationsView(SqlitePlantStore store)
     {
         _store = store; FlowDirection = FlowDirection.RightToLeft;
@@ -21,13 +23,13 @@ public sealed class NotificationsView : UserControl
         head.Children.Add(new TextBlock { Text = "الإنذار يبقى نشطاً ما دام شرطه قائماً، ويُسجَّل عدد مرات التكرار. «إقرار» يعني أن المشغّل اطّلع ولا يغيّر حالة الآلة.", Foreground = (Brush)FindResource("FgMuted"), TextWrapping = TextWrapping.Wrap });
         head.Children.Add(_summary);
         var bar = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var ack = new Button { Content = "✔ إقرار المحدد" }; ack.Click += (_, _) => { if (_grid.SelectedItem is NotificationItem n) { _store.AcknowledgeNotification(n.Id, Environment.UserName); Reload(); } };
-        var ackAll = new Button { Content = "✔✔ إقرار الكل" }; ackAll.Click += (_, _) => { _store.AcknowledgeNotification((int?)null, Environment.UserName); Reload(); };
+        var ack = new Button { Content = "✔ إقرار المحدد" }; ack.Click += (_, _) => { if (_grid.SelectedItem is NotificationItem n) { _store.AcknowledgeNotification(n.Id, Actor()); Reload(); } };
+        var ackAll = new Button { Content = "✔✔ إقرار الكل" }; ackAll.Click += (_, _) => { _store.AcknowledgeNotification((int?)null, Actor()); Reload(); };
         var prune = new Button { Content = "🗑 حذف المنتهية القديمة" }; prune.Click += (_, _) => { _store.PruneNotifications(30); Reload(); };
         _only.Click += (_, _) => Reload();
         bar.Children.Add(ack); bar.Children.Add(ackAll); bar.Children.Add(prune); bar.Children.Add(_only); head.Children.Add(bar); root.Children.Add(head);
         _grid.AutoGenerateColumns = false; _grid.IsReadOnly = true; _grid.SelectionMode = DataGridSelectionMode.Single; _grid.HeadersVisibility = DataGridHeadersVisibility.Column; _grid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal; Grid.SetRow(_grid, 1);
-        _grid.MouseDoubleClick += (_, _) => { if (_grid.SelectedItem is NotificationItem n && n.Active && n.AckedAt is null) { _store.AcknowledgeNotification(n.Id, Environment.UserName); Reload(); } };
+        _grid.MouseDoubleClick += (_, _) => { if (_grid.SelectedItem is NotificationItem n && n.Active && n.AckedAt is null) { _store.AcknowledgeNotification(n.Id, Actor()); Reload(); } };
         var rowStyle = new Style(typeof(DataGridRow));
         rowStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(3)));
         var critical = new DataTrigger { Binding = new Binding(nameof(NotificationItem.Severity)), Value = Severity.Critical }; critical.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("DangerBg"))); critical.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("Danger"))); rowStyle.Triggers.Add(critical);

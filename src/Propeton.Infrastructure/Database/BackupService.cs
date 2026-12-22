@@ -172,6 +172,7 @@ public static class BackupService
                 string target = Path.Combine(DbDir(dbPath), n), src = Path.Combine(rec, n);
                 if (File.Exists(src)) File.Copy(src, target, true); else TryDelete(target);
             }
+            TryDelete(Path.Combine(DbDir(dbPath), "run_state.json"));   // an order saved before the restore belongs to the replaced database
             Directory.Delete(dir, true);
             return "تمت استعادة النسخة الاحتياطية المحدَّدة. القاعدة السابقة محفوظة في: " + aside;
         }

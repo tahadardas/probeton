@@ -80,6 +80,13 @@ public sealed partial class SqlitePlantStore
         foreach (var d in desired.DistinctBy(x => x.Code))   // the same code twice would insert a second active row
         {
             using var q = c.CreateCommand(); q.Transaction = tx;
+            bool worse = false;
+            if (activeCodes.Contains(d.Code))
+            {
+                using var was = c.CreateCommand(); was.Transaction = tx; was.CommandText = "SELECT severity FROM notifications WHERE code=$c AND active=1"; was.Parameters.AddWithValue("$c", d.Code);
+                worse = was.ExecuteScalar() is long old && (int)d.Severity > old;
+                if (worse) { was.CommandText = "UPDATE notifications SET acked_at=NULL,acked_by=NULL WHERE code=$c AND active=1"; was.ExecuteNonQuery(); fresh.Add(d); }
+            }
             if (activeCodes.Remove(d.Code))
             {
                 q.CommandText = "UPDATE notifications SET last_seen=$t,occurrences=occurrences+1,severity=$s,title=$ti,message=$m WHERE code=$c AND active=1";

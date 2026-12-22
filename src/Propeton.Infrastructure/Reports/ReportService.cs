@@ -23,7 +23,7 @@ public static class ReportService
     private static string PerBatch(ConsumptionRecord x) => x.BatchSeconds is { Count: > 0 } b ? string.Join("، ", b.Select((s, i) => $"{i + 1}: {Dur(s)}")) : Took(x);
     public static string StatusAr(string s) => s switch
     {
-        "COMPLETE" => "مكتملة", "INCOMPLETE" => "غير مكتملة", "COMPLETE_PANEL" => "مكتملة (من لوحة PLC)", "INCOMPLETE_PANEL" => "غير مكتملة (من لوحة PLC)",
+        "COMPLETE" => "مكتملة", "COMPLETE_ESTIMATED" => "مكتملة (توزيع الأوزان على الخلطات تقديري)", "INCOMPLETE" => "غير مكتملة", "COMPLETE_PANEL" => "مكتملة (من لوحة PLC)", "INCOMPLETE_PANEL" => "غير مكتملة (من لوحة PLC)",
         "INCOMPLETE_MULTI" or "INCOMPLETE_CRASH_MULTI" => "غير مكتملة (دورات متتالية)", _ => s
     };
     private static string Pct(decimal? target, decimal actual) => target is { } t && t > 0 ? N((actual - t) / t * 100m, 1) + "%" : "—";
@@ -56,7 +56,7 @@ public static class ReportService
             string Pick(Func<ConsumptionRecord, string> f) => segs.Select(f).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? "";
             res.Add(first with
             {
-                BatchNo = batches.Count, EndedUtc = segs.Max(x => x.EndedUtc), Status = allComplete ? "COMPLETE" : "INCOMPLETE", VolumeM3 = vol,
+                BatchNo = batches.Count, EndedUtc = segs.Max(x => x.EndedUtc), Status = allComplete ? segs.Any(x => x.Status == "COMPLETE_ESTIMATED") ? "COMPLETE_ESTIMATED" : "COMPLETE" : "INCOMPLETE", VolumeM3 = vol,
                 Recipe = Pick(x => x.Recipe), Customer = Pick(x => x.Customer), Site = Pick(x => x.Site), Truck = Pick(x => x.Truck), Driver = Pick(x => x.Driver), OrderNo = Pick(x => x.OrderNo),
                 Items = order.Select(k => new ConsumptionItem(k.Item1, k.Item2, items[k].T, items[k].A)).ToList(),
                 BatchSeconds = batches.OrderBy(b => b.Min(x => x.StartedUtc)).Select(b => b.Sum(Seconds)).ToList()

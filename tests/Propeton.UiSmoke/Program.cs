@@ -80,6 +80,10 @@ try
                     var pick = new Propeton.Desktop.Views.RecipePickerWindow(pv.RecipeSource(), 7) { Width = 780, Height = 660 }; pick.Show(); pick.UpdateLayout();
                     var pb = new System.Windows.Media.Imaging.RenderTargetBitmap(780, 660, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); pb.Render((System.Windows.Media.Visual)pick.Content);
                     var pe = new System.Windows.Media.Imaging.PngBitmapEncoder(); pe.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(pb)); using (var pf = File.Create(outPng + "_pick.png")) pe.Save(pf); pick.Close();
+                    var sw = new Propeton.Desktop.Views.SiloSwitchWindow(_ => Task.FromResult((true, ""))); sw.Show("تحويل سحب الإسمنت", 1); sw.UpdateLayout();
+                    var content = (System.Windows.FrameworkElement)sw.Content; content.Measure(new System.Windows.Size(740, 600)); content.Arrange(new System.Windows.Rect(0, 0, 740, content.DesiredSize.Height)); content.UpdateLayout();
+                    var sb2 = new System.Windows.Media.Imaging.RenderTargetBitmap(760, 460, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); sb2.Render(content);
+                    var se = new System.Windows.Media.Imaging.PngBitmapEncoder(); se.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(sb2)); using (var sf = File.Create(outPng + "_silo.png")) se.Save(sf); sw.Close();
                     foreach (var tab in new[] { true, false })
                     {
                         typeof(Propeton.Desktop.Views.ProductionView).GetMethod("ShowTab", fl)!.Invoke(pv, new object[] { tab });
@@ -304,6 +308,53 @@ try
       fake.Cio[59] = 0; fake.Dm[576] = 0; await vm.TickAsync(); await vm.TickAsync();
       Check(st is not null && prod0 == 0 && inMixer > 0 && vm.Table?.ProducedM3 == inMixer, "UI: produced m3 rises at MURTSON and survives a reset (" + prod0 + " / " + inMixer + " / " + vm.Table?.ProducedM3 + ") " + vm.CommandMessage);
       vm.CancelOrder(); }
+    // ---- a start that was not confirmed is held for the operator, never resent by itself ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
+      fake.AckStart = false; settings.Set("safety.lock_unresolved_start", "true");
+      await vm.StartProductionAsync(recipe3, new ProductionOrder(2m, "زبون8", "موقع", "", "", "", "", 0m, "24"));
+      fake.Dm[576] = 0; fake.Cio[59] = 0; await vm.TickAsync(); await vm.TickAsync();
+      int writes = fake.WriteCount; await vm.TickAsync(); await vm.TickAsync();
+      Check(vm.OrderHeld is not null && !vm.NextBatchDue && fake.WriteCount == writes, "UI: unconfirmed start is held, nothing resent (" + vm.OrderHeld + ")");
+      fake.AckStart = true; vm.CancelOrder(); vm.Disconnect();
+      Check(!vm.Snapshot!.Connected && vm.Table is null, "UI: after disconnect the screen does not keep live-looking numbers");
+      vm.Connect(); await vm.TickAsync(); await vm.TickAsync(); }
+    // ---- a panel run is checked against the weights the PLC itself holds ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; vm.CancelOrder(); await vm.TickAsync(); await vm.TickAsync();
+      for (int w = 16; w <= 28; w++) fake.Dm[w] = 0;
+      fake.Dm[16] = 2000; fake.Cio[59] = 0b10; await vm.TickAsync(); await vm.TickAsync(); await vm.TickAsync();
+      var req = vm.Table!.Rows[0].Required;
+      Check(req > 0, "UI: panel run takes its required weights from the PLC (" + req + ")");
+      fake.Dm[16] = 0; fake.Cio[59] = 0; await vm.TickAsync(); await vm.TickAsync(); }
+    // ---- closing and reopening keeps the order, asks before going on, and records the run once ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; vm.CancelOrder(); await vm.TickAsync(); await vm.TickAsync();
+      await vm.StartProductionAsync(recipe3, new ProductionOrder(8m, "زبون9", "موقع", "", "", "", "", 0m, "25"));
+      await vm.TickAsync(); var left = vm.Order!.Split.Count - vm.Order.Started; var row = vm.Order.RowId;
+      var files = new Propeton.Infrastructure.Recovery.RecoveryFiles(Path.Combine(Path.GetTempPath(), "resume-" + Guid.NewGuid().ToString("N")));
+      vm.Recovery = files; vm.SaveRunState();
+      var vm2 = new MonitorViewModel(cat, store, settings, (s, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true, Recovery = files };
+      vm2.RestoreRecovery();
+      Check(vm2.Order is { } r2 && r2.RowId == row && r2.Split.Count - r2.Started == left && !vm2.NextBatchDue && vm2.BatchActive, "UI: order and running batch survive a restart (" + left + " left, held: " + vm2.OrderHeld + ")");
+      vm.CancelOrder();
+      var gone = new MonitorViewModel(cat, store, settings, (s, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true, Recovery = files };
+      gone.RestoreRecovery();
+      Check(gone.Order is null, "UI: a cancelled order does not come back");
+      fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; await vm.TickAsync(); await vm.TickAsync();
+      settings.Set("production.multi_cycle", "false");
+      fake.AckStart = false; await vm.StartProductionAsync(recipe3, new ProductionOrder(8m, "زبون10", "موقع", "", "", "", "", 0m, "26")); fake.AckStart = true;
+      var vm3 = new MonitorViewModel(cat, store, settings, (s, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true, Recovery = files };
+      vm3.RestoreRecovery();
+      Check(vm3.OrderHeld == MonitorViewModel.ResumedReason && !vm3.NextBatchDue, "UI: a resumed order with batches left waits for the operator");
+      vm.CancelOrder(); vm.Recovery = null; settings.Set("production.multi_cycle", "true"); fake.Dm[576] = 0; fake.Cio[59] = 0; await vm.TickAsync(); }
+    // ---- the record of a run started here carries its order, from the very first poll ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; vm.CancelOrder(); await vm.TickAsync(); await vm.TickAsync();
+      await vm.StartProductionAsync(recipe3, new ProductionOrder(8m, "زبون11", "موقع", "", "", "", "", 0m, "27")); await vm.TickAsync();
+      var rec = (ConsumptionRecorder)typeof(MonitorViewModel).GetField("_recorder", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(vm)!;
+      var ctx = rec.Export()?.Context;
+      Check(ctx?.Customer == "زبون11", "UI: a program run is recorded with its order, not as a panel run (" + (rec.Active ? ctx?.Customer ?? "NO ORDER" : "not tracked") + ")");
+      int startAt = fake.Frames.FindLastIndex(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0576");
+      var tops = cat.TryGet("AG1TOP", out var top) ? fake.Frames.FindLastIndex(startAt, f => f.Substring(3, 2) == "RD" && int.Parse(f.Substring(5, 4)) <= top.Address.Word && int.Parse(f.Substring(5, 4)) + int.Parse(f.Substring(9, 4)) > top.Address.Word) : -1;
+      Check(vm.Order!.RunCycles > 1 && startAt > 0 && tops >= 0, "UI: the run totals are read before START is sent");
+      vm.CancelOrder(); fake.Dm[576] = 0; fake.Cio[59] = 0; await vm.TickAsync(); await vm.TickAsync(); }
     // ---- one short read failure keeps the known phase; a lasting one raises «unknown» ----
     { await vm.TickAsync(); var known = vm.Snapshot!.Phase; fake.Silent = true; await vm.TickAsync();
       Check(vm.Snapshot!.Phase == known && known != ProductionPhase.UnknownUntilReconciled, "UI: a single failed read does not raise the unknown-state phase (" + vm.Snapshot.Phase + ")");

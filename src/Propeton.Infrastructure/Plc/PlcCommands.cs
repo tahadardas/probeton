@@ -107,14 +107,14 @@ public sealed class PlcCommandCoordinator(CommandRegistry registry, IPlcCommandE
         if (!roleOk) return Reject(def, "operator role not permitted for this command");
         var st = currentState();
         if (st == BatchState.UnknownUntilReconciled) return Reject(def, "batch state unknown; reconcile with a fresh PLC reading first");
-        if (!def.AllowedStates.Contains(st)) return Reject(def, $"not allowed in state {st}");
+        if (!def.AllowedStates.Contains(st)) return Reject(def, "لا يمكن تنفيذ هذا الأمر الآن، فحالة المجبل: " + (st switch { BatchState.Idle => "متوقف", BatchState.StartRequested => "بانتظار البدء", BatchState.Started or BatchState.Running => "يعمل", BatchState.Waiting => "بانتظار", _ => "غير مؤكدة" }));
 
         try { audit.Begin(idempotencyKey, def, who, DataMode, st.ToString(), at); }
         catch (Exception e) { return new(idempotencyKey, commandId, CommandOutcome.Failed, "audit refused: " + e.Message, false, DataMode, at); }
         try { await executor.SendAsync(def, ct); }
         catch (TimeoutException e)
         {
-            var m = "no PLC response to the write: outcome UNKNOWN (it may have been executed). Read the PLC and reconcile; do NOT resend blindly. " + e.Message;
+            var m = "لم يرد الـPLC على أمر الكتابة، وقد يكون نُفّذ. انظر إلى المجبل قبل إعادة الإرسال. " + e.Message;
             audit.Complete(idempotencyKey, CommandOutcome.TimeoutUnknown, m, st.ToString(), _now());
             return new(idempotencyKey, commandId, CommandOutcome.TimeoutUnknown, m, false, DataMode, _now());
         }
@@ -139,7 +139,7 @@ public sealed class PlcCommandCoordinator(CommandRegistry registry, IPlcCommandE
             }
             await pollDelay(ct);
         }
-        const string why = "no acknowledgement in time: outcome UNKNOWN (the PLC may have executed it). Read the PLC and reconcile; do NOT resend blindly.";
+        const string why = "لم يصل تأكيد من الـPLC، وقد يكون الأمر نُفّذ. انظر إلى المجبل قبل إعادة المحاولة.";
         audit.Complete(idempotencyKey, CommandOutcome.TimeoutUnknown, why, currentState().ToString(), _now());
         return new(idempotencyKey, commandId, CommandOutcome.TimeoutUnknown, why, false, DataMode, _now());
     }

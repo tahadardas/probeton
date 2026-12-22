@@ -53,14 +53,21 @@ public sealed partial class SqlitePlantStore
             while (r.Read()) list.Add(new ConsumptionRecord(r.GetInt32(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.GetInt32(2), DateTimeOffset.Parse(r.GetString(3), CultureInfo.InvariantCulture),
                 r.IsDBNull(4) ? null : DateTimeOffset.Parse(r.GetString(4), CultureInfo.InvariantCulture), r.GetString(5), r.GetString(6), r.GetInt64(7) / 1000m, r.GetString(8), r.GetString(9), r.GetString(10), r.GetString(11), r.GetString(12), r.GetInt32(13), new List<ConsumptionItem>()));
         }
-        for (int k = 0; k < list.Count; k++)
+        // All items of the range in ONE query (it was one query per batch, growing with the history).
+        var byId = new Dictionary<int, List<ConsumptionItem>>();
+        using (var q = c.CreateCommand())
         {
-            var items = new List<ConsumptionItem>();
-            using var q = c.CreateCommand(); q.CommandText = "SELECT group_code,material,target_kg,actual_kg FROM batch_consumption_items WHERE consumption_id=$i ORDER BY id"; q.Parameters.AddWithValue("$i", list[k].DbId);
+            q.CommandText = @"SELECT i.consumption_id,i.group_code,i.material,i.target_kg,i.actual_kg FROM batch_consumption b
+ JOIN batch_consumption_items i ON i.consumption_id=b.id WHERE b.started_at>=$f AND b.started_at<$t ORDER BY i.consumption_id,i.id";
+            q.Parameters.AddWithValue("$f", Iso(fromUtc)); q.Parameters.AddWithValue("$t", Iso(toUtc));
             using var r = q.ExecuteReader();
-            while (r.Read()) items.Add(new ConsumptionItem(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : (decimal)r.GetDouble(2), (decimal)r.GetDouble(3)));
-            list[k] = list[k] with { Items = items };
+            while (r.Read())
+            {
+                if (!byId.TryGetValue(r.GetInt32(0), out var l)) byId[r.GetInt32(0)] = l = new();
+                l.Add(new ConsumptionItem(r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : (decimal)r.GetDouble(3), (decimal)r.GetDouble(4)));
+            }
         }
+        for (int k = 0; k < list.Count; k++) list[k] = list[k] with { Items = byId.TryGetValue(list[k].DbId, out var it) ? it : new List<ConsumptionItem>() };
         return list;
     }
 }

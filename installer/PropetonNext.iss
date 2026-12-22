@@ -1,9 +1,9 @@
 ﻿; Propeton Next - professional installer (Inno Setup 6).
-; Build:  ISCC installer\PropetonNext.iss   (after: dotnet publish ... -o artifacts\win-x64-final74)
+; Build:  ISCC installer\PropetonNext.iss   (after: dotnet publish ... -o artifacts\win-x64-final78)
 ; Output: INSTALLEREND\PropetonNext-Setup-<ver>.exe
 ; User data in %LOCALAPPDATA%\PropetonNext is NEVER created, modified or deleted by this installer.
 #define MyAppName "Propeton Next"
-#define MyAppVersion "0.10.32"
+#define MyAppVersion "0.10.36"
 #define MyAppExeName "Propeton.Next.exe"
 ; كلمة سر التثبيت: تُطلب عند تشغيل ملف التثبيت (الملفات مشفّرة بها). لا تُكتب هنا: تُقرأ من secrets\installer_password.txt (سطر واحد، خارج Git).
 #define PwHandle FileOpen(SourcePath + "..\secrets\installer_password.txt")
@@ -12,14 +12,14 @@
 #if MyInstallerPassword == ""
   #error secrets\installer_password.txt is missing or empty
 #endif
-#define SrcDir "..\artifacts\win-x64-final74"
+#define SrcDir "..\artifacts\win-x64-final78"
 [Setup]
 AppId={{18B69617-74B8-4E24-8DE5-7DC0A65FD510}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher=Propeton
-VersionInfoVersion=0.10.32.0
+VersionInfoVersion=0.10.36.0
 VersionInfoProductName={#MyAppName}
 VersionInfoDescription=Propeton Next Setup
 DefaultDirName={autopf}\Propeton Next

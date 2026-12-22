@@ -87,7 +87,7 @@ public sealed class NotificationPopupManager : IDisposable
         var popup = new NotificationPopupWindow(notification, durationSeconds, canAcknowledge, acknowledge, _openCenter, MuteCritical) { Owner = _owner.IsVisible ? _owner : null };
         popup.Closed += (_, _) => { _open.Remove(popup); if (!_open.Any(w => w.IsCritical)) { _siren.Stop(); _criticalMuted = false; _wantSiren = false; } Reposition(); };
         popup.SizeChanged += (_, _) => Reposition(); _open.Add(popup); popup.Show(); Reposition();
-        if (notification.Severity == Severity.Critical && criticalSiren) { _wantSiren = true; if (!_criticalMuted && !AlertSound.IsMuted) _siren.Start(); }
+        if (notification.Severity == Severity.Critical && criticalSiren) { _wantSiren = true; _criticalMuted = false; /* muting one alarm never silences the next */ if (!_criticalMuted && !AlertSound.IsMuted) _siren.Start(); }
         else if (sound) AlertSound.Play(notification.Severity);
     }
 

@@ -5,13 +5,18 @@ $dotnetRoot = & "$PSScriptRoot\Find-Dotnet.ps1"
 $env:DOTNET_ROOT = $dotnetRoot
 $env:PATH = "$dotnetRoot;$env:PATH"
 
-$publishDir = Join-Path (Get-Location) 'artifacts\win-x64-final74'
+$publishDir = Join-Path (Get-Location) 'artifacts\win-x64-final78'
 $exePath = Join-Path $publishDir 'Propeton.Next.exe'
-$setupPath = Join-Path (Get-Location) 'INSTALLEREND\PropetonNext-Setup-0.10.32.exe'
+$setupPath = Join-Path (Get-Location) 'INSTALLEREND\PropetonNext-Setup-0.10.36.exe'
 $compilerPath = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
+
+# The program carries the same version number as its installer.
+$version = [regex]::Match((Get-Content -Raw .\installer\PropetonNext.iss), '#define MyAppVersion "([0-9.]+)"').Groups[1].Value
+if (-not $version) { throw 'MyAppVersion not found in installer\PropetonNext.iss' }
 
 & dotnet publish .\src\Propeton.Desktop\Propeton.Desktop.csproj `
     -c Release -r win-x64 --self-contained true `
+    -p:Version=$version `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:IncludeAllContentForSelfExtract=true `

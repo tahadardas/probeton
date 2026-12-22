@@ -18,6 +18,9 @@ public sealed class ConsumptionRecorder
     private readonly Dictionary<string, List<long>> _topDeltas = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<DateTimeOffset> _cycleMarks = new();
     private int _lastMx;
+    // Run totals as they stood just before START (normally zero: the ladder clears them when a run ends), and which totals have risen since we began reading.
+    private readonly Dictionary<string, long> _prime = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _confirmed = new(StringComparer.OrdinalIgnoreCase);
     private bool _active, _armed = true; private DateTimeOffset _start; private BatchContext? _ctx;
     public bool Active => _active;
     /// <summary>When the running batch/run was first seen started (null when idle).</summary>
@@ -36,8 +39,8 @@ public sealed class ConsumptionRecorder
         if (state == BatchState.Idle) { _armed = true; return _active ? Finish(now, "INCOMPLETE", divisor) : None; }
         if (!_active && _armed && state is BatchState.Started or BatchState.Running or BatchState.Waiting)
         {
-            _active = true; _start = now; _peak.Clear(); _ctx = context();
-            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0;
+            _active = true; _start = now; _peak.Clear(); _ctx = context(); _redirects.Clear();
+            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear();
         }
         if (!_active) return None;
         foreach (var n in StageMap.AllWeightTags)
@@ -56,8 +59,15 @@ public sealed class ConsumptionRecorder
         {
             if (!live.TryGetValue(n, out var v) || v.Quality != SignalQuality.Fresh) continue;
             long cur = v.Value;
-            if (!_topNow.TryGetValue(n, out var prev)) { _topBase[n] = cur; _topNow[n] = cur; continue; }
-            if (cur > prev) { if (!_topDeltas.TryGetValue(n, out var l)) _topDeltas[n] = l = new(); l.Add(cur - prev); }
+            // The base is what the total was BEFORE the start, never our first reading: a batch weighed before that reading must be counted.
+            bool first = !_topNow.TryGetValue(n, out var prev);
+            if (first) { prev = _prime.GetValueOrDefault(n); _topBase[n] = prev; }
+            if (cur < prev)
+            {
+                if (_confirmed.Contains(n)) continue;          // cleared after real weighings: keep what was counted
+                _topDeltas.Remove(n); _topBase[n] = 0; prev = 0;   // a left-over total was cleared: count from zero
+            }
+            if (cur > prev) { if (!_topDeltas.TryGetValue(n, out var l)) _topDeltas[n] = l = new(); l.Add(cur - prev); if (!first) _confirmed.Add(n); }
             _topNow[n] = cur;
         }
         if (live.TryGetValue(StageMap.CycleTag, out var m) && m.Quality == SignalQuality.Fresh)
@@ -67,6 +77,9 @@ public sealed class ConsumptionRecorder
             else if (mx > _lastMx && mx <= Cycles + 1) { for (int i = _lastMx; i < mx; i++) _cycleMarks.Add(now); _lastMx = mx; }
         }
     }
+
+    /// <summary>Call just before START with the run totals read then.</summary>
+    public void Prime(IReadOnlyDictionary<string, long> totals) { _prime.Clear(); foreach (var p in totals) _prime[p.Key] = p.Value; }
 
     /// <summary>Link closed/lost while a batch was being tracked.</summary>
     public ConsumptionRecord? Abort(DateTimeOffset now, int divisor) => AbortRun(now, divisor).FirstOrDefault();
@@ -87,14 +100,69 @@ public sealed class ConsumptionRecorder
         var first = list[0]; var items = new List<ConsumptionItem>();
         foreach (var g in list.SelectMany(r => r.Items).GroupBy(i => (i.Group, i.Material)))
             items.Add(new ConsumptionItem(g.Key.Group, g.Key.Material, g.Any(x => x.TargetKg is not null) ? g.Sum(x => x.TargetKg ?? 0) : null, g.Sum(x => x.ActualKg)));
-        return first with { EndedUtc = list.Max(r => r.EndedUtc), VolumeM3 = list.Sum(r => r.VolumeM3), Status = status ?? (list.All(r => r.Status.StartsWith("COMPLETE", StringComparison.Ordinal)) ? "COMPLETE" : list[^1].Status), Items = items };
+        return first with { EndedUtc = list.Max(r => r.EndedUtc), VolumeM3 = list.Sum(r => r.VolumeM3), Status = status ?? (list.All(r => r.Status.StartsWith("COMPLETE", StringComparison.Ordinal)) ? list.Any(r => r.Status == "COMPLETE_ESTIMATED") ? "COMPLETE_ESTIMATED" : "COMPLETE" : list[^1].Status), Items = items };
+    }
+
+    /// <summary>Everything needed to go on tracking a run after the program restarts.</summary>
+    public sealed record Saved(DateTimeOffset Start, BatchContext? Context, Dictionary<string, int> Peak, Dictionary<string, long> TopNow, Dictionary<string, long> TopBase,
+        Dictionary<string, List<long>> TopDeltas, List<DateTimeOffset> CycleMarks, int LastMx, List<int[]> Redirects);
+    public Saved? Export() => !_active ? null : new(_start, _ctx, new(_peak), new(_topNow), new(_topBase), _topDeltas.ToDictionary(x => x.Key, x => x.Value.ToList()), _cycleMarks.ToList(), _lastMx,
+        _redirects.Select(x => new[] { x.Silo, x.Raw, x.Cycle }).ToList());
+    public void Import(Saved s)
+    {
+        _active = true; _armed = true; _start = s.Start; _ctx = s.Context; _lastMx = s.LastMx;
+        _peak.Clear(); foreach (var p in s.Peak) _peak[p.Key] = p.Value;
+        _topNow.Clear(); foreach (var p in s.TopNow) _topNow[p.Key] = p.Value;
+        _topBase.Clear(); foreach (var p in s.TopBase) _topBase[p.Key] = p.Value;
+        _topDeltas.Clear(); foreach (var p in s.TopDeltas) _topDeltas[p.Key] = p.Value.ToList();
+        _cycleMarks.Clear(); _cycleMarks.AddRange(s.CycleMarks);
+        _confirmed.Clear(); foreach (var k in _topDeltas.Keys) _confirmed.Add(k);
+        _redirects.Clear(); _redirects.AddRange(s.Redirects.Select(x => (x[0], x[1], x[2])));
+    }
+
+    // «Change silo» during a run: which screw actually delivered the cement. KgBefore = weight in the cement scale when the screw changed.
+    private readonly List<(int Silo, int Raw, int Cycle)> _redirects = new();
+
+    /// <summary>Call after the PLC accepted a silo change. <paramref name="rawNet"/> is the cement scale (gross - tare) read at that moment.
+    /// Returns false when no run is tracked.</summary>
+    public bool Redirect(int silo, int rawNet)
+    {
+        if (!_active) return false;
+        _redirects.Add((silo, Math.Max(0, rawNet), Cycles > 1 ? Math.Clamp(_lastMx - 1, 0, Cycles - 1) : 0));
+        return true;
+    }
+
+    private decimal Kg(int raw, int divisor) => Scale is { } sc ? sc.ToKg(WeightScale.KindOf(StageMap.CemWeights[0]), raw) : raw / (decimal)Math.Max(1, divisor);
+
+    private ConsumptionRecord BookRedirects(ConsumptionRecord rec, int cycle)
+    {
+        var cem = rec.Items.Where(x => x.Group == "CEM").ToList();
+        decimal total = cem.Sum(x => x.ActualKg);
+        var main = cem.OrderByDescending(x => x.TargetKg ?? 0).ThenByDescending(x => x.ActualKg).FirstOrDefault();
+        if (main is null || total <= 0) return rec;
+        var kg = new Dictionary<string, decimal>(); string source = main.Material; decimal done = 0;
+        foreach (var s in _redirects)
+        {
+            if (s.Cycle > cycle) break;
+            if (s.Cycle == cycle)
+            {
+                decimal part = Math.Clamp(Kg(s.Raw, rec.WeightDivisor) - done, 0, total - done);
+                kg[source] = kg.GetValueOrDefault(source) + part; done += part;
+            }
+            source = "سمنت " + s.Silo;
+        }
+        kg[source] = kg.GetValueOrDefault(source) + (total - done);
+        var items = rec.Items.Select(x => x.Group == "CEM" ? x with { ActualKg = kg.GetValueOrDefault(x.Material) } : x).ToList();
+        items.AddRange(kg.Where(p => p.Value > 0 && cem.All(x => x.Material != p.Key)).Select(p => new ConsumptionItem("CEM", p.Key, null, p.Value)));
+        return rec with { Items = items };
     }
 
     private IReadOnlyList<ConsumptionRecord> Finish(DateTimeOffset now, string status, int divisor)
     {
         _active = false;
         var recs = Cycles == 1 ? (Build(now, status, divisor) is { } r ? new[] { r } : None) : BuildCycles(now, status, divisor);
-        _ctx = null; return recs;
+        if (_redirects.Count > 0) recs = recs.Select((x, i) => BookRedirects(x, i)).ToArray();
+        _ctx = null; _prime.Clear(); return recs;
     }
 
     private int _div = 1;
@@ -142,6 +210,8 @@ public sealed class ConsumptionRecorder
         var tops = StageMap.AggWeights.Zip(StageMap.AggTops).Concat(StageMap.CemWeights.Zip(StageMap.CemTops)).Concat(StageMap.WatWeights.Zip(StageMap.WatTops)).Concat(StageMap.AddWeights.Zip(StageMap.AddTops))
             .ToDictionary(x => x.First, x => x.Second, StringComparer.OrdinalIgnoreCase);
         var res = new List<ConsumptionRecord>();
+        // A total that did not rise once per cycle is still exact for the run, but its split between the cycles is only an even share: say so.
+        bool estimated = complete && _topNow.Any(t => t.Value > _topBase[t.Key] && (_topDeltas.TryGetValue(t.Key, out var rises) ? rises.Count : 0) != cycles);
         for (int i = 0; i < cycles; i++)
         {
             int ii = i;
@@ -149,7 +219,7 @@ public sealed class ConsumptionRecorder
             var s = i == 0 ? _start : i - 1 < _cycleMarks.Count ? _cycleMarks[i - 1] : _start + (now - _start) * i / cycles;
             var e = i == cycles - 1 ? now : i < _cycleMarks.Count ? _cycleMarks[i] : _start + (now - _start) * (i + 1) / cycles;
             if (e < s) e = s;
-            var rec = Make(s, e, (_ctx?.BatchNo ?? 0) + i, complete ? "COMPLETE" : "INCOMPLETE_MULTI", K, 1, d);
+            var rec = Make(s, e, (_ctx?.BatchNo ?? 0) + i, complete ? estimated ? "COMPLETE_ESTIMATED" : "COMPLETE" : "INCOMPLETE_MULTI", K, 1, d);
             if (!complete && rec.Items.All(x => x.ActualKg <= 0)) continue;   // cycle never started
             res.Add(rec);
         }

@@ -53,17 +53,28 @@ public partial class MainWindow
     }
 
     /// <summary>Stock and maintenance alarms. The queries touch the database, so the result is cached for 30 s (or until something changes).</summary>
+    private bool _featureBusy;
     private IReadOnlyList<DesiredAlarm> FeatureAlarms()
     {
         if (_settings is null) return Array.Empty<DesiredAlarm>();
-        if ((DateTime.Now - _featureAt).TotalSeconds < 30) return _featureAlarms;
-        var list = new List<DesiredAlarm>();
+        if (!_featureBusy && (DateTime.Now - _featureAt).TotalSeconds >= 30) _ = RefreshFeatureAlarmsAsync();
+        return _featureAlarms;   // the last finished calculation; the screen never waits for the database here
+    }
+    private async Task RefreshFeatureAlarmsAsync()
+    {
+        _featureBusy = true;
         try
         {
-            list.AddRange(MaintenanceRules.Alarms(_store.GetPlanStatuses(DateTime.Today, _settings.GetInt("maint.soon_percent") / 100m)));
-            list.AddRange(StockForecast.Alarms(_store.GetCementForecast(), _settings.GetInt("stock.low_batches"), _settings.GetDecimal("stock.low_kg")));
+            var soon = _settings.GetInt("maint.soon_percent") / 100m; int batches = _settings.GetInt("stock.low_batches"); var kg = _settings.GetDecimal("stock.low_kg");
+            _featureAlarms = await Task.Run(() =>
+            {
+                var list = new List<DesiredAlarm>();
+                list.AddRange(MaintenanceRules.Alarms(_store.GetPlanStatuses(DateTime.Today, soon)));
+                list.AddRange(StockForecast.Alarms(_store.GetCementForecast(), batches, kg));
+                return (IReadOnlyList<DesiredAlarm>)list;
+            });
         }
         catch (Exception ex) { Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("FEATURE_ALARMS", ex); }
-        _featureAlarms = list; _featureAt = DateTime.Now; return list;
+        finally { _featureAt = DateTime.Now; _featureBusy = false; }
     }
 }

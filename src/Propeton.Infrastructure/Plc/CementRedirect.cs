@@ -27,4 +27,32 @@ public static class CementRedirect
         }
         return (true, $"حُوّل سحب الإسمنت إلى سايلو {silo}");
     }
+
+    /// <summary>What the PLC really holds now (null = could not be read).</summary>
+    public static async Task<string?> DescribeAsync(PlcLink link, CancellationToken ct = default)
+    {
+        try
+        {
+            var on = new List<int>();
+            for (int n = 1; n <= 4; n++) if (await link.ReadWordAsync(FirstWord + n - 1, ct) != 0) on.Add(n);
+            return on.Count == 0 ? "لا يوجد تحويل فعال في الـPLC" : "الـPLC يسحب بالتحويل من سايلو " + string.Join("، ", on);
+        }
+        catch (Exception ex) when (ex is HostLinkException or TimeoutException or IOException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>Removes a redirect this program set, so it cannot act on a later batch.</summary>
+    public static async Task<bool> ClearAsync(PlcLink link, CancellationToken ct = default)
+    {
+        if (!link.WritesAllowed) return false;
+        try
+        {
+            for (int word = FirstWord; word < FirstWord + 4; word++)
+            {
+                await link.WriteWordAsync(word, 0, ct);
+                if (await link.ReadWordAsync(word, ct) != 0) return false;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is HostLinkException or TimeoutException or IOException or InvalidOperationException) { return false; }
+    }
 }

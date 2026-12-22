@@ -26,7 +26,9 @@ public sealed class OverweightGuard
     private decimal PauseFor(string key) { var t = ToleranceKg?.Invoke(key) ?? 0; return t > 0 ? t : PauseOver; }
     private decimal AlarmFor(string key) { var t = ToleranceKg?.Invoke(key) ?? 0; return t > 0 ? t * (PauseOver > 0 ? Math.Max(1, AlarmOver / PauseOver) : 2.5m) : AlarmOver; }
     private readonly Dictionary<string, int> _hits = new(); private readonly Dictionary<string, OverLevel> _latched = new();
-    private readonly HashSet<string> _stale = new(), _acked = new(); private bool _armed; private OverLevel _reported;
+    private readonly HashSet<string> _stale = new(); private readonly Dictionary<string, OverLevel> _acked = new(); private bool _armed; private OverLevel _reported;
+    /// <summary>An acknowledged material raises again when it grows from a warning into the critical level.</summary>
+    public bool RealarmOnEscalation { get; set; } = true;
 
     /// <summary>Setting key holding the alert limit of one material row (AGG1..AGG4, CEM1..CEM4, WAT, ADD). All cement silos share one limit.</summary>
     public static string ToleranceSetting(string key) => key.StartsWith("AGG") ? $"safety.tol_agg{key[3]}_kg" : key.StartsWith("CEM") ? "safety.tol_cem_kg" : key == "WAT" ? "safety.tol_wat_kg" : "safety.tol_add_kg";
@@ -43,7 +45,7 @@ public sealed class OverweightGuard
     public void Reset() { _hits.Clear(); _latched.Clear(); _stale.Clear(); _acked.Clear(); _armed = false; _reported = OverLevel.None; }
 
     /// <summary>User saw the alarm: stop re-raising for materials that are still over until they come back under the Pause threshold.</summary>
-    public void Acknowledge() { foreach (var k in _latched.Keys) _acked.Add(k); _latched.Clear(); _hits.Clear(); _reported = OverLevel.None; }
+    public void Acknowledge() { foreach (var (k, lvl) in _latched) _acked[k] = lvl; _latched.Clear(); _hits.Clear(); _reported = OverLevel.None; }
 
     public OverStatus Evaluate(bool batchActive, IReadOnlyList<OverInput> inputs, IReadOnlySet<string> lit)
     {
@@ -55,10 +57,11 @@ public sealed class OverweightGuard
             decimal over = i.Measured - i.Required;
             if (first && over >= PauseFor(i.Key)) _stale.Add(i.Key);
             if (over < PauseFor(i.Key)) { _stale.Remove(i.Key); _acked.Remove(i.Key); _hits[i.Key] = 0; continue; }
-            if (_stale.Contains(i.Key) || _acked.Contains(i.Key)) continue;
+            if (_stale.Contains(i.Key)) continue;
+            var lvl = over >= AlarmFor(i.Key) ? OverLevel.Alarm : OverLevel.Pause;
+            if (_acked.TryGetValue(i.Key, out var seen) && (!RealarmOnEscalation || lvl <= seen)) continue;
             _hits[i.Key] = _hits.GetValueOrDefault(i.Key) + 1;
             if (_hits[i.Key] < 2) continue;
-            var lvl = over >= AlarmFor(i.Key) ? OverLevel.Alarm : OverLevel.Pause;
             if (!_latched.TryGetValue(i.Key, out var old) || lvl > old) _latched[i.Key] = lvl;
         }
         var items = new List<OverItem>();

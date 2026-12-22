@@ -46,7 +46,7 @@ public partial class MainWindow : Window
         _store = new SqlitePlantStore(_dbPath);
         Loaded += (_, _) => Init();
         PreviewKeyDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseMove += (_, _) => _lastInput = DateTime.Now;
-        Closing += (_, _) => { _watchdog?.Dispose(); _timer.Stop(); _fast.Stop(); _monitor?.Disconnect(); BackupOnExit(); };
+        Closing += (_, e) => { if (!ConfirmClose()) { e.Cancel = true; return; } _watchdog?.Dispose(); _timer.Stop(); _fast.Stop(); _monitor?.Disconnect(keepRun: _settings.GetBool("safety.resume_after_restart")); BackupOnExit(); };
     }
 
     private void Init()
@@ -70,11 +70,13 @@ public partial class MainWindow : Window
             if (!string.IsNullOrEmpty(DevHooks.SnapshotPng)) _me = new AppUser(0, "snapshot", "snapshot", true, true, true, new HashSet<string>(), null);
             else if (!SignIn(_users.Count == 0, null, null)) { Close(); return; }
             if (_settings.GetBool("backup.auto_on_start")) { try { RunBackup("start"); } catch (Exception ex) { ApplicationFailureLog.Write("BACKUP_START", ex); } }
+            // A restore replaces the history and its seals: leave a trace in the database that came back.
+            if (_restoreNote is not null) _store.RecordNotificationEvent(new DesiredAlarm($"RESTORE_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}", Severity.Warning, "استعادة نسخة احتياطية", _restoreNote));
             if (_restoreNote is not null) MessageBox.Show(_restoreNote, "استعادة نسخة احتياطية", MessageBoxButton.OK, _restoreNote.StartsWith("تمت", StringComparison.Ordinal) ? MessageBoxImage.Information : MessageBoxImage.Warning);
             _store.PruneNotifications(_settings.GetInt("notify.retention_days"));
             var catalog = TagCatalog.LoadEmbedded();
             _store.ImportTagCatalog(catalog, "CXT:PI150-04T");
-            _monitor = new MonitorViewModel(catalog, _store, _settings) { EnsureAuthorized = AuthorizeAsync, Recovery = new Propeton.Infrastructure.Recovery.RecoveryFiles(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_dbPath))!) }; _monitor.RestoreRecovery(); PlcPage.DataContext = _monitor;
+            _monitor = new MonitorViewModel(catalog, _store, _settings) { EnsureAuthorized = AuthorizeAsync, ConfirmRecovery = ConfirmRecovery, Recovery = new Propeton.Infrastructure.Recovery.RecoveryFiles(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_dbPath))!) }; _monitor.RestoreRecovery(); PlcPage.DataContext = _monitor;
             _tags = new TagBrowserViewModel(catalog); TagsPage.DataContext = _tags;
             _monitor.LoginName = _me?.Username;
             _usersView = new UsersView(_users, () => _me?.Username ?? "", u => { _me = u; BuildMenu(); });
@@ -85,8 +87,9 @@ public partial class MainWindow : Window
             foreach (var d in MasterCatalog.All) _masterViews[d.Key] = new MasterDataView(_store, d);
             _settingsView = new SettingsView(_settings, _store); _settingsView.Applied += OnSettingsApplied; _settingsView.PlcTimesRead = () => _monitor is null ? Task.FromResult<(string, Dictionary<int, decimal?>?)>(("المراقبة غير جاهزة.", null)) : _monitor.ReadPlcTimesAsync(); _settingsView.PlcLimitsRead = () => _monitor is null ? Task.FromResult("المراقبة غير جاهزة.") : _monitor.ReadWeightLimitsAsync(); _settingsView.PlcBaselineSave = () => _monitor is null ? Task.FromResult("المراقبة غير جاهزة.") : _monitor.SaveBaselineAsync(); _settingsView.PlcTimesSend = c => _monitor is null ? Task.FromResult<(bool, string, IReadOnlyList<string>)>((false, "المراقبة غير جاهزة.", Array.Empty<string>())) : _monitor.SendPlcTimesAsync(c); TabSettings.Content = Pad(_settingsView);
             _backupView = new BackupView(_store, _dbPath, async why => await RunBackupAsync(why), () => _settings.Get("backup.extra_dir").Trim(),
-                () => _monitor?.Order is { } o && o.Remaining + (o.Started - o.Completed) > 0 ? "توجد طلبية قيد الإنتاج." : "", Close, () => Navigate("settings:" + SettingsCatalog.Categories.First(c => c.Contains("النسخ"))));
-            _appearance = new AppearanceView(); _notifView = new NotificationsView(_store); _notifView.Changed += UpdateBell; TabNotifications.Content = Pad(_notifView);
+                () => _monitor?.Order is { } o && o.Remaining + (o.Started - o.Completed) > 0 ? "توجد طلبية قيد الإنتاج." : "", Close, () => Navigate("settings:" + SettingsCatalog.Categories.First(c => c.Contains("النسخ"))))
+                { MayRestore = () => !_settings.GetBool("safety.restore_requires_control") || RequireControl() };
+            _appearance = new AppearanceView(); _notifView = new NotificationsView(_store) { Actor = () => SignedInUser }; _notifView.Changed += UpdateBell; TabNotifications.Content = Pad(_notifView);
             _popups = new NotificationPopupManager(this, () => Navigate("notifications")); Closed += (_, _) => _popups.Dispose(); InitFeatures();
             _production.RecipeSource = () => _store.GetRecipeForms(); _production.StartPreview = (st, rc) => { var ev = EvalStartForm(st, rc); return (ev.Summary, ev.Error); }; _production.StartFormChanged += st => StartFormStore.Save(StartFormPath, st); _production.StartFormSubmitted += (st, rc) => _ = StartFromFormAsync(st, rc); _production.LoadStartForm(StartFormStore.Load(StartFormPath)); _production.PauseRequested += () => _ = PauseOrResumeAsync(); _production.RecoverRequested += ShowRecovery; _production.FullResetRequested += () => _ = FullResetAsync(); _production.DischargeRequested += () => _ = _monitor?.ApproveDischargeAsync(); _production.ResetRequested += () => _ = RunCommandAsync("RESET_NEXT_REQUEST");
             _pages["production"] = TabProduction; _pages["recipes"] = TabRecipes; _pages["batches"] = TabBatches; _pages["plc"] = TabPlc; _pages["tags"] = TabTags;
@@ -367,7 +370,7 @@ public partial class MainWindow : Window
     private Views.SiloSwitchWindow SiloWindow()
     {
         if (_siloWin is { IsLoaded: true }) return _siloWin;
-        _siloWin = new Views.SiloSwitchWindow(async silo => { var r = await _monitor!.SwitchCementSiloAsync(silo); if (r.Ok) { _siloInUse = silo; _siloView.Refresh(); } return r; }) { Owner = this };
+        _siloWin = new Views.SiloSwitchWindow(async silo => { if (_settings.GetBool("safety.require_control_actions") && !RequireControl()) return (false, "ليست لديك صلاحية التحكم؛ لم يُغيَّر شيء."); var r = await _monitor!.SwitchCementSiloAsync(silo); if (r.Ok) { _siloInUse = silo; _siloView.Refresh(); } return r; }) { Owner = this };
         return _siloWin;
     }
 
@@ -381,17 +384,38 @@ public partial class MainWindow : Window
         SyncAlarms();
     }
 
+    private string SignedInUser => _monitor?.LoginName ?? Environment.UserName;
+    // Overweight alarms stay active until somebody acknowledges them (also after the batch ends or the window is closed).
+    private readonly Dictionary<string, DesiredAlarm> _openOver = new();
+    private OverLevel _overShown; private DateTime _overClosedAt;
+    private void RaiseOverweight(OverStatus st)
+    {
+        var severity = st.Level == OverLevel.Alarm ? Severity.Critical : Severity.Warning;
+        var code = $"OVERWEIGHT_{st.Level}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+        _openOver[code] = new DesiredAlarm(code, severity,
+            (st.Level == OverLevel.Alarm ? "زيادة وزن خطرة: " : "نزل أكثر من المطلوب: ") + string.Join("، ", st.Items.Select(i => i.Name)),
+            string.Join("، ", st.Items.Select(i => $"{i.Name}: +{i.Over:0.##} كغ")));
+        _overShown = st.Level; SyncAlarms();
+    }
     private void ShowOverweight(OverStatus st)
     {
         bool siren = _settings.GetBool("safety.siren");
-        if (_alarmWin is { IsLoaded: true }) { _alarmWin.Update(st, siren && st.Level == OverLevel.Alarm); return; }
-        var severity = st.Level == OverLevel.Alarm ? Severity.Critical : Severity.Warning;
-        _store.RecordNotificationEvent(new DesiredAlarm($"OVERWEIGHT_{st.Level}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", severity,
-            (st.Level == OverLevel.Alarm ? "زيادة وزن خطرة: " : "نزل أكثر من المطلوب: ") + string.Join("، ", st.Items.Select(i => i.Name)),
-            string.Join("، ", st.Items.Select(i => $"{i.Name}: +{i.Over:0.##} كغ"))));
-        UpdateBell();
+        if (_alarmWin is { IsLoaded: true }) { if (st.Level > _overShown) RaiseOverweight(st); _alarmWin.Update(st, siren && st.Level == OverLevel.Alarm); return; }
+        RaiseOverweight(st);
         System.Media.SystemSounds.Exclamation.Play();
-        _alarmWin = new OverweightAlarmWindow(_monitor!, st, siren && st.Level == OverLevel.Alarm) { Owner = this }; _alarmWin.Closed += (_, _) => _alarmWin = null; _alarmWin.Show();
+        var win = new OverweightAlarmWindow(_monitor!, st, siren && st.Level == OverLevel.Alarm) { Owner = this };
+        win.Closed += (_, _) =>
+        {
+            _alarmWin = null; _overClosedAt = DateTime.UtcNow;
+            if (!win.Acknowledged) return;   // closed with X: the alarm stays open and comes back
+            foreach (var code in _openOver.Keys.ToList()) _store.AcknowledgeNotification(code, SignedInUser);
+            _openOver.Clear(); SyncAlarms();
+        };
+        _alarmWin = win; win.Show();
+    }
+    private void ReopenUnacknowledgedOverweight()
+    {
+        if (_alarmWin is null && _monitor?.Over is { } over && _openOver.Count > 0 && DateTime.UtcNow - _overClosedAt > TimeSpan.FromSeconds(30)) ShowOverweight(over);
     }
     private async Task PauseOrResumeAsync()
     {
@@ -421,8 +445,9 @@ public partial class MainWindow : Window
         var ans = MessageBox.Show("سيتم تصفير الـPLC (إعادة البدء) وإلغاء الدورة/الطلبية الحالية في البرنامج.\nتأكد أن الخلاط والسير والأبواب متوقفة وآمنة.\n\nمتابعة؟",
             "إعادة البدء", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (ans != MessageBoxResult.Yes) return;
-        await RunCommandAsync("FULL_RESET");
-        _monitor.CancelOrder();
+        var reset = await _monitor.SendAsync("FULL_RESET");
+        if (reset is not null && reset.Outcome is CommandOutcome.Acknowledged or CommandOutcome.SentUnverified) _monitor.CancelOrder();
+        else if (MessageBox.Show(_monitor.CommandMessage + "\n\nلم يتأكد تصفير الـPLC. هل تلغي الطلبية في البرنامج رغم ذلك؟", "إعادة البدء", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) _monitor.CancelOrder();
         RefreshGrids();
     }
     private string StartFormPath => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(_dbPath) ?? ".", "start_form.json");
@@ -436,7 +461,7 @@ public partial class MainWindow : Window
         try
         {
             var selected = _store.GetSiloSlots().Where(x => x.Selected).Select(x => x.Silo).ToHashSet();
-            if (CementSiloRouting.Route(recipe, selected).Error is { } siloError) return (null, "", siloError + " — حدده من شاشة اختيار سيلوهات الإسمنت");
+            if (CementSiloRouting.Route(recipe, selected).Error is { } siloError) return (null, "", siloError);
             var cap = vm.DefaultCapacityM3;
             var (split, err) = OrderPlanner.Split(q, cap);
             if (split is null) return (null, "", err);
@@ -457,6 +482,7 @@ public partial class MainWindow : Window
         _startingFromForm = true;
         try
         {
+            if (monitor.OrderHeld is not null && monitor.Order is { Remaining: > 0 }) { await AskHeldBatchAsync(); return; }
             var ev = EvalStartForm(s, recipe);
             if (ev.Order is null) { MessageBox.Show(ev.Error, "بدء الإنتاج", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             _activeRecipe = recipe; monitor.IdleRecipe = recipe;
@@ -473,19 +499,49 @@ public partial class MainWindow : Window
         finally { _startingFromForm = false; }
     }
     private async Task AutoNextAsync() { if (_nextPrompt || _monitor is null) return; _nextPrompt = true; try { await _monitor.StartNextBatchAsync(); } finally { _nextPrompt = false; RefreshGrids(); } }
+    private string? _heldShown;
+    private bool ConfirmClose()
+    {
+        if (_monitor is not { BatchActive: true } || !_settings.GetBool("safety.confirm_close_during_batch")) return true;
+        var after = _settings.GetBool("safety.resume_after_restart") ? "ستُستعاد الطلبية عند فتح البرنامج." : "وقد تُسجَّل الخلطة مرتين وتضيع الطلبية.";
+        return MessageBox.Ask("هناك خلطة قيد الإنتاج. إغلاق البرنامج لا يوقف المجبل. " + after, "إغلاق أثناء الإنتاج", MessageBoxImage.Warning, "أغلق البرنامج", "ابقَ مفتوحاً") == MessageBoxResult.Yes;
+    }
+    private bool ConfirmRecovery()
+    {
+        if (_settings.GetBool("safety.require_control_actions") && !RequireControl()) return false;
+        if (!_settings.GetBool("safety.confirm_recovery_physical")) return true;
+        return MessageBox.Show("قبل إكمال الكميات: هل تأكدت بنفسك أن المجبل لم يُكمل هذه الخلطة وأن الخلاط والموازين لا تحوي المتبقي؟\n\nالإكمال الخاطئ يحمّل المواد مرتين.", "تأكيد فعلي", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+    private async Task AskHeldBatchAsync()
+    {
+        if (_monitor?.Order is not { } o || _monitor.OrderHeld is not { } why) return;
+        _heldShown = why;
+        var ans = MessageBox.Ask(why + "\n\nانظر إلى المجبل أولاً، ثم اختر.\n(يمكنك العودة إلى هذا السؤال بزر «بدء الإنتاج»)", "الخلطة " + (o.Started + 1) + " تنتظر قرارك", MessageBoxImage.Warning, "أعد المحاولة", "ألغِ الطلبية", "انتظر");
+        if (ans == MessageBoxResult.No) CancelOrderConfirmed();
+        else if (ans == MessageBoxResult.Yes) { var r = await _monitor.StartNextBatchAsync(); if (r is null || r.Outcome is not (CommandOutcome.Acknowledged or CommandOutcome.SentUnverified)) MessageBox.Show(_monitor.CommandMessage, "الخلطة التالية", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        RefreshGrids();
+    }
+    private void CancelOrderConfirmed()
+    {
+        if (_settings.GetBool("safety.confirm_cancel_order") && MessageBox.Show("سيُلغى ما تبقى من الطلبية. متأكد؟", "إلغاء الطلبية", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        _monitor?.CancelOrder();
+    }
     private bool _nextPrompt;
     private async Task PromptNextBatchAsync()
     {
         if (_monitor?.Order is not { } o || _nextPrompt) return; _nextPrompt = true;
         try
         {
-            var ans = MessageBox.Show($"اكتملت الخلطة {o.Completed} من {o.Split.Count}. بدء الخلطة {o.Started + 1}؟\n(سيُنزَّل وزن الوصفة ثم يُرسل طلب البدء)", "الخلطة التالية", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var ans = MessageBox.Ask($"اكتملت الخلطة {o.Completed} من {o.Split.Count}. هل أبدأ الخلطة {o.Started + 1}؟\n(سيُنزَّل وزن الوصفة ثم يُرسل طلب البدء)", "الخلطة التالية", MessageBoxImage.Question, "ابدأ الخلطة", "ألغِ الطلبية", "لاحقاً");
             if (ans == MessageBoxResult.Yes) { var r = await _monitor.StartNextBatchAsync(); if (r is null || r.Outcome is not (CommandOutcome.Acknowledged or CommandOutcome.SentUnverified)) MessageBox.Show(_monitor.CommandMessage, "الخلطة التالية", MessageBoxButton.OK, MessageBoxImage.Warning); }
-            else _monitor.CancelOrder();
+            else if (ans == MessageBoxResult.No) { CancelOrderConfirmed(); if (_monitor.Order is not null) _monitor.HoldNextBatch("أُجّلت الخلطة التالية."); }
+            else _monitor.HoldNextBatch("أُجّلت الخلطة التالية.");
         }
         finally { _nextPrompt = false; RefreshGrids(); }
     }
     private string? _alarmsSaved; private DateTime _alarmsSavedAt, _backupAgeAt; private int? _backupAge;
+    private List<DesiredAlarm> _lastPlcAlarms = new();
+    private static bool IsPlantAlarm(string code) => code.StartsWith("PLC_", StringComparison.Ordinal) && code != "PLC_CONNECTION_LOST" || code.StartsWith("HEALTH_", StringComparison.Ordinal) || code == "BATCH_NOT_FINISHING";
     private void SyncAlarms()
     {
         if (_last == null) _last = new PlantSnapshot(DateTimeOffset.UtcNow, false, "LIVE", ProductionPhase.Idle, 0, 0, 0, 0, 0, 0, "");
@@ -495,7 +551,10 @@ public partial class MainWindow : Window
             _backupAge, _settings.GetInt("notify.backup_age_days"), _last.Connected);
         var desired = AlarmRules.Evaluate(_last, ctx).Concat(SafetyAlarmRules.From(_monitor?.IsHeld == true, _monitor?.Health)).Concat(_monitor?.PlcFaults ?? Array.Empty<DesiredAlarm>()).Concat(_monitor?.OperatorAlarms ?? Array.Empty<DesiredAlarm>()).ToList();
         if (_settings.GetBool("mixer.bypass")) desired.RemoveAll(a => a.Code == "MIXER_UNVERIFIED");
-        desired.AddRange(FeatureAlarms()); AlertSound.Volume = _settings.GetInt("sound.volume") / 100.0;
+        desired.AddRange(FeatureAlarms()); desired.AddRange(_openOver.Values);
+        // A lost link does not cure a fault: keep the last known PLC alarms open (marked), instead of closing and re-raising them.
+        if (_last.Connected) _lastPlcAlarms = desired.Where(a => a.Severity == Severity.Critical && IsPlantAlarm(a.Code)).ToList();
+        else desired.AddRange(_lastPlcAlarms.Where(a => desired.All(d => d.Code != a.Code)).Select(a => a with { Message = "(آخر حالة معروفة قبل انقطاع الاتصال) " + a.Message })); AlertSound.Volume = _settings.GetInt("sound.volume") / 100.0;
         // Link lost while an order is in progress: the plant may keep running unsupervised -> critical (siren).
         if (!_last.Connected && _monitor?.Order is not null)
         {
@@ -509,7 +568,7 @@ public partial class MainWindow : Window
         if (save) { fresh = _store.SyncAlarms(desired); _alarmsSaved = signature; _alarmsSavedAt = DateTime.UtcNow; }
         if (_settings.GetBool("notify.enabled") && Enum.TryParse<Severity>(_settings.Get("notify.popup_min_severity"), out var min))
         {
-            foreach (var alarm in fresh.Where(a => a.Severity >= min).OrderByDescending(a => a.Severity)) ShowPersistentPopup(alarm);
+            foreach (var alarm in fresh.Where(a => a.Severity >= min && !a.Code.StartsWith("OVERWEIGHT_", StringComparison.Ordinal)).OrderByDescending(a => a.Severity)) ShowPersistentPopup(alarm);
         }
         var critical = desired.Where(a => a.Severity == Severity.Critical).OrderBy(a => a.Code).FirstOrDefault();
         if (critical is not null)
@@ -526,7 +585,7 @@ public partial class MainWindow : Window
     private void ShowPersistentPopup(DesiredAlarm alarm)
     {
         int seconds = alarm.Severity == Severity.Info ? _settings.GetInt("notify.info_popup_seconds") : _settings.GetInt("notify.warning_popup_seconds");
-        _popups.Show(alarm, canAcknowledge: true, () => { _store.AcknowledgeNotification(alarm.Code, Environment.UserName); UpdateBell(); },
+        _popups.Show(alarm, canAcknowledge: true, () => { _store.AcknowledgeNotification(alarm.Code, SignedInUser); UpdateBell(); },
             _settings.GetBool("notify.sound"), _settings.GetBool("notify.critical_siren"), seconds);
     }
     private void PublishOperational(DesiredAlarm notification, bool playSound = true)
@@ -613,11 +672,15 @@ public partial class MainWindow : Window
         _weightsAt = now;
     }
 
+    private DateTime _fastFailedAt;
     private async Task FastTickSafe()
     {
         if (_fastBusy || _monitor is null) return; _fastBusy = true;
         try { if (await _monitor.FastTickAsync()) { NoteWeights(); var p = _monitor.Snapshot; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); } }
-        catch { }
+        catch (Exception ex)
+        {
+            if (DateTime.UtcNow - _fastFailedAt > TimeSpan.FromMinutes(1)) { _fastFailedAt = DateTime.UtcNow; ApplicationFailureLog.Write("FAST_TICK", ex); PlcStatusText.Text = "   |   تعذّرت القراءة السريعة (راجع السجل)"; }
+        }
         finally { _fastBusy = false; }
     }
 
@@ -632,16 +695,20 @@ public partial class MainWindow : Window
             var p = _monitor?.Snapshot ?? _last!; _last = p; _runtime?.Tick(p.LitOutputs, p.Connected, DateTime.UtcNow);
             foreach (var notification in OperationalNotificationRules.EvaluateTransition(previous, p)) PublishOperational(notification);
             _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor?.Table); _production.SetHeld(_monitor?.IsHeld == true); _production.SetDischargeReady(_monitor?.DischargeReady == true); _production.SetStartBlock(_monitor?.StartBlockReason ?? "", _monitor?.PlcPrereqBlock is { Length: > 0 }); _production.SetRecoveryPending(_monitor?.PendingRecovery is not null);
-            if (_monitor?.PendingRecovery is { } pr && !ReferenceEquals(pr, _recoveryOffered) && p.Connected) { _recoveryOffered = pr; ShowRecovery(); }
+            if (_monitor?.PendingRecovery is { } pr && !ReferenceEquals(pr, _recoveryOffered) && p.Connected) { _recoveryOffered = pr; _ = Dispatcher.BeginInvoke(ShowRecovery); }
             ClockText.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             ModeText.Text = _settings.Get("plc.mode").ToUpperInvariant(); PlcStatusText.Text = "   |   PLC: " + (p.Connected ? "متصل (Fresh)" : "لا يردّ / غير متصل"); PortText.Text = _monitor?.ConnectionText ?? "—";
             if (++_tick % 4 == 0) SyncAlarms();
+            ReopenUnacknowledgedOverweight();
             if (_tick % 40 == 0) ScheduledBackupCheck();
             if (_monitor is { NextBatchDue: true } && !_nextPrompt)
             {
                 if (_settings.GetBool("production.auto_next_batch")) await AutoNextAsync();
-                else await PromptNextBatchAsync();
+                else _ = Dispatcher.BeginInvoke(async () => await PromptNextBatchAsync());
             }
+            if (_monitor?.OrderHeld is { } held && held != _heldShown && held != "أُجّلت الخلطة التالية." && p.Connected && !_nextPrompt)
+            { _heldShown = held; _ = Dispatcher.BeginInvoke(async () => await AskHeldBatchAsync()); }
+            if (_monitor?.OrderHeld is null) _heldShown = null;
             UpdateLinkBadge();
             if (AlertBar.Visibility == Visibility.Visible && DateTime.Now > _alertUntil) AlertBar.Visibility = Visibility.Collapsed;
         }

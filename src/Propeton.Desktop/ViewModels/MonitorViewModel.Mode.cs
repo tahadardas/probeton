@@ -22,6 +22,9 @@ public sealed partial class MonitorViewModel
         if (Fresh("IOTOMOD") && Fresh("SEMIOTO") && !On("IOTOMOD") && !On("SEMIOTO"))
             alarms.Add(new("PLC_MANUAL_MODE", Severity.Warning, "المجبل على الوضع اليدوي وليس الآلي", "المفتاح على اليدوي: الخرجات الآلية متوقفة. أعده إلى الآلي ليكمل الـPLC الصبّة."));
 
+        if (PanelRun && _panelRead && _panelBatch is null && _settings.GetBool("safety.guard_panel_runs"))
+            alarms.Add(new("PANEL_UNMONITORED", Severity.Warning, "خلطة من اللوحة دون مراقبة وزن", "لا توجد أوزان مطلوبة مقروءة من الـPLC، فلن يصدر تنبيه زيادة لهذه الخلطة."));
+
         if (DoneTags.All(Fresh))
         {
             _stuck.Observe(new(On("MABOSOK"), On("MCBOSOK"), On("MSBOSOK"), On("MKBOSOK"), _sm.State == BatchState.Ended, _sm.State == BatchState.Completed), DateTimeOffset.UtcNow, DischargeStuckAfter, DischargeStuckAfter + TimeSpan.FromSeconds(60));

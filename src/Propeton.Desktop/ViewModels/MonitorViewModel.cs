@@ -151,10 +151,13 @@ public sealed partial class MonitorViewModel : ViewModelBase
     /// </summary>
     public void Disconnect(bool keepRun = false)
     {
+        if (keepRun) SaveRunState();
         if (!keepRun) PersistRun(_recorder.AbortRun(DateTimeOffset.UtcNow, Math.Max(1, _settings.GetInt("plc.weight_divisor"))));
         else if (_recorder.Active) CommandMessage = "انقطع الاتصال أثناء الصبّة: المجبل يكمل وحده، وستُقرأ أوزان هذه الصبّة من الـPLC فور عودة الاتصال.";
         var l = _link; _link = null; _liveReader.Inner = null; _executor.Link = null; _connected = false; _weightCache = null; _slow.Clear();
+        Snapshot = Snapshot with { Connected = false }; Table = null; _lastLit = new HashSet<string>();   // never leave old numbers looking live
         if (l is not null) { Task.Run(async () => await l.DisposeAsync()).Wait(2500); try { _store.RecordConnectionEvent("DISCONNECT", ConnectionText); } catch { } }
+        SaveRunState();   // the file must agree with what was just recorded or aborted
         ConnectionText = "غير متصل"; QualityText = "غير متصل"; SetPhase(LinkPhase.Disconnected);
         RefreshCommandAvailability();
         Raise(nameof(LinkButtonText)); Raise(nameof(IsLinkOpen));
@@ -195,7 +198,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
             {
                 CommandOutcome.Acknowledged => "تم الأمر وأكّده الـPLC: " + r.Detail,
                 CommandOutcome.SentUnverified => r.Detail,
-                CommandOutcome.TimeoutUnknown => "نتيجة غير معروفة (لا تُعد الإرسال): " + PlcErrorTranslator.Short(r.Detail),
+                CommandOutcome.TimeoutUnknown => "نتيجة غير معروفة: " + PlcErrorTranslator.Short(r.Detail),
                 _ => "رُفض/فشل الأمر: " + PlcErrorTranslator.Short(r.Detail)
             };
             return r;
@@ -227,6 +230,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
         public RecipeForm? CurrentBatch; public int CurrentNo;
         public int RowId; public RecipeForm Recipe = null!; public ProductionOrder Order = null!; public BatchSplit Split = null!;
         public int Started; public int Completed; public bool SawNonIdle;
+        /// <summary>Why the next START is waiting for the operator (failed/unknown start, or deferred). While set nothing is sent by itself.</summary>
+        public string? Held;
         /// <summary>Batches the PLC runs for the current START (D31 = SANAPER). Started already counts all of them; CurrentNo is the first one.</summary>
         public int RunCycles = 1;
         /// <summary>Batch that stopped before finishing; while set, the next batch is NOT offered (its missing part must be decided first).</summary>
@@ -235,6 +240,10 @@ public sealed partial class MonitorViewModel : ViewModelBase
     }
     public ActiveOrder? Order { get; private set; }
     public bool NextBatchDue { get; private set; }
+    public string? OrderHeld => Order?.Held;
+    /// <summary>The operator said "not now": nothing starts until they ask for it.</summary>
+    public void HoldNextBatch(string reason) { if (Order is { } o) { o.Held = reason; NextBatchDue = false; } }
+    private void LatchStart(ActiveOrder o, string reason) { if (_settings.GetBool("safety.lock_unresolved_start")) o.Held = reason; }
     public IReadOnlyList<string> LastRecipeLines { get; private set; } = Array.Empty<string>();
 
     /// <summary>Starts a customer order: m³ → equal batches, saved with customer data, first batch downloaded + started.</summary>
@@ -322,6 +331,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         if (_sm.State != BatchState.Idle) return (false, "PLC ليس خاملاً (هناك صبّة/حالة نشطة)؛ لا تُرسل الأزمنة أثناء الإنتاج.", none);
         var (words, err) = PlcTimeSync.BuildWords(_settings);
         if (words is null) return (false, "قيمة غير صالحة: " + err, none);
+        if (_settings.GetBool("safety.auth_plc_times") && !await AuthorizedAsync()) return (false, "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُرسل شيء.", none);
         Dictionary<int, ushort> cur;
         try { cur = await PlcTimeSync.ReadEverythingAsync(_link); }
         catch (Exception ex) when (ex is HostLinkException or TimeoutException or InvalidOperationException or IOException)
@@ -346,21 +356,32 @@ public sealed partial class MonitorViewModel : ViewModelBase
         var blockers = PlcFaults.Where(a => a.Severity == Severity.Critical || a.Code is "PLC_GAGR1DH" or "PLC_GCMDH" or "PLC_GSUDH" or "PLC_GKTDH").ToList();
         if (blockers.Count > 0)
         { CommandMessage = "لم يُرسل شيء — عطل قائم في الـPLC: " + string.Join(" • ", blockers.Select(a => a.Title)); return null; }
-        NextBatchDue = false; ResetStages();
+        if (BlockedByUnsaved) { RetryUnsaved(true); if (BlockedByUnsaved) { CommandMessage = "لم يُرسل شيء: سجل خلطة سابقة لم يُحفظ بعد (قاعدة البيانات)."; return null; } }
+        if (_redirectSet)
+        {
+            if (!await CementRedirect.ClearAsync(_link)) { CommandMessage = "لم يُرسل شيء: تعذّر إلغاء تحويل السيلو السابق في الـPLC."; LatchStart(o, CommandMessage); return null; }
+            _redirectSet = false;
+        }
+        o.Held = null; NextBatchDue = false; ResetStages();
         int k = o.Started + 1;
         // Multi-cycle: one START makes up to N batches inside the PLC (D31 = N); the ladder counts 1..N itself and only the last one ends the run.
         bool multi = _settings.GetBool("production.multi_cycle");
         int cycles = multi ? Math.Clamp(Math.Min(o.Remaining, _settings.GetInt("production.max_cycles_per_run")), 1, 99) : 1;
         var (bform, words, err) = PlanFor(o.Recipe, o.Split.VolumeM3, (o.RowId % 300) * 100 + k, multi ? cycles : null, ExtraWaterPerBatch(o.Order.ExtraWaterKg, o.Split.Count));
         o.CurrentBatch = bform; o.CurrentNo = k; o.RunCycles = cycles;
-        if (words is null) { CommandMessage = "خطة الوصفة مرفوضة: " + err; _store.UpdateLiveBatch(o.RowId, "RECIPE_PLAN_REJECTED", null, null, err); return null; }
+        if (words is null) { CommandMessage = "خطة الوصفة مرفوضة: " + err; LatchStart(o, CommandMessage); _store.UpdateLiveBatch(o.RowId, "RECIPE_PLAN_REJECTED", null, null, err); return null; }
         var d = await RecipeDownloader.RunAsync(_link, words);
         LastRecipeLines = d.Lines;
-        if (!d.Ok) { CommandMessage = "تنزيل الوصفة فشل: " + d.Detail + " — لم يُرسل طلب البدء."; _store.UpdateLiveBatch(o.RowId, "RECIPE_DOWNLOAD_FAILED", null, null, d.Detail); return null; }
+        if (!d.Ok) { CommandMessage = "تنزيل الوصفة فشل: " + d.Detail + " — لم يُرسل طلب البدء."; LatchStart(o, CommandMessage); _store.UpdateLiveBatch(o.RowId, "RECIPE_DOWNLOAD_FAILED", null, null, d.Detail); return null; }
+        // The ladder's run totals as they are before this START: the report counts from here, not from the first poll after it.
+        var before = cycles > 1 ? await _liveReader.ReadAsync(StageMap.AllTopTags.ToArray()) : new Dictionary<string, TagValue>();
+        _recorder.Prime(before.Where(t => t.Value.Quality == SignalQuality.Fresh).ToDictionary(t => t.Key, t => t.Value.Value));
         var r = await SendAsync("START_REQUEST");
         string status = r?.Outcome switch { CommandOutcome.Acknowledged => "RUNNING", CommandOutcome.TimeoutUnknown => "START_UNKNOWN_RECONCILE", CommandOutcome.SentUnverified => "START_SENT", null => "NOT_SENT", _ => "START_REJECTED" };
         _store.UpdateLiveBatch(o.RowId, status, r?.CorrelationId, r?.Outcome.ToString(), cycles > 1 ? $"batches {k}-{k + cycles - 1}/{o.Split.Count} (one start, D31={cycles})" : $"batch {k}/{o.Split.Count}");
         if (r?.Outcome is CommandOutcome.Acknowledged or CommandOutcome.SentUnverified) { o.Started = k + cycles - 1; o.SawNonIdle = false; _store.SetLiveBatchesStarted(o.RowId, o.Started); }
+        else LatchStart(o, "لم يتأكد بدء الخلطة " + k + ": " + CommandMessage);
+        SaveRunState();
         if (o.Remaining == 0 && r?.Outcome == CommandOutcome.Acknowledged) _store.UpdateLiveBatch(o.RowId, "ALL_BATCHES_STARTED", null, null, null);
         return r;
     }
@@ -374,10 +395,13 @@ public sealed partial class MonitorViewModel : ViewModelBase
     public void RestoreRecovery()
     {
         if (Recovery is null) return;
+        RetryUnsaved(true);
+        RestoreRunState();
         if (Recovery.Load(Recovery.InflightPath) is { } cp)
         {
             var rec = cp with { Status = cp.Status.EndsWith("_MULTI", StringComparison.Ordinal) ? "INCOMPLETE_CRASH_MULTI" : "INCOMPLETE_CRASH", EndedUtc = File.GetLastWriteTimeUtc(Recovery.InflightPath) };
-            try { rec = rec with { DbId = _store.SaveConsumption(rec) }; } catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
+            try { rec = rec with { DbId = _store.SaveConsumption(rec) }; }
+            catch (Exception ex) { Recovery.Save(Recovery.UnsavedPath(rec), rec); Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("RESTORE_RECOVERY", ex); }
             Recovery.Delete(Recovery.InflightPath);
             if (BatchRecovery.Plan(rec, out _) is not null) { PendingRecovery = rec; try { Recovery.Save(Recovery.PendingPath, rec); } catch (IOException) { } }
         }
@@ -398,9 +422,15 @@ public sealed partial class MonitorViewModel : ViewModelBase
     /// Re-activates the interrupted batch with the quantities the technician approved (absolute kg, already reviewed/edited by him).
     /// Same safeguards as a normal start: engineer authorization, fresh link, PLC idle, write+readback of the recipe words, START sent once.
     /// </summary>
+    /// <summary>Screen hook: permission check and the operator's physical confirmation before any remaining quantity is sent.</summary>
+    public Func<bool>? ConfirmRecovery { get; set; }
+    /// <summary>A batch is being tracked right now.</summary>
+    public bool BatchActive => _recorder.Active;
+
     public async Task<CommandReceipt?> StartRecoveryAsync(RecoveryPlan plan, IReadOnlyDictionary<string, decimal> approved, string technician)
     {
         if (string.IsNullOrWhiteSpace(technician)) { CommandMessage = "اسم الفني مطلوب للاعتماد."; return null; }
+        if (ConfirmRecovery is not null && !ConfirmRecovery()) { CommandMessage = "لم يُعتمد الإكمال؛ لم يُرسل شيء."; return null; }
         if (!await AuthorizedAsync()) { CommandMessage = "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُنشأ شيء."; return null; }
         if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية Fresh من الـPLC؛ لم يبدأ شيء."; return null; }
         if (_sm.State != BatchState.Idle) { CommandMessage = "PLC ليس خاملاً: أعد المجبل إلى الحالة الخاملة من لوحة الـPLC أولاً."; return null; }
@@ -420,7 +450,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
             o = Order = new ActiveOrder { RowId = row, Recipe = batch, Order = po, Split = new BatchSplit(1, src.VolumeM3) };
             _liveBatchRowId = row; k = 1;
         }
-        var (words, werr) = RecipeDownloadPlan.Build(batch, (o.RowId % 300) * 100 + k, RecipeDownloadPlan.ParamsFrom(_settings), _catalog);
+        var (words, werr) = RecipeDownloadPlan.Build(batch, (o.RowId % 300) * 100 + k, RecipeDownloadPlan.ParamsFrom(_settings, 1), _catalog);
         if (words is null) { CommandMessage = "خطة الوصفة مرفوضة: " + werr; return null; }
         NextBatchDue = false; ResetStages(); o.CurrentBatch = batch; o.CurrentNo = k; o.RunCycles = 1;
         var d = await RecipeDownloader.RunAsync(_link, words);
@@ -443,7 +473,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     public void CancelOrder()
     {
         if (Order is { } o) _store.UpdateLiveBatch(o.RowId, "OPERATOR_CANCELLED", null, null, $"started={o.Started}; completed={o.Completed}");
-        Order = null; NextBatchDue = false; _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _loadingSeen = 0; _orderStart = _orderEnd = null;
+        Order = null; SaveRunState(); _checkResumedRun = false; NextBatchDue = false; _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _loadingSeen = 0; _orderStart = _orderEnd = null;
     }
 
     public void BindBatch(int? batchId) => _batchId = batchId;
@@ -489,16 +519,17 @@ public sealed partial class MonitorViewModel : ViewModelBase
         _held = _connected && (s.HoldWord != 0 || s.MPlcBek);
         RefreshCommandAvailability();
         if (_link is not null && Phase != LinkPhase.Connecting) SetPhase(_connected ? LinkPhase.Connected : LinkPhase.Failed);
+        RetryUnsaved();
         if (Order is { } od)
         {
-            if (_sm.State != BatchState.Idle) od.SawNonIdle = true;
+            if (_sm.State is not BatchState.Idle and not BatchState.UnknownUntilReconciled) od.SawNonIdle = true;
             if (_sm.State is BatchState.StartRequested or BatchState.Started or BatchState.Running or BatchState.Waiting
                 && od.CurrentNo == od.Started + 1)
             {
-                od.Started = od.CurrentNo + od.RunCycles - 1; _store.SetLiveBatchesStarted(od.RowId, od.Started);
+                od.Held = null; od.Started = od.CurrentNo + od.RunCycles - 1; _store.SetLiveBatchesStarted(od.RowId, od.Started);
                 _store.UpdateLiveBatch(od.RowId, "RUNNING_RECONCILED", null, null, $"batch {od.CurrentNo}/{od.Split.Count}");
             }
-            NextBatchDue = od.Remaining > 0 && od.SawNonIdle && _sm.State == BatchState.Idle && _connected && od.Interrupted is null;
+            NextBatchDue = od.Remaining > 0 && od.SawNonIdle && _sm.State == BatchState.Idle && _connected && od.Interrupted is null && od.Held is null && !BlockedByUnsaved;
             // Auto-next: when the PLC has finished the batch (Discharged/Ended/Completed) and more batches remain, reset it by itself after a short settle time.
             bool finished = _sm.State is BatchState.Discharged or BatchState.Ended or BatchState.Completed;
             // Same trigger for "next batch" and for the END of the order: the ladder keeps the incline belt (MBESLST) and the finished flags
@@ -525,7 +556,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     private WeightScale? _scale;
     // ---- overweight protection + pause/resume (named commands only: HOLD_REQUEST D577=1, HOLD_RELEASE_REQUEST D581=1) ----
     private readonly OverweightGuard _guard = new();
-    private IReadOnlySet<string> _lastLit = new HashSet<string>();
+    private IReadOnlySet<string> _lastLit = new HashSet<string>(); private long _outputReads;
     private bool _held, _pauseBusy;
     /// <summary>True while the PLC itself reports a hold (MURTBEK D577 != 0 or MPLCBEK 59.03). Read back from the PLC, not remembered by the program.</summary>
     public bool IsHeld => _held;
@@ -650,10 +681,14 @@ public sealed partial class MonitorViewModel : ViewModelBase
             var r = await SendAsync("HOLD_REQUEST", interactive);
             bool sent = r?.Outcome is CommandOutcome.Acknowledged or CommandOutcome.SentUnverified or CommandOutcome.TimeoutUnknown;
             if (!sent) return LastPause = new(false, "لم يُرسل طلب الانتظار: " + CommandMessage, Array.Empty<string>());
+            long before = _outputReads;
             await Task.Delay(1600);
-            var still = _lastLit.Where(IsLoadingOutput).OrderBy(x => x).ToList();
+            if (_outputReads == before && _link is not null && await _pollGate.WaitAsync(4000)) { try { await RefreshAsync(); } finally { _pollGate.Release(); } }
+            // "not in the lit list" proves nothing unless the outputs were read again AFTER the request.
+            bool verified = _connected && _outputReads > before;
+            var still = verified ? _lastLit.Where(IsLoadingOutput).OrderBy(x => x).ToList() : new List<string> { "غير مؤكد — لم تُقرأ الخرجات بعد الطلب" };
             string msg = (r!.Outcome == CommandOutcome.TimeoutUnknown ? "طلب الانتظار: نتيجة غير معروفة (لم يُعد الإرسال). " : "أُرسل طلب الانتظار (D577=1). ")
-                + (still.Count == 0 ? "خرجات التحميل مطفأة في الـPLC." : "تحذير: ما زالت هذه الخرجات تعمل: " + string.Join("، ", still) + " — استعمل زر الطوارئ الفعلي إن استمر التحميل.");
+                + (!verified ? "تعذّر التحقق من إيقاف التحميل (لا قراءة بعد الطلب): راقب المجبل واستعمل زر الطوارئ الفعلي." : still.Count == 0 ? "خرجات التحميل مطفأة في الـPLC." : "تحذير: ما زالت هذه الخرجات تعمل: " + string.Join("، ", still) + " — استعمل زر الطوارئ الفعلي إن استمر التحميل.");
             return LastPause = new(true, msg + " [" + reason + "]", still);
         }
         finally { _pauseBusy = false; }
@@ -666,6 +701,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         if (r is null || r.Outcome is not (CommandOutcome.Acknowledged or CommandOutcome.SentUnverified)) return CommandMessage;
         await Task.Delay(1600);
         _guard.Acknowledge(); Over = null;
+        if (!_connected) return "أُرسل طلب المتابعة، لكن لا قراءة من الـPLC للتأكد — راجع اللوحة.";
         return _held ? "أُرسل طلب المتابعة لكن الـPLC ما زال في وضع الانتظار — راجع اللوحة." : "عاد الـPLC من الانتظار ويتابع الخلطة من حيث توقفت.";
     }
 
@@ -697,9 +733,35 @@ public sealed partial class MonitorViewModel : ViewModelBase
     }
     public event Action<ConsumptionRecord>? BatchRecorded;
     public ConsumptionRecord? LastConsumption { get; private set; }
+    /// <summary>A batch this program started is not finished yet; any other run comes from the PLC panel.</summary>
+    private bool ProgramRun => Order is { CurrentBatch: not null } o && o.Started > o.Completed;
+    private bool PanelRun => !ProgramRun && _sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting;
+    // The weights the PLC itself is working to (D16..D28): the only targets a panel run has.
+    private static readonly string[] TargetTags = { "SAG1IST", "SAG2IST", "SAG3IST", "SAG4IST", "SCM1IST", "SCM2IST", "SCM3IST", "SCM4IST", "SSU1IST", "SKT1IST" };
+    private RecipeForm? _panelBatch;
+    private bool _panelRead;
+    private RecipeForm? PanelTargets(IReadOnlyDictionary<string, TagValue> live)
+    {
+        if (!TargetTags.All(t => live.TryGetValue(t, out var v) && v.Quality == SignalQuality.Fresh)) return _panelBatch;
+        _panelRead = true;
+        var p = RecipeDownloadPlan.ParamsFrom(_settings);
+        decimal Kg(string tag)
+        {
+            var kind = WeightScale.KindOf(tag.Replace("SAG", "AG").Replace("SCM", "CM").Replace("SSU", "SU").Replace("SKT", "KT"));
+            decimal units = live[tag].Value;
+            return p.Gains is { } g && g.ToUnits(kind, 1000) is not null ? g.ToKg(kind, units) : units / Math.Max(1, p.Scale);
+        }
+        var kg = TargetTags.Select(Kg).ToArray();
+        return kg.All(x => x == 0) ? null : new RecipeForm(0, 0, "لوحة", "لوحة", kg[..4], kg[4..8], kg[8], 0, kg[9]);
+    }
+    private void BuildGuardTargets(IReadOnlyDictionary<string, TagValue> live)
+    {
+        if (!PanelRun || !_settings.GetBool("safety.guard_panel_runs")) { _panelBatch = null; _panelRead = false; return; }
+        _panelBatch = PanelTargets(live);
+    }
     private BatchContext? CurrentContext()
     {
-        var o = Order; if (o?.CurrentBatch is not { } b) return null;
+        var o = Order; if (!ProgramRun || o?.CurrentBatch is not { } b) return null;   // a panel run is never booked to an old order
         return new BatchContext(o.RowId, o.CurrentNo, (o.Recipe.Code + " " + o.Recipe.Name).Trim(), o.Split.VolumeM3, o.Order.Customer, o.Order.Site, o.Order.Truck, o.Order.Driver, o.Order.OrderNo, b.AggregatesKg, b.CementKg, b.WaterKg, b.AdditiveKg, o.RunCycles);
     }
     /// <summary>Number of batches and first batch number of the run announced by the last <see cref="BatchRecorded"/> (cycles &gt; 1 = a multi-cycle run, announced once).</summary>
@@ -740,12 +802,31 @@ public sealed partial class MonitorViewModel : ViewModelBase
         }
     }
 
+    private bool _unsaved; private long _unsavedTriedAt;
+    /// <summary>True while a finished batch exists only in a file.</summary>
+    public bool HasUnsavedConsumption => _unsaved;
+    private bool BlockedByUnsaved => _unsaved && _settings.GetBool("safety.hold_next_until_saved");
+    private void RetryUnsaved(bool now = false)
+    {
+        if (Recovery is null || (!now && (!_unsaved || Environment.TickCount64 - _unsavedTriedAt < 10_000))) return;
+        _unsavedTriedAt = Environment.TickCount64;
+        foreach (var f in Recovery.Unsaved) if (Recovery.Load(f) is { } r) Persist(r);
+        _unsaved = Recovery.Unsaved.Count > 0;
+    }
     private void Persist(ConsumptionRecord? rec, bool announce = true)
     {
         if (rec is null) return;
         try
         {
-            int id = _store.SaveConsumption(rec); LastConsumption = rec with { DbId = id };
+            int id;
+            try { id = _store.SaveConsumption(rec); }
+            catch (Exception ex) when (Recovery is not null)
+            {
+                Recovery.Save(Recovery.UnsavedPath(rec), rec);   // nothing is lost: retried until the database accepts it
+                _unsaved = true; CommandMessage = "تعذر حفظ استهلاك الصبّة " + rec.BatchNo + " (حُفظ في ملف وسيُعاد المحاولة): " + ex.Message;
+                return;
+            }
+            Recovery?.Delete(Recovery.UnsavedPath(rec)); LastConsumption = rec with { DbId = id };
             if (Order is { } o && rec.LiveBatchId == o.RowId)
             {
                 foreach (var it in rec.Items) if (ProductionTable.KeyOf(it) is { } k) _orderDone[k] = (_orderDone.TryGetValue(k, out var x) ? x : 0) + it.ActualKg;
@@ -809,6 +890,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     private ProductionTable BuildTable(IReadOnlyDictionary<string, TagValue> live, int div)
     {
         var ws = _scale ?? WeightScale.Legacy(div);
+        BuildGuardTargets(live);
         decimal W(string tag) => live.TryGetValue(tag, out var v) && v.Quality == SignalQuality.Fresh ? ws.ToKg(WeightScale.KindOf(tag), Math.Max(0, (int)(short)(ushort)v.Value)) : 0;
         bool On(string bit) => live.TryGetValue(bit, out var v) && v.Quality == SignalQuality.Fresh && v.Value != 0;
         // Live net of the item being weighed now = scale reading - tare (ladder: AGnOLC = AGR1LCR - AG1DARA); final *OLC is used once the item is done.
@@ -827,7 +909,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         bool stale = _sm.State is BatchState.StartRequested or BatchState.Started && !anyOut && m.Values.Any(v => v > 0);
         var o = Order; double sec = _orderBatches.Sum(b => b.Seconds);
         decimal rate = sec > 0 ? Math.Round(_orderBatches.Sum(b => b.M3) / (decimal)(sec / 3600.0), 2) : 0;
-        if (o is not null)
+        if (o is not null && !PanelRun)
         {
             // Multi-cycle run: the counter follows the PLC's own cycle counter (1,2,3…) and the cumulative column follows the ladder's run totals.
             int cur = o.CurrentNo; IReadOnlyDictionary<string, decimal> cum = _orderDone; bool addLive = _recorder.Active;
@@ -841,7 +923,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
             var scy = _scaleCyc is null || _sm.State == BatchState.Idle ? null : _scaleCyc.Select(c => c <= 0 ? 0 : o.CurrentNo + Math.Min(c, Math.Max(1, o.RunCycles)) - 1).ToArray();
             return ProductionTable.Build(o.CurrentBatch, o.Split.VolumeM3, o.Order.QuantityM3, cur, o.Split.Count, true, m, cum, addLive, rate) with { ProducedM3 = Math.Min(produced, o.Order.QuantityM3), MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = scy };
         }
-        return ProductionTable.Build(IdleRecipe, 1, 1, 0, 1, false, m, _orderDone, _recorder.Active, 0) with { MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = _sm.State == BatchState.Idle ? null : _scaleCyc };
+        return ProductionTable.Build(_panelBatch ?? IdleRecipe, 1, 1, 0, 1, false, m, _orderDone, _recorder.Active, 0) with { MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = _sm.State == BatchState.Idle ? null : _scaleCyc };
     }
 
     private CompInfo? _comp;
@@ -890,32 +972,59 @@ public sealed partial class MonitorViewModel : ViewModelBase
     }
 
     /// <summary>The operator picked another silo. During a run the PLC is told to draw from it (continues where it stopped); the selection is saved so the next batches use it too.</summary>
+    private bool _switching, _redirectSet;
     public async Task<(bool Ok, string Message)> SwitchCementSiloAsync(int silo)
     {
+        if (_switching) return (false, "هناك تحويل قيد التنفيذ؛ انتظر نتيجته.");
+        _switching = true;
+        try { return await SwitchCoreAsync(silo); }
+        finally { _switching = false; }
+    }
+    private async Task<(bool Ok, string Message)> SwitchCoreAsync(int silo)
+    {
         if (silo is < 1 or > 4) return (false, "سايلو غير صالح");
-        bool running = _sm.State is not (BatchState.Idle or BatchState.UnknownUntilReconciled) || Order?.CurrentBatch is not null;
+        bool running = _sm.State is not (BatchState.Idle or BatchState.UnknownUntilReconciled);
         if (_link is not null && _connected && running)
         {
             if (!await AuthorizedAsync()) return (false, "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُرسل شيء.");
             var (ok, detail) = await CementRedirect.RunAsync(_link, silo);
             try { _store.RecordConnectionEvent(ok ? "SILO_SWITCH" : "SILO_SWITCH_FAILED", $"سايلو {silo}: {detail}"); } catch { }
-            if (!ok) return (false, CommandMessage = "لم يتم التحويل: " + detail);
+            if (!ok)
+            {
+                _redirectSet = true;   // some words may have been written
+                var actual = await CementRedirect.DescribeAsync(_link);
+                return (false, CommandMessage = "لم يتأكد التحويل: " + detail + " — " + (actual ?? "حالة الـPLC غير معروفة: راجع اللوحة."));
+            }
+            _redirectSet = true;
+            if (_recorder.Active)
+            {
+                bool booked = false;
+                try
+                {
+                    var w = await _liveReader.ReadAsync(new[] { "CMLCR", "DARACM1" });
+                    if (w["CMLCR"].Quality == SignalQuality.Fresh && w["DARACM1"].Quality == SignalQuality.Fresh)
+                        booked = _recorder.Redirect(silo, (short)(ushort)w["CMLCR"].Value - (short)(ushort)w["DARACM1"].Value);
+                }
+                catch (Exception ex) when (ex is HostLinkException or TimeoutException or IOException or InvalidOperationException) { }
+                if (!booked) try { _store.RecordConnectionEvent("SILO_SPLIT_UNKNOWN", $"حُوّل إلى سايلو {silo} دون قراءة وزن لحظة التحويل"); } catch { }
+            }
         }
         else if (running) return (false, "لا يوجد اتصال حي بالـPLC؛ لم يتم التحويل.");
-        for (int i = 1; i <= 4; i++) _store.SetSiloSelected(i, i == silo);
+        _store.SelectSilo(silo);   // one transaction: never none or two selected
         _cementFlow.Reset();
         return (true, CommandMessage = running ? $"حُوّل سحب الإسمنت إلى سايلو {silo}؛ يتابع الوزن من حيث توقف." : $"اختير سايلو {silo} للصبّات القادمة.");
     }
 
     private long _guardAt;
     /// <summary>Overweight guard: runs from the full poll and from the fast weights poll; samples closer than 200 ms are ignored so "two consecutive samples" keeps its meaning.</summary>
-    private void EvaluateGuard(ProductionTable tb, IReadOnlySet<string> lit, bool throttle = false)
+    private void EvaluateGuard(ProductionTable tb, IReadOnlySet<string> lit, bool fresh, bool throttle = false)
     {
+        if (!fresh) return;   // an unread scale is not «0 kg»: keep the last judgement
         if (throttle) { long now = Environment.TickCount64; if (now - _guardAt < 200) return; _guardAt = now; }
-            _guard.PauseOver = _settings.GetInt("safety.pause_over_kg"); _guard.AlarmOver = _settings.GetInt("safety.alarm_over_kg");
+            _guard.PauseOver = _settings.GetInt("safety.pause_over_kg"); _guard.AlarmOver = _settings.GetInt("safety.alarm_over_kg"); _guard.RealarmOnEscalation = _settings.GetBool("safety.realarm_on_escalation");
             _guard.ToleranceKg = k => _settings.GetInt(OverweightGuard.ToleranceSetting(k));
-            // Only batches started from this program have known targets; a batch started from the PLC panel has none, so the guard stays off for it.
-            bool active = Order?.CurrentBatch is not null && _sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting;
+            // Program batches use the recipe; a panel run is compared with the weights the PLC itself holds.
+            bool active = (ProgramRun || _panelBatch is not null) && _sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting;
             var st = _guard.Evaluate(active, tb.Rows.Select(r => new OverInput(r.Key, r.Name, r.Required, r.Measured, true)).ToList(), lit);
             Over = st.Level == OverLevel.None ? null : st;
             if (st.Escalated && st.Level != OverLevel.None)
@@ -944,7 +1053,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         decimal progress = _sm.State switch { BatchState.StartRequested => 5, BatchState.Started => 10, BatchState.Running or BatchState.Waiting => 50, BatchState.Discharged => 85, BatchState.Ended or BatchState.Completed => 100, _ => 0 };
         // Live outputs + measured weights in one read (guard + serialised link; read-only).
         IReadOnlyDictionary<string, TagValue> live = _connected
-            ? await ReadStatusAsync(StageMap.AllBits.Concat(StageMap.AllWeightTags).Concat(WantHealth ? PlantLayout.Tags : Array.Empty<string>()).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(CementStock.LevelTags).Concat(StageMap.AllBits).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).Concat(SonagTags).Distinct().ToArray())
+            ? await ReadStatusAsync(StageMap.AllBits.Concat(PanelTags()).Concat(ResumeTags()).Concat(StageMap.AllWeightTags).Concat(WantHealth ? PlantLayout.Tags : Array.Empty<string>()).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(CementStock.LevelTags).Concat(StageMap.AllBits).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).Concat(SonagTags).Distinct().ToArray())
             : new Dictionary<string, TagValue>();
         var lit = _connected ? UpdateStages(live) : new HashSet<string>();
         EvaluatePrereq(live); EvaluateOperatorNotices(live); EvaluateDischarge(live); EvaluateFaults(live, lit);
@@ -955,9 +1064,12 @@ public sealed partial class MonitorViewModel : ViewModelBase
         if (_connected && WantHealth) Health = _health.Evaluate(live, DiagnosticsActive ? await ReadAnalogAsync() : null, DateTimeOffset.UtcNow);
         else if (!_connected) Health = null;
         Table = BuildTable(live, div); _lastLit = lit;
-        if (_connected && Table is { } tb) EvaluateGuard(tb, lit);
+        if (_connected && StageMap.AllBits.Where(IsLoadingOutput).All(n => live.TryGetValue(n, out var q) && q.Quality == SignalQuality.Fresh)) _outputReads++;
+        if (_connected && Table is { } tb) EvaluateGuard(tb, lit, WeightsFresh(live));
         if (_connected) WatchCement(lit, ComputeWeights(live, div).Cem);
+        VerifyResumedRun(live, div);
         if (_connected) PersistRun(_recorder.ObserveRun(_sm.State, live, DateTimeOffset.UtcNow, CurrentContext, div));
+        SaveRunState();
         if (_connected && Recovery is not null && _recorder.Active && (DateTimeOffset.UtcNow - _lastCheckpoint).TotalSeconds >= 3)
         {
             _lastCheckpoint = DateTimeOffset.UtcNow;
@@ -994,6 +1106,9 @@ public sealed partial class MonitorViewModel : ViewModelBase
     // ---- multi-cycle run progress (read-only): cycle counter MXPER and the ladder's run totals *TOP, converted to kg ----
     private readonly Dictionary<string, decimal> _topKg = new(); private int _mxper;
     private int[]? _scaleCyc;
+    private static bool WeightsFresh(IReadOnlyDictionary<string, TagValue> live) => StageMap.AllWeightTags.All(n => !live.TryGetValue(n, out var v) || v.Quality == SignalQuality.Fresh);
+    private IEnumerable<string> ResumeTags() => _checkResumedRun ? new[] { "SURTNO" } : Array.Empty<string>();
+    private IEnumerable<string> PanelTags() => PanelRun ? TargetTags : Array.Empty<string>();
     private IEnumerable<string> MultiRunTags() => Order is { RunCycles: > 1 } && _sm.State != BatchState.Idle ? StageMap.AllTopTags.Append(StageMap.CycleTag) : Array.Empty<string>();
     private void UpdateRunProgress(IReadOnlyDictionary<string, TagValue> live)
     {
@@ -1044,7 +1159,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     {
         int div = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
         var w = ComputeWeights(live, div); var lit = FastLit(live);
-        Table = BuildTable(live, div); EvaluateGuard(Table, lit, true); WatchCement(lit, w.Cem);
+        Table = BuildTable(live, div); EvaluateGuard(Table, lit, WeightsFresh(live), true); WatchCement(lit, w.Cem);
         if (Snapshot is not null) Snapshot = Snapshot with { TimestampUtc = DateTimeOffset.UtcNow, AggregateKg = w.Agg, CementKg = w.Cem, WaterKg = w.Wat, AdditiveGrams = w.AddG };
     }
 
@@ -1067,7 +1182,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     private readonly Dictionary<string, TagValue> _slow = new(StringComparer.OrdinalIgnoreCase); private int _pass;
     private async Task<IReadOnlyDictionary<string, TagValue>> ReadStatusAsync(string[] names)
     {
-        var fast = StageMap.AllBits.Concat(StageMap.AllWeightTags).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var fast = StageMap.AllBits.Concat(StageMap.AllWeightTags).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(PanelTags()).Concat(ResumeTags()).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var slow = names.Where(n => !fast.Contains(n)).ToArray();
         bool all = DiagnosticsActive || _pass++ % 3 == 0 || !slow.All(_slow.ContainsKey);
         var read = await ReadWithFreshWeightsAsync(all ? names : names.Where(fast.Contains).ToArray());

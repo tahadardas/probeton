@@ -39,7 +39,7 @@ public static class CommandTests
             var dup = await co.RequestAsync(eng, "START_REQUEST", "k-start-1");
             check(dup.WasDuplicate && store.Count("command_attempts") == 1, "Commands: same idempotency key is never re-sent");
             var wrongState = await co.RequestAsync(eng, "START_REQUEST", "k-start-2");
-            check(wrongState.Outcome == CommandOutcome.Rejected && wrongState.Detail.Contains("not allowed in state"), "Commands: start rejected when a batch is already running");
+            check(wrongState.Outcome == CommandOutcome.Rejected && wrongState.Detail.Contains("لا يمكن تنفيذ هذا الأمر"), "Commands: start rejected when a batch is already running");
             check((await co.RequestAsync(viewer, "RESET_NEXT_REQUEST", "k-viewer")).Outcome == CommandOutcome.Rejected, "Commands: viewer role cannot send commands");
             check((await co.RequestAsync(eng, "MIXER_START", "k-mixer")).Detail.Contains("out of service"), "Commands: mixer start refused");
             check((await co.RequestAsync(eng, "HOLD_REQUEST", "k-hold")).Detail.Contains("no proven PLC acknowledgement"), "Commands: command without proven ack is not executable");

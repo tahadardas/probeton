@@ -22,6 +22,7 @@ public sealed class BackupView : UserControl
     private string BackupDir => BackupService.DefaultDir(_dbPath);
     private static Brush B(string h) => (Brush)new BrushConverter().ConvertFromString(h)!;
 
+    public Func<bool> MayRestore { get; set; } = () => true;
     public BackupView(SqlitePlantStore store, string dbPath, Func<string, Task<BackupResult?>> backupNow, Func<string> extraDir, Func<string> busyReason, Action requestClose, Action openSettings)
     {
         _store = store; _dbPath = dbPath; _backupNow = backupNow; _extraDir = extraDir; _busyReason = busyReason; _requestClose = requestClose; _openSettings = openSettings;
@@ -106,7 +107,7 @@ public sealed class BackupView : UserControl
 
     private void Restore()
     {
-        if (Selected() is not { } s) return;
+        if (Selected() is not { } s || !MayRestore()) return;
         var v = BackupService.Verify(s.Path);
         if (!v.Ok) { _msg.Text = "✗ لا يمكن الاستعادة: " + v.Message; _msg.Foreground = Ui.F(B("#B03A3F")); return; }
         string busy = _busyReason();

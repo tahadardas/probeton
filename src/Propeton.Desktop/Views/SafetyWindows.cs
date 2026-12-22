@@ -43,6 +43,7 @@ public sealed class Siren : IDisposable
 /// </summary>
 public sealed class OverweightAlarmWindow : Window
 {
+    public bool Acknowledged { get; private set; }
     private readonly MonitorViewModel _vm; private readonly Siren _siren = new(); private readonly DispatcherTimer _t = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly TextBlock _items = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap }, _action = new() { FontSize = 14, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold };
     private readonly Button _stop = new(), _mute = new(); private OverStatus _st;
@@ -56,7 +57,7 @@ public sealed class OverweightAlarmWindow : Window
         var head = new Border { Background = Ui.Bg(B("#B71C1C")), Padding = new Thickness(14, 10, 14, 10), Child = _head };
         StyleBtn(_stop, "إيقاف المجبل (طلب انتظار للـPLC)", "#C62828", 20); _stop.Click += async (_, _) => { _stop.IsEnabled = false; await _vm.PauseAsync("زر نافذة التنبيه"); Refresh(); };
         StyleBtn(_mute, "إسكات الصفارة", "#5B7288", 14); _mute.Click += (_, _) => { _siren.Stop(); _mute.IsEnabled = false; };
-        var ack = new Button(); StyleBtn(ack, "أُقرّ بالتنبيه وأغلق", "#37474F", 14); ack.Click += (_, _) => { _vm.AcknowledgeOverweight(); Close(); };
+        var ack = new Button(); StyleBtn(ack, "أُقرّ بالتنبيه وأغلق", "#37474F", 14); ack.Click += (_, _) => { Acknowledged = true; _vm.AcknowledgeOverweight(); Close(); };
         var note = new TextBlock { Text = "هذا الزر يرسل طلب انتظار (D577=1) عبر الاتصال التسلسلي ويتحقق من انطفاء خرجات التحميل؛ لا يقطع الطاقة ولا يُغني عن زر الطوارئ الفعلي على اللوحة. الاستئناف من الشاشة الرئيسية (استئناف من حيث توقف).", TextWrapping = TextWrapping.Wrap, Foreground = Ui.F(B("#5D4037")), FontSize = 12, Margin = new Thickness(0, 8, 0, 0) };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) }; row.Children.Add(_mute); row.Children.Add(ack);
         Content = new StackPanel { Children = { head, new StackPanel { Margin = new Thickness(14), Children = { _items, new Separator { Margin = new Thickness(0, 8, 0, 8) }, _action, new Border { Margin = new Thickness(0, 10, 0, 0), Child = _stop }, row, note } } } };

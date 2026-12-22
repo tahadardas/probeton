@@ -574,6 +574,26 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
  var one=new DesiredAlarm("DUP",Severity.Warning,"t","m"); st.SyncAlarms(new[]{one,one}); st.SyncAlarms(new[]{one,one});
  Check(st.GetNotifications(true,50).Count(n=>n.Code=="DUP")==1,"Notifications: the same code is stored once");
 }
+// ---- audit fixes: escalation after acknowledge, cement split after a silo change ----
+{
+ var g=new OverweightGuard{PauseOver=100,AlarmOver=250};
+ OverStatus Eval(int over)=>g.Evaluate(true,new[]{new OverInput("CEM1","سمنت",300,300+over,true)},new HashSet<string>());
+ Eval(0); Eval(120); var first=Eval(120).Level; g.Acknowledge(); var quiet=Eval(130).Level; Eval(400); var again=Eval(400).Level;
+ Check(first==OverLevel.Pause && quiet==OverLevel.None && again==OverLevel.Alarm,"Overweight: a new alarm when an acknowledged excess becomes critical ("+first+"/"+quiet+"/"+again+")");
+ var rec=new ConsumptionRecorder(); var t0=DateTimeOffset.UtcNow;
+ Dictionary<string,TagValue> W(int kg)=>new(){["CM1OLC"]=new TagValue("CM1OLC",(ushort)kg,SignalQuality.Fresh,t0)};
+ rec.Observe(BatchState.Idle,W(0),t0,()=>null,1); rec.Observe(BatchState.Running,W(0),t0,()=>null,1); rec.Redirect(3,200);
+ var done=rec.Observe(BatchState.Completed,W(350),t0.AddMinutes(1),()=>null,1);
+ var cem=done!.Items.Where(x=>x.Group=="CEM").ToDictionary(x=>x.Material,x=>x.ActualKg);
+ Check(cem.GetValueOrDefault("سمنت 1")==200 && cem.GetValueOrDefault("سمنت 3")==150 && cem.Values.Sum()==350,"Silo change: 200 kg booked to silo 1 and 150 kg to silo 3 ("+string.Join(",",cem.Select(x=>x.Key+"="+x.Value))+")");
+}
+// ---- an alarm that gets worse is new again ----
+{
+ var st=new SqlitePlantStore(Path.Combine(Path.GetTempPath(),"alarm-esc-"+Guid.NewGuid().ToString("N")+".sqlite")); st.Initialize();
+ st.SyncAlarms(new[]{new DesiredAlarm("E",Severity.Warning,"t","m")}); st.AcknowledgeNotification("E","x");
+ var again=st.SyncAlarms(new[]{new DesiredAlarm("E",Severity.Critical,"t","m")});
+ Check(again.Count==1 && st.UnacknowledgedCount(Severity.Critical)==1,"Notifications: a warning that turns critical raises again and needs a new acknowledgement");
+}
 // ---- batch that does not finish ----
 {
  var w=new DischargeStuckWatch(); var t=DateTimeOffset.UtcNow; TimeSpan p=TimeSpan.FromSeconds(120), m=TimeSpan.FromSeconds(180);

@@ -17,13 +17,16 @@ public static class MessageBox
     public static MessageBoxResult Show(string text, string caption, MessageBoxButton buttons) => Show(null, text, caption, buttons, MessageBoxImage.None);
     public static MessageBoxResult Show(string text, string caption, MessageBoxButton buttons, MessageBoxImage image) => Show(null, text, caption, buttons, image);
     public static MessageBoxResult Show(string text, string caption, MessageBoxButton buttons, MessageBoxImage image, MessageBoxResult defaultResult) => Show(null, text, caption, buttons, image, defaultResult);
-    public static MessageBoxResult Show(Window? owner, string text, string caption = "", MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None, MessageBoxResult defaultResult = MessageBoxResult.None)
+    /// <summary>A question whose buttons say what they do (Yes, No, Cancel in that order); Esc and the default are the last, harmless one.</summary>
+    public static MessageBoxResult Ask(string text, string caption, MessageBoxImage image, string yes, string no, string? cancel = null) =>
+        Show(null, text, caption, cancel is null ? MessageBoxButton.YesNo : MessageBoxButton.YesNoCancel, image, cancel is null ? MessageBoxResult.No : MessageBoxResult.Cancel, new[] { yes, no, cancel ?? "" });
+    public static MessageBoxResult Show(Window? owner, string text, string caption = "", MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None, MessageBoxResult defaultResult = MessageBoxResult.None, string[]? labels = null)
     {
         var app = Application.Current;
         if (app is null) return MessageBoxResult.None;
-        if (!app.Dispatcher.CheckAccess()) return app.Dispatcher.Invoke(() => Show(owner, text, caption, buttons, image, defaultResult));
+        if (!app.Dispatcher.CheckAccess()) return app.Dispatcher.Invoke(() => Show(owner, text, caption, buttons, image, defaultResult, labels));
         var own = owner ?? app.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive && w.IsVisible) ?? (app.MainWindow is { IsVisible: true } m ? m : null);
-        var dlg = new Dialog(text, caption, buttons, image, defaultResult);
+        var dlg = new Dialog(text, caption, buttons, image, defaultResult, labels);
         if (own is not null && !ReferenceEquals(own, dlg)) { try { dlg.Owner = own; dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner; } catch (InvalidOperationException) { } }
         dlg.ShowDialog();
         return dlg.Result;
@@ -33,7 +36,7 @@ public static class MessageBox
     {
         public MessageBoxResult Result { get; private set; }
         private readonly MessageBoxResult _escape;
-        public Dialog(string text, string caption, MessageBoxButton buttons, MessageBoxImage image, MessageBoxResult def)
+        public Dialog(string text, string caption, MessageBoxButton buttons, MessageBoxImage image, MessageBoxResult def, string[]? labels)
         {
             Title = string.IsNullOrEmpty(caption) ? "Propeton" : caption; SizeToContent = SizeToContent.WidthAndHeight; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; FlowDirection = FlowDirection.RightToLeft; MinWidth = 380; MaxWidth = 640; FontFamily = new FontFamily("Segoe UI"); FontSize = 15;
@@ -59,7 +62,8 @@ public static class MessageBox
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
             void Add(string label, MessageBoxResult r, bool primary)
             {
-                var b = new Button { Content = label, MinWidth = 96, IsDefault = primary, Tag = r, IsCancel = r == _escape && !primary };
+                if (labels is not null) label = labels[r == MessageBoxResult.Yes ? 0 : r == MessageBoxResult.No ? 1 : 2];
+                var b = new Button { Content = label, MinWidth = 96, IsDefault = def == MessageBoxResult.None ? primary : r == def, Tag = r, IsCancel = r == _escape && !primary };
                 if (!primary) b.Style = (Style)Application.Current.Resources["GhostButton"];
                 b.Click += (_, _) => { Result = r; DialogResult = true; }; btns.Children.Add(b);
             }

@@ -169,11 +169,30 @@ public static class LiveLinkTests
                 "Cycles: each rise of the ladder run total is that cycle's own weight (exact per-cycle consumption)");
             check(run[0].EndedUtc == run[1].StartedUtc && run[1].EndedUtc == run[2].StartedUtc && run[0].StartedUtc < run[0].EndedUtc, "Cycles: cycle times follow the PLC cycle counter");
             check(ConsumptionRecorder.Combine(run).Actual("AGG") == 303 && ConsumptionRecorder.Combine(run).VolumeM3 == 3m && mr.ObserveRun(BatchState.Ended, Mv(303, 150, 61, 3), mtm, () => mctx, 1).Count == 0, "Cycles: combined run total is exact and a finished run is recorded only once");
+            // the plant case: the first batch of sand is already in the total at the first reading (screen 6680, report said 5364)
+            {
+                var five = mctx with { Cycles = 5 }; int[] sand = { 1316, 1340, 1345, 1340, 1339 };
+                List<decimal> Sand(IReadOnlyList<ConsumptionRecord> r) => r.Select(x => x.Actual("AGG")).ToList();
+                IReadOnlyList<ConsumptionRecord> Run5(ConsumptionRecorder rec, int stale, bool cleared)
+                {
+                    int sum = 0; if (stale > 0) rec.ObserveRun(BatchState.Running, Mv(stale, 0, 0, 1), mtm, () => five, 1);
+                    if (cleared) rec.ObserveRun(BatchState.Running, Mv(0, 0, 0, 1), mtm, () => five, 1);
+                    for (int i = 0; i < 5; i++) { sum += sand[i]; rec.ObserveRun(BatchState.Running, Mv((cleared ? 0 : stale) + sum, 0, 0, i + 1), mtm, () => five, 1); }
+                    return rec.ObserveRun(BatchState.Completed, Mv((cleared ? 0 : stale) + sum, 0, 0, 6), mtm, () => five, 1);
+                }
+                var late = Sand(Run5(new ConsumptionRecorder(), 0, false));
+                check(late.SequenceEqual(sand.Select(x => (decimal)x)), "Cycles: a first batch weighed before the first reading is counted (" + string.Join(", ", late) + ")");
+                var old = Sand(Run5(new ConsumptionRecorder(), 9000, true));
+                check(old.Sum() == 6680, "Cycles: the previous run's total, cleared after the first reading, is not counted (" + old.Sum() + ")");
+                var primed = new ConsumptionRecorder(); primed.Prime(new Dictionary<string, long> { ["AG1TOP"] = 9000 });
+                var kept = Sand(Run5(primed, 9000, false));
+                check(kept.Sum() == 6680, "Cycles: a total the PLC never cleared is read before START and subtracted (" + kept.Sum() + ")");
+            }
             // a poll that misses one rise: the exact total is shared equally, never lost
             var mr2 = new ConsumptionRecorder();
             mr2.ObserveRun(BatchState.Running, Mv(0, 0, 0, 1), mtm, () => mctx, 1); mr2.ObserveRun(BatchState.Running, Mv(200, 100, 40, 2), mtm, () => mctx, 1); mr2.ObserveRun(BatchState.Running, Mv(300, 150, 60, 3), mtm, () => mctx, 1);
             var run2 = mr2.ObserveRun(BatchState.Completed, Mv(300, 150, 60, 3), mtm, () => mctx, 1);
-            check(run2.Count == 3 && run2.All(x => x.Actual("AGG") == 100m && x.Actual("CEM") == 50m && x.Actual("WAT") == 20m), "Cycles: a missed rise still gives exact totals (equal share)");
+            check(run2.Count == 3 && run2.All(x => x.Status == "COMPLETE_ESTIMATED" && x.Actual("AGG") == 100m && x.Actual("CEM") == 50m && x.Actual("WAT") == 20m) && ConsumptionRecorder.Combine(run2).Status == "COMPLETE_ESTIMATED", "Cycles: a missed rise still gives exact totals, and the record says the split is estimated");
             // stopped after the first cycle was weighed: kept, flagged, and never offered for re-feeding as one pass
             var mr3 = new ConsumptionRecorder();
             mr3.ObserveRun(BatchState.Running, Mv(0, 0, 0, 1), mtm, () => mctx, 1); mr3.ObserveRun(BatchState.Running, Mv(100, 50, 20, 1), mtm, () => mctx, 1);
