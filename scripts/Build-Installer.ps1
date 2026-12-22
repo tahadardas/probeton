@@ -5,9 +5,9 @@ $dotnetRoot = & "$PSScriptRoot\Find-Dotnet.ps1"
 $env:DOTNET_ROOT = $dotnetRoot
 $env:PATH = "$dotnetRoot;$env:PATH"
 
-$publishDir = Join-Path (Get-Location) 'artifacts\win-x64-final79'
+$publishDir = Join-Path (Get-Location) 'artifacts\win-x64-final80'
 $exePath = Join-Path $publishDir 'Propeton.Next.exe'
-$setupPath = Join-Path (Get-Location) 'INSTALLEREND\PropetonNext-Setup-0.10.37.exe'
+$setupPath = Join-Path (Get-Location) 'INSTALLEREND\PropetonNext-Setup-0.10.38.exe'
 $compilerPath = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
 
 # The program carries the same version number as its installer.

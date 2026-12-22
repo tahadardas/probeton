@@ -17,6 +17,21 @@ public static class LiveLinkTests
         check(!HostLink.IsAllowedWriteFrame(HostLink.BuildWriteDm(0, 100, 1), allowed, out _), "Live: arbitrary address is refused");
         check(!HostLink.IsAllowedWriteFrame(HostLink.BuildWriteDm(0, 589, 1), allowed, out _), "Live: mixer word is refused");
 
+        // ---- receiving a reply has a limit even when the driver call never returns ----
+        {
+            var ok = new Queue<char>("@00RD00*\r"); var text = new System.Text.StringBuilder();
+            await SerialTransportFactory.ReceiveAsync(() => ok.Count, () => ok.Dequeue(), text, TimeSpan.FromMilliseconds(500));
+            check(text.ToString() == "@00RD00*\r", "Serial: a complete reply is returned");
+            bool silent = false; try { await SerialTransportFactory.ReceiveAsync(() => 0, () => 0, new System.Text.StringBuilder(), TimeSpan.FromMilliseconds(200)); }
+            catch (TimeoutException e) { silent = e is not SerialHungException; }
+            check(silent, "Serial: a silent PLC is an ordinary timeout");
+            using var release = new ManualResetEventSlim(); var sw = System.Diagnostics.Stopwatch.StartNew(); bool hung = false;
+            var call = SerialTransportFactory.ReceiveAsync(() => { release.Wait(TimeSpan.FromSeconds(30)); return 0; }, () => 0, new System.Text.StringBuilder(), TimeSpan.FromMilliseconds(200));
+            try { await call; } catch (SerialHungException) { hung = true; }
+            check(hung && sw.Elapsed < TimeSpan.FromSeconds(5), "Serial: a driver that never returns is given up on (" + sw.ElapsedMilliseconds + " ms)");
+            release.Set();
+        }
+
         var fake = new FakeHostLinkPlc(); var g = SerialTransportFactory.Wrap(fake, allowed);
         bool blocked = false; try { await g.ExchangeAsync(HostLink.BuildWriteDm(0, 100, 1), TimeSpan.FromSeconds(1)); } catch (InvalidOperationException) { blocked = true; }
         check(blocked && fake.Frames.Count == 0, "Live: guard stops an unregistered write before it reaches the wire");

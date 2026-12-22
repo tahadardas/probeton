@@ -19,8 +19,8 @@ public partial class MainWindow : Window
 {
     private readonly SqlitePlantStore _store;
     private RecipeForm? _activeRecipe; private ReportsView _reports = null!; private CementStockView _cementStock = null!; private CementPurchasesView _cementBuy = null!;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(750) };
-    private readonly DispatcherTimer _fast = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private readonly DispatcherTimer _timer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(750) };
+    private readonly DispatcherTimer _fast = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(30) };
     private bool _busy; private int _tick;
     private MonitorViewModel? _monitor; private TagBrowserViewModel? _tags;
     private SettingsService _settings = null!; private SettingsView _settingsView = null!; private NotificationsView _notifView = null!; private RecipeFormView _recipeView = null!; private SiloSelectView _siloView = null!; private readonly Dictionary<string, MasterDataView> _masterViews = new();

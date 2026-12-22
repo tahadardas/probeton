@@ -60,6 +60,9 @@ public sealed record ReadOnlyApproval(string Engineer, string ProgramSha256, str
 
 public sealed record SerialSettings(string Port, int Baud, char Parity, int DataBits, int StopBits);
 
+/// <summary>A serial driver call that never came back; the port object must be replaced.</summary>
+public sealed class SerialHungException(string message) : TimeoutException(message);
+
 /// <summary>
 /// Real serial transport. <see cref="CreateLive"/> is what the application uses; <see cref="CreateApprovedReadOnly"/> stays as the strict read-only variant.
 /// </summary>
@@ -76,6 +79,40 @@ public static class SerialTransportFactory
         => Wrap(new SerialPortTransport(s), allowedWrites);
     public static ISerialTransport Wrap(ISerialTransport raw, IReadOnlySet<(int Word, ushort Value)> allowedWrites)
         => new RegisteredWriteGuardTransport(new SerializedTransport(raw), allowedWrites, allowedWrites.Count > 0 ? RecipeDownloadPlan.GuardRanges : null);
+    /// <summary>
+    /// Waits for one Host Link reply ending in "*\r", with a limit that holds even when a driver call never returns (seen with USB-serial
+    /// adapters: the numbers froze while the link still looked connected). The blocking work runs on a thread that is abandoned on a hang.
+    /// </summary>
+    public static async Task ReceiveAsync(Func<int> bytesToRead, Func<int> readByte, StringBuilder reply, TimeSpan timeout, CancellationToken ct = default)
+    {
+        var got = new StringBuilder(); using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct); var token = stop.Token;
+        var work = Task.Run(async () =>
+        {
+            var end = DateTime.UtcNow + timeout;
+            while (DateTime.UtcNow < end)
+            {
+                token.ThrowIfCancellationRequested();
+                while (bytesToRead() > 0)
+                {
+                    int b = readByte(); token.ThrowIfCancellationRequested();
+                    lock (got) { got.Append((char)b); if (got.Length >= 2 && got[^1] == '\r' && got[^2] == '*') return true; }
+                }
+                await Task.Delay(5, token).ConfigureAwait(false);
+            }
+            return false;
+        });
+        try
+        {
+            if (!await work.WaitAsync(timeout + TimeSpan.FromSeconds(1), ct).ConfigureAwait(false))
+                throw new TimeoutException("No complete response within " + timeout.TotalMilliseconds + " ms; the command may or may not have reached the PLC.");
+        }
+        catch (TimeoutException) when (!work.IsCompleted)
+        {
+            stop.Cancel();
+            throw new SerialHungException("The serial driver did not return while reading; the command may or may not have reached the PLC.");
+        }
+        finally { lock (got) reply.Append(got); }
+    }
     private sealed class SerialPortTransport : ISerialTransport
     {
         private SerialPort _port; private readonly SerialSettings _s;
@@ -92,10 +129,11 @@ public static class SerialTransportFactory
             _s = s; _port = Make(s);
             SerialDiag.Log("TRANSPORT_CREATED", new Dictionary<string, object?> { ["port"] = s.Port, ["baud"] = s.Baud, ["parity"] = s.Parity.ToString(), ["data"] = s.DataBits, ["stop"] = s.StopBits });
         }
-        private Dictionary<string, object?> State()
+        private Dictionary<string, object?> State(bool hung = false)
         {
             var d = new Dictionary<string, object?>();
-            try { d["isOpen"] = _port.IsOpen; if (_port.IsOpen) { d["bytesToRead"] = _port.BytesToRead; d["cts"] = _port.CtsHolding; d["dsr"] = _port.DsrHolding; d["cd"] = _port.CDHolding; } } catch (Exception ex) { d["stateError"] = ex.GetType().Name + ": " + ex.Message; }
+            if (hung) d["driver"] = "hung";   // asking a hung port anything could block as well
+            else try { d["isOpen"] = _port.IsOpen; if (_port.IsOpen) { d["bytesToRead"] = _port.BytesToRead; d["cts"] = _port.CtsHolding; d["dsr"] = _port.DsrHolding; d["cd"] = _port.CDHolding; } } catch (Exception ex) { d["stateError"] = ex.GetType().Name + ": " + ex.Message; }
             d["consecutiveFails"] = _fails; d["totalExchanges"] = _total;
             d["secSinceLastGood"] = _lastGoodUtc == DateTime.MinValue ? null : Math.Round((DateTime.UtcNow - _lastGoodUtc).TotalSeconds, 1);
             return d;
@@ -104,12 +142,14 @@ public static class SerialTransportFactory
         {
             if (_fails == 0) _outageStartUtc = DateTime.UtcNow;
             _fails++;
+            bool hung = ex is SerialHungException;
+            if (hung) { _fails = Math.Max(_fails, ReopenAfterFails); _lastReopenUtc = DateTime.MinValue; }   // replace the port before the next exchange
             // full record for the first failure of an outage, then 2nd/3rd, then every 20th (keeps the file small during long outages)
-            if (_fails <= 3 || _fails % 20 == 0)
+            if (hung || _fails <= 3 || _fails % 20 == 0)
             {
-                var d = State(); d["frame"] = SerialDiag.Head(frame); d["timeoutMs"] = timeout.TotalMilliseconds; d["elapsedMs"] = Math.Round(ms);
+                var d = State(hung); d["frame"] = SerialDiag.Head(frame); d["timeoutMs"] = timeout.TotalMilliseconds; d["elapsedMs"] = Math.Round(ms);
                 d["exception"] = ex.GetType().Name; d["message"] = ex.Message; d["hresult"] = "0x" + ex.HResult.ToString("X8"); d["rxPartialHex"] = rx.Length == 0 ? "" : SerialDiag.Hex(rx);
-                SerialDiag.Log(_fails == 1 ? "OUTAGE_START" : "EXCHANGE_FAIL", d);
+                SerialDiag.Log(hung ? "READ_HUNG" : _fails == 1 ? "OUTAGE_START" : "EXCHANGE_FAIL", d);
             }
             _lastFailKind = ex.GetType().Name;
         }
@@ -138,14 +178,8 @@ public static class SerialTransportFactory
                     }
                     port.DiscardInBuffer(); port.Write(bytes, 0, bytes.Length);
                 }, ct).WaitAsync(timeout + TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
-                var end = DateTime.UtcNow + timeout;
-                while (DateTime.UtcNow < end)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    while (port.BytesToRead > 0) { sb.Append((char)port.ReadByte()); if (sb.Length >= 2 && sb[^1] == '\r' && sb[^2] == '*') { Good(sw.Elapsed.TotalMilliseconds); return sb.ToString(); } }
-                    await Task.Delay(5, ct);
-                }
-                throw new TimeoutException("No complete response within " + timeout.TotalMilliseconds + " ms; the command may or may not have reached the PLC.");
+                await ReceiveAsync(() => port.BytesToRead, port.ReadByte, sb, timeout, ct).ConfigureAwait(false);
+                Good(sw.Elapsed.TotalMilliseconds); return sb.ToString();
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { Fail(frame, sb.ToString(), timeout, sw.Elapsed.TotalMilliseconds, ex); throw; }
