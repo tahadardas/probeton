@@ -81,6 +81,8 @@ public sealed class NotificationPopupManager : IDisposable
 
     public NotificationPopupManager(Window owner, Action openCenter) { _owner = owner; _openCenter = openCenter; AlertSound.MuteChanged += OnTempMuteChanged; }
 
+    /// <summary>Closes the windows of faults that are over, so a restored link is not still shouting «lost».</summary>
+    public void CloseResolved(IEnumerable<string> codes) { foreach (var w in _open.Where(w => codes.Contains(w.Notification.Code)).ToList()) w.Close(); }
     public void Show(DesiredAlarm notification, bool canAcknowledge, Action acknowledge, bool sound, bool criticalSiren, int durationSeconds)
     {
         if (_open.Any(w => w.Notification.Code == notification.Code)) return;

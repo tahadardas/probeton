@@ -78,6 +78,11 @@ public sealed class ConsumptionRecorder
         }
     }
 
+    /// <summary>True while no scale of the tracked run has shown any finished weight.</summary>
+    public bool NothingWeighed => !_active || _peak.Values.All(p => p <= 0);
+    /// <summary>Drops a run in which nothing was weighed (a start that never began).</summary>
+    public void Discard() { if (NothingWeighed) { _active = false; _ctx = null; _prime.Clear(); } }
+
     /// <summary>Call just before START with the run totals read then.</summary>
     public void Prime(IReadOnlyDictionary<string, long> totals) { _prime.Clear(); foreach (var p in totals) _prime[p.Key] = p.Value; }
 

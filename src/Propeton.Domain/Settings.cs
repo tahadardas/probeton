@@ -92,6 +92,8 @@ public static partial class SettingsCatalog
         B("safety.guard_panel_runs",Weighing,"مراقبة زيادة الوزن لخلطات اللوحة","تُقارَن الأوزان مع القيم المطلوبة الموجودة في الـPLC نفسه للخلطات التي لم تبدأ من البرنامج.",true),
         B("safety.resume_after_restart",Weighing,"استئناف الطلبية بعد إعادة تشغيل البرنامج","تُحفظ الطلبية والخلطة الجارية في ملف وتُستعاد عند الفتح؛ ولا يبدأ شيء دون سؤالك.",true),
         B("safety.restore_requires_control",Weighing,"صلاحية التحكم لاستعادة نسخة احتياطية","لا يستعيد نسخة احتياطية إلا من يملك صلاحية التحكم.",false,SettingRisk.Sensitive),
+        B("safety.auto_recover_stuck_start",Weighing,"تصفير تلقائي لطلب بدء عالق","إذا بقي طلب البدء في الـPLC دون أن تبدأ الخلطة، ولا شيء يتحرك ولا وزن، يُصفَّر الـPLC مرة واحدة ثم تُسأل. لا يبدأ شيء وحده.",true),
+        I("safety.stuck_start_seconds",Weighing,"مهلة اعتبار طلب البدء عالقاً (ثانية)","المدة قبل التصفير التلقائي.",20,5,300),
         B("safety.siren",Weighing,"الصفارة عند تجاوز الوزن","",true),
         I("weighing.stable_time_ms",Weighing,"زمن ثبات الميزان","مدة ثبات القراءة قبل اعتمادها.",1500,200,10000,"م.ث"),
 

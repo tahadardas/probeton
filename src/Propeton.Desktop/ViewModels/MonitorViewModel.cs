@@ -187,8 +187,10 @@ public sealed partial class MonitorViewModel : ViewModelBase
         return interactive && EnsureAuthorized is not null && await EnsureAuthorized() && _store.IsControllerAuthorized();
     }
 
+    private int _sending;
     public async Task<CommandReceipt?> SendAsync(string commandId, bool interactive = true)
     {
+        _sending++;
         try
         {
             if (_link is null) Connect();
@@ -204,6 +206,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
             return r;
         }
         catch (Exception ex) { CommandMessage = "خطأ: " + PlcErrorTranslator.Full(ex.Message); return null; }
+        finally { _sending--; }
     }
 
     public decimal MaxBatchM3 => _settings.GetDecimal("production.max_batch_m3");
@@ -523,7 +526,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
         if (Order is { } od)
         {
             if (_sm.State is not BatchState.Idle and not BatchState.UnknownUntilReconciled) od.SawNonIdle = true;
-            if (_sm.State is BatchState.StartRequested or BatchState.Started or BatchState.Running or BatchState.Waiting
+            // D576 standing alone is only the request: nothing counts as started until the PLC says so (MSTART).
+            if (_sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting
                 && od.CurrentNo == od.Started + 1)
             {
                 od.Held = null; od.Started = od.CurrentNo + od.RunCycles - 1; _store.SetLiveBatchesStarted(od.RowId, od.Started);
@@ -543,6 +547,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
             }
             else _doneSince = null;
         }
+        WatchStuckStart(s);
         _lastError = _link?.Reader.LastError ?? "";
         var vals = new[] { s.StartRequestWord, s.HoldWord, s.ResetWord, s.MStart ? 1 : 0, s.MPlcBas ? 1 : 0, s.MPlcBek ? 1 : 0, s.MUrtBit ? 1 : 0, s.MUrtSon ? 1 : 0, s.MUpdate ? 1 : 0 };
         for (int i = 0; i < vals.Length; i++) Signals[i].Value = vals[i].ToString(CultureInfo.InvariantCulture);

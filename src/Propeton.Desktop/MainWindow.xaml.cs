@@ -100,6 +100,7 @@ public partial class MainWindow : Window
             _monitor.ConnectRequested += () => _ = ConnectWithProgressAsync();
             _monitor.OverweightRaised += st => Dispatcher.BeginInvoke(() => ShowOverweight(st));
             _monitor.OperatorAlarmsChanged += () => Dispatcher.BeginInvoke(SyncAlarms);
+            _monitor.Recovered += text => Dispatcher.BeginInvoke(() => PublishOperational(new DesiredAlarm($"RECOVERY_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}", Severity.Warning, "مصالحة تلقائية مع الـPLC", text)));
             _monitor.CementStalled += st => Dispatcher.BeginInvoke(() => ShowCementStall(st));
             _monitor.WeightsRefreshed += () => { NoteWeights(); var p = _monitor.Snapshot; if (p is null) return; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); };
             _siloView.SwitchRequested += () => SiloWindow().Show("تحويل سحب الإسمنت", _siloInUse);
@@ -565,6 +566,7 @@ public partial class MainWindow : Window
         var signature = string.Join("\n", desired.Select(a => a.Code + "|" + (int)a.Severity + "|" + a.Title + "|" + a.Message));
         bool save = signature != _alarmsSaved || DateTime.UtcNow - _alarmsSavedAt > TimeSpan.FromMinutes(1);
         IReadOnlyList<DesiredAlarm> fresh = Array.Empty<DesiredAlarm>();
+        _popups?.CloseResolved(new[] { "PLC_CONNECTION_LOST", "BATCH_UNKNOWN" }.Where(c => desired.All(d => d.Code != c)).ToList());
         if (save) { fresh = _store.SyncAlarms(desired); _alarmsSaved = signature; _alarmsSavedAt = DateTime.UtcNow; }
         if (_settings.GetBool("notify.enabled") && Enum.TryParse<Severity>(_settings.Get("notify.popup_min_severity"), out var min))
         {

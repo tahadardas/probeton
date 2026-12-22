@@ -355,6 +355,21 @@ try
       var tops = cat.TryGet("AG1TOP", out var top) ? fake.Frames.FindLastIndex(startAt, f => f.Substring(3, 2) == "RD" && int.Parse(f.Substring(5, 4)) <= top.Address.Word && int.Parse(f.Substring(5, 4)) + int.Parse(f.Substring(9, 4)) > top.Address.Word) : -1;
       Check(vm.Order!.RunCycles > 1 && startAt > 0 && tops >= 0, "UI: the run totals are read before START is sent");
       vm.CancelOrder(); fake.Dm[576] = 0; fake.Cio[59] = 0; await vm.TickAsync(); await vm.TickAsync(); }
+    // ---- a start cut off before it began is cleared by itself, once, and nothing is restarted ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; fake.Dm[586] = 0; vm.CancelOrder(); await vm.TickAsync(); await vm.TickAsync();
+      settings.Set("safety.stuck_start_seconds", "5"); settings.Set("production.multi_cycle", "false");
+      fake.AckStart = false;
+      await vm.StartProductionAsync(recipe3, new ProductionOrder(8m, "زبون12", "موقع", "", "", "", "", 0m, "28")); fake.AckStart = true;
+      int Count(string word) => fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == word && f.Substring(9, 4) == "0001");
+      int starts = Count("0576"), resets = Count("0586");
+      await vm.TickAsync(); Check(Count("0586") == resets, "UI: no reset while the start request is still young");
+      Check(vm.Order!.Started == 0, "UI: a standing start request is not counted as started batches (" + vm.Order!.Started + ")");
+      await Task.Delay(5500); await vm.TickAsync(); await Task.Delay(300);
+      Check(Count("0586") == resets + 1, "UI: a stuck start request is cleared by one full reset (" + (Count("0586") - resets) + " | " + vm.Snapshot?.Phase + " | " + vm.CommandMessage + ")");
+      fake.Dm[576] = 0; fake.Dm[586] = 0; await vm.TickAsync(); await vm.TickAsync(); await vm.TickAsync();
+      Check(Count("0576") == starts && Count("0586") == resets + 1 && vm.OrderHeld == MonitorViewModel.RecoveredReason && vm.Order!.Started == 0 && !vm.NextBatchDue,
+          "UI: after recovery nothing is started, the operator decides (" + vm.OrderHeld + " | started " + vm.Order?.Started + ")");
+      vm.CancelOrder(); settings.Set("production.multi_cycle", "true"); settings.Set("safety.stuck_start_seconds", "20"); }
     // ---- one short read failure keeps the known phase; a lasting one raises «unknown» ----
     { await vm.TickAsync(); var known = vm.Snapshot!.Phase; fake.Silent = true; await vm.TickAsync();
       Check(vm.Snapshot!.Phase == known && known != ProductionPhase.UnknownUntilReconciled, "UI: a single failed read does not raise the unknown-state phase (" + vm.Snapshot.Phase + ")");
