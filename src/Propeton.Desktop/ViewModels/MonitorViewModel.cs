@@ -25,7 +25,7 @@ public sealed class SignalRow : ViewModelBase
 /// Live batch handshake monitor + registered commands over a REAL Host Link serial link. There is no simulator in this path:
 /// when the port is not answering, values are Unverified/Stale and the state is UnknownUntilReconciled.
 /// </summary>
-public sealed class MonitorViewModel : ViewModelBase
+public sealed partial class MonitorViewModel : ViewModelBase
 {
     private readonly TagCatalog _catalog;
     private readonly SqlitePlantStore _store;
@@ -153,7 +153,7 @@ public sealed class MonitorViewModel : ViewModelBase
     {
         if (!keepRun) PersistRun(_recorder.AbortRun(DateTimeOffset.UtcNow, Math.Max(1, _settings.GetInt("plc.weight_divisor"))));
         else if (_recorder.Active) CommandMessage = "انقطع الاتصال أثناء الصبّة: المجبل يكمل وحده، وستُقرأ أوزان هذه الصبّة من الـPLC فور عودة الاتصال.";
-        var l = _link; _link = null; _liveReader.Inner = null; _executor.Link = null; _connected = false;
+        var l = _link; _link = null; _liveReader.Inner = null; _executor.Link = null; _connected = false; _weightCache = null; _slow.Clear();
         if (l is not null) { Task.Run(async () => await l.DisposeAsync()).Wait(2500); try { _store.RecordConnectionEvent("DISCONNECT", ConnectionText); } catch { } }
         ConnectionText = "غير متصل"; QualityText = "غير متصل"; SetPhase(LinkPhase.Disconnected);
         RefreshCommandAvailability();
@@ -256,7 +256,7 @@ public sealed class MonitorViewModel : ViewModelBase
         if (split is null) { CommandMessage = err!; return null; }
         if (CementSiloRouting.Route(recipe, _store.GetSiloSlots().Where(x => x.Selected).Select(x => x.Silo).ToHashSet()).Error is { } siloErr) { CommandMessage = "خطة الوصفة مرفوضة: " + siloErr; return null; }   // nothing created, nothing written
         int row = _store.CreateLiveBatch(recipe, split.Count, Operator.Name, order, split.VolumeM3);
-        _orderDone.Clear(); _orderBatches.Clear();
+        _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _loadingSeen = 0; _orderStart = _orderEnd = null;
         Order = new ActiveOrder { RowId = row, Recipe = recipe, Order = order, Split = split };
         _liveBatchRowId = row;
         return await StartNextBatchAsync();
@@ -416,7 +416,7 @@ public sealed class MonitorViewModel : ViewModelBase
             { CommandMessage = "توجد طلبية غير مكتملة؛ أكملها أو ألغها صراحةً قبل إكمال خلطة متوقفة."; return null; }
             var po = new ProductionOrder(src.VolumeM3, src.Customer, src.Site, src.Truck, src.Driver, "", "", 0, src.OrderNo);
             int row = _store.CreateLiveBatch(batch, 1, Operator.Name, po, src.VolumeM3);
-            _orderDone.Clear(); _orderBatches.Clear();
+            _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _loadingSeen = 0; _orderStart = _orderEnd = null;
             o = Order = new ActiveOrder { RowId = row, Recipe = batch, Order = po, Split = new BatchSplit(1, src.VolumeM3) };
             _liveBatchRowId = row; k = 1;
         }
@@ -443,7 +443,7 @@ public sealed class MonitorViewModel : ViewModelBase
     public void CancelOrder()
     {
         if (Order is { } o) _store.UpdateLiveBatch(o.RowId, "OPERATOR_CANCELLED", null, null, $"started={o.Started}; completed={o.Completed}");
-        Order = null; NextBatchDue = false; _orderDone.Clear(); _orderBatches.Clear();
+        Order = null; NextBatchDue = false; _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _loadingSeen = 0; _orderStart = _orderEnd = null;
     }
 
     public void BindBatch(int? batchId) => _batchId = batchId;
@@ -679,6 +679,22 @@ public sealed class MonitorViewModel : ViewModelBase
     public RecipeForm? IdleRecipe { get; set; }
     private readonly Dictionary<string, decimal> _orderDone = new();
     private readonly List<(decimal M3, double Seconds)> _orderBatches = new();
+    // What the PLC has confirmed as dropped into the mixer, per run (key = the run's first batch number). Independent of when/whether the batch is recorded:
+    // a batch closed by «إعادة البدء» after its materials reached the mixer still counts.
+    private readonly Dictionary<int, decimal> _inMixer = new(); private int _loadingSeen;
+
+    private decimal InMixerM3(ActiveOrder o)
+    {
+        if (_sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting) _loadingSeen = o.CurrentNo;
+        if (_loadingSeen == o.CurrentNo && _sm.State != BatchState.Idle)   // never read the previous run's finished flags/counter as this one's
+        {
+            bool all = _sm.State is BatchState.Ended or BatchState.Completed or BatchState.Discharged;   // MURTSON: the last cycle is in the mixer
+            int done = all ? o.RunCycles : o.RunCycles > 1 ? Math.Clamp(_mxper - 1, 0, o.RunCycles) : 0;
+            decimal m3 = done * o.Split.VolumeM3;
+            if (m3 > _inMixer.GetValueOrDefault(o.CurrentNo)) _inMixer[o.CurrentNo] = m3;
+        }
+        return Math.Max(_inMixer.Values.Sum(), _orderBatches.Sum(b => b.M3));
+    }
     public event Action<ConsumptionRecord>? BatchRecorded;
     public ConsumptionRecord? LastConsumption { get; private set; }
     private BatchContext? CurrentContext()
@@ -692,7 +708,8 @@ public sealed class MonitorViewModel : ViewModelBase
     private void PersistRun(IReadOnlyList<ConsumptionRecord> recs)
     {
         if (recs.Count == 0) return;
-        _times = new TimesInfo(null, recs.Select(r => Math.Max(0, ((r.EndedUtc ?? r.StartedUtc) - r.StartedUtc).TotalSeconds)).ToList(), false);
+        if (_orderStart is not null) _orderEnd = recs.Max(r => r.EndedUtc ?? r.StartedUtc);
+        _times = Times(null, recs.Select(r => Math.Max(0, ((r.EndedUtc ?? r.StartedUtc) - r.StartedUtc).TotalSeconds)).ToList(), false);
         if (recs.Count == 1) { LastRunCycles = 1; LastRunFirst = recs[0].BatchNo; Persist(recs[0]); return; }
         // A multi-cycle run is stored as one row per batch (reports/forecasts unchanged) but announced to the operator ONCE.
         var stored = new List<ConsumptionRecord>();
@@ -819,9 +836,10 @@ public sealed class MonitorViewModel : ViewModelBase
                 if (_mxper > 0) cur = o.CurrentNo + Math.Clamp(_mxper - 1, 0, o.RunCycles - 1);
                 if (_topKg.Count > 0) { var dd = new Dictionary<string, decimal>(_orderDone); foreach (var kv in _topKg) dd[kv.Key] = (dd.TryGetValue(kv.Key, out var x0) ? x0 : 0) + kv.Value; cum = dd; addLive = false; }
             }
+            decimal produced = InMixerM3(o);
             // the PLC counters restart at 1 on every START and end one above the run's cycle count
             var scy = _scaleCyc is null || _sm.State == BatchState.Idle ? null : _scaleCyc.Select(c => c <= 0 ? 0 : o.CurrentNo + Math.Min(c, Math.Max(1, o.RunCycles)) - 1).ToArray();
-            return ProductionTable.Build(o.CurrentBatch, o.Split.VolumeM3, o.Order.QuantityM3, cur, o.Split.Count, true, m, cum, addLive, rate) with { MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = scy };
+            return ProductionTable.Build(o.CurrentBatch, o.Split.VolumeM3, o.Order.QuantityM3, cur, o.Split.Count, true, m, cum, addLive, rate) with { ProducedM3 = Math.Min(produced, o.Order.QuantityM3), MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = scy };
         }
         return ProductionTable.Build(IdleRecipe, 1, 1, 0, 1, false, m, _orderDone, _recorder.Active, 0) with { MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = _sm.State == BatchState.Idle ? null : _scaleCyc };
     }
@@ -832,14 +850,19 @@ public sealed class MonitorViewModel : ViewModelBase
     private void UpdateTimes()
     {
         var now = DateTimeOffset.UtcNow;
-        if (!_recorder.Active) { _tWasActive = false; if (_times is { Running: true }) _times = new TimesInfo(null, _tDone.ToList(), false); return; }
-        if (!_tWasActive) { _tWasActive = true; _tDone.Clear(); _tStart = _recorder.StartedAt ?? now; _tMx = Math.Max(1, _mxper); }
+        if (!_recorder.Active) { _tWasActive = false; if (_times is { Running: true }) _times = Times(null, _tDone.ToList(), false); return; }
+        if (!_tWasActive) { _tWasActive = true; _tDone.Clear(); _tStart = _recorder.StartedAt ?? now; _tMx = Math.Max(1, _mxper);
+            // the order clock starts with its first batch; a panel run after a finished order has none
+            _orderStart = Order is { } po && po.Completed < po.Split.Count ? _orderStart ?? _tStart : null; _orderEnd = null;
+        }
         if (Order is { RunCycles: > 1 } && _mxper > _tMx)
         {
             while (_tMx < _mxper) { _tDone.Add(Math.Max(0, (now - _tStart).TotalSeconds)); _tStart = now; _tMx++; }
         }
-        _times = new TimesInfo(_tStart, _tDone.ToList(), true);
+        _times = Times(_tStart, _tDone.ToList(), true);
     }
+    private DateTimeOffset? _orderStart, _orderEnd;
+    private TimesInfo Times(DateTimeOffset? current, IReadOnlyList<double> done, bool running) => new(current, done, running) { OrderStart = _orderStart, OrderEnd = _orderEnd };
     /// <summary>Reads the ladder's between-batch compensation (read only). Null when the words are not all fresh, so the screen shows nothing instead of a guess.</summary>
     private CompInfo? BuildComp(IReadOnlyDictionary<string, TagValue> live)
     {
@@ -853,13 +876,44 @@ public sealed class MonitorViewModel : ViewModelBase
             "معاملات الـPLC (الفرق ÷ أ × ب): " + string.Join(" — ", Co("ركام", "AG"), Co("سمنت", "CM"), Co("ماء", "SU"), Co("مضاف", "KT")));
     }
 
+    // ---- cement stall watch and silo change while weighing ----
+    private readonly CementFlowWatch _cementFlow = new();
+    /// <summary>A cement screw runs but the scale does not rise: the UI opens the silo-change window.</summary>
+    public event Action<CementStall>? CementStalled;
+    /// <summary>Weights were re-read in the middle of a long full read; the screen should redraw them now.</summary>
+    public event Action? WeightsRefreshed;
+    private void WatchCement(IReadOnlySet<string> lit, decimal cementKg)
+    {
+        int screw = Enumerable.Range(1, 4).FirstOrDefault(n => lit.Contains($"QCM{n}ST"));
+        var stall = _cementFlow.Observe(screw, cementKg, DateTimeOffset.UtcNow, TimeSpan.FromSeconds(_settings.GetInt("safety.cement_stall_seconds")), _settings.GetInt("safety.cement_stall_kg"));
+        if (stall is not null) CementStalled?.Invoke(stall);
+    }
+
+    /// <summary>The operator picked another silo. During a run the PLC is told to draw from it (continues where it stopped); the selection is saved so the next batches use it too.</summary>
+    public async Task<(bool Ok, string Message)> SwitchCementSiloAsync(int silo)
+    {
+        if (silo is < 1 or > 4) return (false, "سايلو غير صالح");
+        bool running = _sm.State is not (BatchState.Idle or BatchState.UnknownUntilReconciled) || Order?.CurrentBatch is not null;
+        if (_link is not null && _connected && running)
+        {
+            if (!await AuthorizedAsync()) return (false, "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُرسل شيء.");
+            var (ok, detail) = await CementRedirect.RunAsync(_link, silo);
+            try { _store.RecordConnectionEvent(ok ? "SILO_SWITCH" : "SILO_SWITCH_FAILED", $"سايلو {silo}: {detail}"); } catch { }
+            if (!ok) return (false, CommandMessage = "لم يتم التحويل: " + detail);
+        }
+        else if (running) return (false, "لا يوجد اتصال حي بالـPLC؛ لم يتم التحويل.");
+        for (int i = 1; i <= 4; i++) _store.SetSiloSelected(i, i == silo);
+        _cementFlow.Reset();
+        return (true, CommandMessage = running ? $"حُوّل سحب الإسمنت إلى سايلو {silo}؛ يتابع الوزن من حيث توقف." : $"اختير سايلو {silo} للصبّات القادمة.");
+    }
+
     private long _guardAt;
     /// <summary>Overweight guard: runs from the full poll and from the fast weights poll; samples closer than 200 ms are ignored so "two consecutive samples" keeps its meaning.</summary>
     private void EvaluateGuard(ProductionTable tb, IReadOnlySet<string> lit, bool throttle = false)
     {
         if (throttle) { long now = Environment.TickCount64; if (now - _guardAt < 200) return; _guardAt = now; }
             _guard.PauseOver = _settings.GetInt("safety.pause_over_kg"); _guard.AlarmOver = _settings.GetInt("safety.alarm_over_kg");
-            _guard.ToleranceKg = k => k.StartsWith("AGG") ? _settings.GetInt("safety.tol_agg_kg") : k.StartsWith("CEM") ? _settings.GetInt("safety.tol_cem_kg") : k == "WAT" ? _settings.GetInt("safety.tol_wat_kg") : 0;
+            _guard.ToleranceKg = k => _settings.GetInt(OverweightGuard.ToleranceSetting(k));
             // Only batches started from this program have known targets; a batch started from the PLC panel has none, so the guard stays off for it.
             bool active = Order?.CurrentBatch is not null && _sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting;
             var st = _guard.Evaluate(active, tb.Rows.Select(r => new OverInput(r.Key, r.Name, r.Required, r.Measured, true)).ToList(), lit);
@@ -872,6 +926,10 @@ public sealed class MonitorViewModel : ViewModelBase
 
     private static IReadOnlySet<string> FastLit(IReadOnlyDictionary<string, TagValue> live) => FastBits.Where(b => live.TryGetValue(b, out var v) && v.Quality == SignalQuality.Fresh && v.Value != 0).ToHashSet();
 
+    private ProductionPhase? _knownPhase; private DateTimeOffset? _unknownSince;
+    /// <summary>How long the signals must stay unreadable before the «unknown batch state» alarm is raised.</summary>
+    public TimeSpan UnknownAlarmDelay { get; set; } = TimeSpan.FromSeconds(5);
+
     private async Task<PlantSnapshot> BuildSnapshotAsync(BatchSignals s)
     {
         var phase = _sm.State switch
@@ -880,13 +938,16 @@ public sealed class MonitorViewModel : ViewModelBase
             BatchState.Running => ProductionPhase.Weighing, BatchState.Waiting => ProductionPhase.Paused, BatchState.Discharged => ProductionPhase.Discharging,
             BatchState.Ended or BatchState.Completed => ProductionPhase.Completed, _ => ProductionPhase.UnknownUntilReconciled
         };
+        // One failed exchange must not raise the critical «unknown state» alarm: keep the last known phase for a few seconds (commands stay blocked by _sm and _connected).
+        if (phase != ProductionPhase.UnknownUntilReconciled) { _knownPhase = phase; _unknownSince = null; }
+        else if (_knownPhase is { } kp && DateTimeOffset.UtcNow - (_unknownSince ??= DateTimeOffset.UtcNow) < UnknownAlarmDelay) phase = kp;
         decimal progress = _sm.State switch { BatchState.StartRequested => 5, BatchState.Started => 10, BatchState.Running or BatchState.Waiting => 50, BatchState.Discharged => 85, BatchState.Ended or BatchState.Completed => 100, _ => 0 };
         // Live outputs + measured weights in one read (guard + serialised link; read-only).
         IReadOnlyDictionary<string, TagValue> live = _connected
-            ? await _liveReader.ReadAsync(StageMap.AllBits.Concat(StageMap.AllWeightTags).Concat(WantHealth ? PlantLayout.Tags : Array.Empty<string>()).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(CementStock.LevelTags).Concat(StageMap.AllBits).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Distinct().ToArray())
+            ? await ReadStatusAsync(StageMap.AllBits.Concat(StageMap.AllWeightTags).Concat(WantHealth ? PlantLayout.Tags : Array.Empty<string>()).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(CementStock.LevelTags).Concat(StageMap.AllBits).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).Concat(SonagTags).Distinct().ToArray())
             : new Dictionary<string, TagValue>();
         var lit = _connected ? UpdateStages(live) : new HashSet<string>();
-        EvaluatePrereq(live); EvaluateDischarge(live); EvaluateFaults(live, lit);
+        EvaluatePrereq(live); EvaluateOperatorNotices(live); EvaluateDischarge(live); EvaluateFaults(live, lit);
         int div = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
         _scale = _settings.Read(); _recorder.Scale = _scale;
         UpdateRunProgress(live); _comp = BuildComp(live); UpdateTimes();
@@ -895,6 +956,7 @@ public sealed class MonitorViewModel : ViewModelBase
         else if (!_connected) Health = null;
         Table = BuildTable(live, div); _lastLit = lit;
         if (_connected && Table is { } tb) EvaluateGuard(tb, lit);
+        if (_connected) WatchCement(lit, ComputeWeights(live, div).Cem);
         if (_connected) PersistRun(_recorder.ObserveRun(_sm.State, live, DateTimeOffset.UtcNow, CurrentContext, div));
         if (_connected && Recovery is not null && _recorder.Active && (DateTimeOffset.UtcNow - _lastCheckpoint).TotalSeconds >= 3)
         {
@@ -935,18 +997,106 @@ public sealed class MonitorViewModel : ViewModelBase
     private IEnumerable<string> MultiRunTags() => Order is { RunCycles: > 1 } && _sm.State != BatchState.Idle ? StageMap.AllTopTags.Append(StageMap.CycleTag) : Array.Empty<string>();
     private void UpdateRunProgress(IReadOnlyDictionary<string, TagValue> live)
     {
-        if (Order is not { RunCycles: > 1 } || _sm.State == BatchState.Idle || !_recorder.Active) { _topKg.Clear(); _mxper = 0; return; }
+        if (Order is not { RunCycles: > 1 } || _sm.State == BatchState.Idle) { _topKg.Clear(); _mxper = 0; return; }
+        if (live.TryGetValue(StageMap.CycleTag, out var mx) && mx.Quality == SignalQuality.Fresh) _mxper = (int)mx.Value;
+        if (!_recorder.Active) { _topKg.Clear(); return; }
         var sc = _scale ?? WeightScale.Legacy(Math.Max(1, _settings.GetInt("plc.weight_divisor")));
         bool Fresh(string t) => live.TryGetValue(t, out var v) && v.Quality == SignalQuality.Fresh;
         decimal T(string t) => Fresh(t) ? sc.ToKg(WeightScale.KindOf(t), Math.Max(0, live[t].Value)) : 0;
         if (!StageMap.AllTopTags.All(Fresh)) return;   // keep the last complete picture rather than a partial one
         for (int i = 0; i < 4; i++) { _topKg["AGG" + (i + 1)] = T(StageMap.AggTops[i]); _topKg["CEM" + (i + 1)] = T(StageMap.CemTops[i]); }
         _topKg["WAT"] = StageMap.WatTops.Sum(T); _topKg["ADD"] = StageMap.AddTops.Sum(T);
-        if (Fresh(StageMap.CycleTag)) _mxper = (int)live[StageMap.CycleTag].Value;
     }
 
     private readonly SemaphoreSlim _pollGate = new(1, 1);
     private static readonly string[] FastBits = Enumerable.Range(1, 4).SelectMany(k => new[] { $"QAG{k}1AC", $"QAG{k}2AC", $"QCM{k}ST" }).Concat(new[] { "QSU11AC", "QSU12AC", "QSU21AC", "QSU22AC", "QKT1ST", "QKT2ST" }).ToArray();
+    private Task<IReadOnlyDictionary<string, TagValue>> ReadWeightsAsync()
+    {
+        var names = StageMap.AllWeightTags.Concat(StageMap.LiveScale).Concat(StageMap.Tares).Concat(FastBits);
+        foreach (var k in new[] { "plc.tag.agg_weight", "plc.tag.cement_weight", "plc.tag.water_weight", "plc.tag.additive_weight" }) { var n = _settings.Get(k).Trim(); if (n.Length > 0) names = names.Append(n); }
+        return _liveReader.ReadAsync(names.Distinct().ToArray());
+    }
+
+    // Short scale read: only the four live scale words (D144..D148, one frame) and the output bits (one frame). Final weights and tares are kept from the
+    // last whole weight read, which is repeated as soon as an output changes (a new material starts) and at least once a second.
+    private Dictionary<string, TagValue>? _weightCache; private long _weightCacheAt;
+    private async Task<IReadOnlyDictionary<string, TagValue>> ReadScaleAsync()
+    {
+        if (_weightCache is { } cache && Environment.TickCount64 - _weightCacheAt < 1000)
+        {
+            var names = StageMap.LiveScale.Concat(FastBits);
+            foreach (var k in new[] { "plc.tag.agg_weight", "plc.tag.cement_weight", "plc.tag.water_weight", "plc.tag.additive_weight" }) { var n = _settings.Get(k).Trim(); if (n.Length > 0) names = names.Append(n); }
+            var now = await _liveReader.ReadAsync(names.Distinct().ToArray());
+            if (!now.Values.All(v => v.Quality == SignalQuality.Fresh)) return now;
+            if (FastLit(now).SetEquals(FastLit(cache)))
+            {
+                foreach (var kv in now) cache[kv.Key] = kv.Value;
+                return cache;
+            }
+        }
+        var all = await ReadWeightsAsync();
+        _weightCache = all.Values.All(v => v.Quality == SignalQuality.Fresh) ? new Dictionary<string, TagValue>(all, StringComparer.OrdinalIgnoreCase) : null;
+        _weightCacheAt = Environment.TickCount64;
+        return all;
+    }
+
+    private void ApplyWeights(IReadOnlyDictionary<string, TagValue> live)
+    {
+        int div = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
+        var w = ComputeWeights(live, div); var lit = FastLit(live);
+        Table = BuildTable(live, div); EvaluateGuard(Table, lit, true); WatchCement(lit, w.Cem);
+        if (Snapshot is not null) Snapshot = Snapshot with { TimestampUtc = DateTimeOffset.UtcNow, AggregateKg = w.Agg, CementKg = w.Cem, WaterKg = w.Wat, AdditiveGrams = w.AddG };
+    }
+
+    /// <summary>Splits tags into parts of about <paramref name="frames"/> read frames each (same merge rule as the reader).</summary>
+    private string[][] SplitByFrames(string[] names, int frames)
+    {
+        var parts = new List<List<string>> { new() }; var area = (PlcArea?)null; int start = 0, last = 0, runs = 0;
+        foreach (var x in names.Select(n => (Name: n, _catalog.Get(n).Address)).OrderBy(x => x.Address.Area).ThenBy(x => x.Address.Word))
+        {
+            if (x.Address.Area != area || x.Address.Word - last > HostLinkTagReader.MergeGap || x.Address.Word - start + 1 > 28)
+            {
+                if (runs == frames) { parts.Add(new()); runs = 0; }
+                area = x.Address.Area; start = x.Address.Word; runs++;
+            }
+            last = x.Address.Word; parts[^1].Add(x.Name);
+        }
+        return parts.Select(p => p.ToArray()).ToArray();
+    }
+
+    private readonly Dictionary<string, TagValue> _slow = new(StringComparer.OrdinalIgnoreCase); private int _pass;
+    private async Task<IReadOnlyDictionary<string, TagValue>> ReadStatusAsync(string[] names)
+    {
+        var fast = StageMap.AllBits.Concat(StageMap.AllWeightTags).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var slow = names.Where(n => !fast.Contains(n)).ToArray();
+        bool all = DiagnosticsActive || _pass++ % 3 == 0 || !slow.All(_slow.ContainsKey);
+        var read = await ReadWithFreshWeightsAsync(all ? names : names.Where(fast.Contains).ToArray());
+        if (all) { _slow.Clear(); foreach (var n in slow) if (read.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh) _slow[n] = v; return read; }
+        var merged = new Dictionary<string, TagValue>(read, StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in _slow) merged[kv.Key] = kv.Value;
+        return merged;
+    }
+
+    /// <summary>The full status read is many frames (about a second at 19200 baud). It is split, and the weights are re-read and shown between the parts.</summary>
+    private async Task<IReadOnlyDictionary<string, TagValue>> ReadWithFreshWeightsAsync(string[] names)
+    {
+        var all = new Dictionary<string, TagValue>(StringComparer.OrdinalIgnoreCase);
+        var newest = new Dictionary<string, TagValue>(StringComparer.OrdinalIgnoreCase);
+        var parts = SplitByFrames(names, 1);
+        long shown = Environment.TickCount64;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            foreach (var kv in await _liveReader.ReadAsync(parts[i])) all[kv.Key] = kv.Value;
+            if (i == parts.Length - 1 || Environment.TickCount64 - shown < 80 || !_connected || Snapshot is null) continue;
+            var fresh = await ReadScaleAsync(); shown = Environment.TickCount64;
+            if (!_connected || !fresh.Values.All(v => v.Quality == SignalQuality.Fresh)) continue;
+            foreach (var kv in fresh) newest[kv.Key] = kv.Value;
+            ApplyWeights(fresh); WeightsRefreshed?.Invoke();
+        }
+        foreach (var kv in newest) all[kv.Key] = kv.Value;   // the final picture must not step back to an older weight
+        return all;
+    }
+
     /// <summary>Fast weights-only poll (read-only): re-reads just the scale/tare/final-weight words and the few output bits the table needs, so the numbers follow the PLC within ~0.15 s instead of waiting for the full status read. Skipped while the full read holds the link.</summary>
     public async Task<bool> FastTickAsync()
     {
@@ -954,14 +1104,9 @@ public sealed class MonitorViewModel : ViewModelBase
         if (!await _pollGate.WaitAsync(0)) return false;
         try
         {
-            var names = StageMap.AllWeightTags.Concat(StageMap.LiveScale).Concat(StageMap.Tares).Concat(FastBits);
-            foreach (var k in new[] { "plc.tag.agg_weight", "plc.tag.cement_weight", "plc.tag.water_weight", "plc.tag.additive_weight" }) { var n = _settings.Get(k).Trim(); if (n.Length > 0) names = names.Append(n); }
-            var live = await _liveReader.ReadAsync(names.Distinct().ToArray());
+            var live = await ReadScaleAsync();
             if (!_connected || live.Count == 0 || !live.Values.Any(v => v.Quality == SignalQuality.Fresh)) return false;
-            int div = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
-            var w = ComputeWeights(live, div);
-            Table = BuildTable(live, div); EvaluateGuard(Table, FastLit(live), true);
-            Snapshot = Snapshot with { TimestampUtc = DateTimeOffset.UtcNow, AggregateKg = w.Agg, CementKg = w.Cem, WaterKg = w.Wat, AdditiveGrams = w.AddG };
+            ApplyWeights(live);
             return true;
         }
         catch (Exception ex) when (ex is HostLinkException or TimeoutException or System.IO.IOException or InvalidOperationException or ArgumentOutOfRangeException) { return false; }

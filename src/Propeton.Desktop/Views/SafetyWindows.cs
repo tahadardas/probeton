@@ -46,13 +46,14 @@ public sealed class OverweightAlarmWindow : Window
     private readonly MonitorViewModel _vm; private readonly Siren _siren = new(); private readonly DispatcherTimer _t = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly TextBlock _items = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap }, _action = new() { FontSize = 14, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Bold };
     private readonly Button _stop = new(), _mute = new(); private OverStatus _st;
+    private readonly TextBlock _head = new() { Foreground = Ui.F(Brushes.White), FontSize = 24, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap };
     private static SolidColorBrush B(string h) => (SolidColorBrush)new BrushConverter().ConvertFromString(h)!;
 
     public OverweightAlarmWindow(MonitorViewModel vm, OverStatus st, bool siren)
     {
         _vm = vm; _st = st; Title = "تنبيه: تجاوز الوزن"; Width = 640; SizeToContent = SizeToContent.Height; Topmost = true; ShowInTaskbar = true;
         FlowDirection = FlowDirection.RightToLeft; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Ui.Bg(B("#FFF3F0"));
-        var head = new Border { Background = Ui.Bg(B("#B71C1C")), Padding = new Thickness(14, 10, 14, 10), Child = new TextBlock { Text = "⚠ تجاوز الوزن المطلوب — تحقق من البوابة الآن", Foreground = Ui.F(Brushes.White), FontSize = 22, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap } };
+        var head = new Border { Background = Ui.Bg(B("#B71C1C")), Padding = new Thickness(14, 10, 14, 10), Child = _head };
         StyleBtn(_stop, "إيقاف المجبل (طلب انتظار للـPLC)", "#C62828", 20); _stop.Click += async (_, _) => { _stop.IsEnabled = false; await _vm.PauseAsync("زر نافذة التنبيه"); Refresh(); };
         StyleBtn(_mute, "إسكات الصفارة", "#5B7288", 14); _mute.Click += (_, _) => { _siren.Stop(); _mute.IsEnabled = false; };
         var ack = new Button(); StyleBtn(ack, "أُقرّ بالتنبيه وأغلق", "#37474F", 14); ack.Click += (_, _) => { _vm.AcknowledgeOverweight(); Close(); };
@@ -69,6 +70,7 @@ public sealed class OverweightAlarmWindow : Window
     private void Refresh()
     {
         var sb = new StringBuilder();
+        _head.Text = "⚠ نزل زيادة: " + string.Join("، ", (_vm.Over ?? _st).Items.Select(i => $"{i.Name} +{i.Over:N0} كغ"));
         foreach (var i in (_vm.Over ?? _st).Items)
             sb.AppendLine($"{(i.Level == OverLevel.Alarm ? "🔴" : "🟠")} {i.Name}: مطلوب {i.Required:N0} — مقاس {i.Measured:N0} — زيادة +{i.Over:N0} كغ\n     {i.Diagnosis}");
         _items.Text = sb.ToString().TrimEnd();

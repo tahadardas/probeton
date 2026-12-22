@@ -12,7 +12,12 @@ public sealed record TableRow(string Key, string Name, decimal PerUnit, decimal 
 /// <summary>Between-batch compensation kept by the ladder: HATA = last batch error (actual - target), INC = accumulated correction, TARD = target actually used (already corrected). Read-only, kg.</summary>
 public sealed record CompRow(string Name, decimal LastErr, decimal Carry, decimal Target);
 /// <summary>Batch timing for the production screen: when the current batch started (null = none running) and the seconds of the batches already finished in this run.</summary>
-public sealed record TimesInfo(DateTimeOffset? CurrentStart, IReadOnlyList<double> Done, bool Running);
+public sealed record TimesInfo(DateTimeOffset? CurrentStart, IReadOnlyList<double> Done, bool Running)
+{
+    /// <summary>First start and last finish of the customer order's batches (null = run started from the PLC panel).</summary>
+    public DateTimeOffset? OrderStart { get; init; }
+    public DateTimeOffset? OrderEnd { get; init; }
+}
 public sealed record CompInfo(IReadOnlyList<CompRow> Rows, string Params);
 
 public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, int BatchCount, decimal BatchM3, decimal OrderM3,
@@ -20,6 +25,8 @@ public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, 
 {
     /// <summary>True while a batch is armed but no weighing output has run yet: the final *OLC words may still hold the previous batch.</summary>
     public bool MaybeStale { get; init; }
+    /// <summary>m³ of the order already produced (finished batches only, including the finished cycles of a running multi-cycle run).</summary>
+    public decimal ProducedM3 { get; init; }
     public CompInfo? Comp { get; init; }
     public TimesInfo? Times { get; init; }
     /// <summary>Batch number each scale is working on now (aggregate, cement, water, additive) from the PLC's own counters; null when no run is on.</summary>

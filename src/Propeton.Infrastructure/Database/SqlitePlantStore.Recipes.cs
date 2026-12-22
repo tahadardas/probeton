@@ -47,10 +47,13 @@ public sealed partial class SqlitePlantStore
         using var c = OpenConnection(); using var q = c.CreateCommand(); q.CommandText = "DELETE FROM recipe_forms WHERE id=$i"; q.Parameters.AddWithValue("$i", id); q.ExecuteNonQuery(); return null;
     }
 
+    /// <summary>The screen asks for the selection on every redraw, so it is kept in memory; the two writers below clear it.</summary>
+    private IReadOnlyList<SiloSlot>? _siloSlots;
     public IReadOnlyList<SiloSlot> GetSiloSlots()
     {
+        if (_siloSlots is { } cached) return cached;
         using var c = OpenConnection(); using var q = c.CreateCommand(); q.CommandText = "SELECT silo,mode,selected FROM cement_silo_selection ORDER BY silo";
-        using var r = q.ExecuteReader(); var l = new List<SiloSlot>(); while (r.Read()) l.Add(new SiloSlot(r.GetInt32(0), r.GetString(1), r.GetInt32(2) == 1)); return l;
+        using var r = q.ExecuteReader(); var l = new List<SiloSlot>(); while (r.Read()) l.Add(new SiloSlot(r.GetInt32(0), r.GetString(1), r.GetInt32(2) == 1)); return _siloSlots = l;
     }
 
     /// <summary>Local selection only (nothing is sent to the plant). silo 1..4, or 0 to clear.</summary>
@@ -59,7 +62,7 @@ public sealed partial class SqlitePlantStore
         if (silo < 0 || silo > 4) throw new ArgumentOutOfRangeException(nameof(silo));
         using var c = OpenConnection(); using var tx = c.BeginTransaction(); using var q = c.CreateCommand(); q.Transaction = tx;
         q.CommandText = "UPDATE cement_silo_selection SET selected=(silo=$s), updated_at=$t"; q.Parameters.AddWithValue("$s", silo); q.Parameters.AddWithValue("$t", Now());
-        q.ExecuteNonQuery(); tx.Commit();
+        q.ExecuteNonQuery(); tx.Commit(); _siloSlots = null;
     }
 
     /// <summary>Enables or disables one locally configured cement silo without clearing the other selections.</summary>
@@ -69,6 +72,8 @@ public sealed partial class SqlitePlantStore
         using var c = OpenConnection(); using var q = c.CreateCommand();
         q.CommandText = "UPDATE cement_silo_selection SET selected=$v, updated_at=$t WHERE silo=$s";
         q.Parameters.AddWithValue("$v", selected ? 1 : 0); q.Parameters.AddWithValue("$s", silo); q.Parameters.AddWithValue("$t", Now());
+        _siloSlots = null;
         if (q.ExecuteNonQuery() != 1) throw new InvalidOperationException("تعذر تحديث اختيار سايلو الإسمنت");
+        _siloSlots = null;
     }
 }

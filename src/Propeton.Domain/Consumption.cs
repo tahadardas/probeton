@@ -8,6 +8,8 @@ public sealed record ConsumptionRecord(
     string Recipe, decimal VolumeM3, string Customer, string Site, string Truck, string Driver, string OrderNo,
     int WeightDivisor, IReadOnlyList<ConsumptionItem> Items)
 {
+    /// <summary>Seconds of each batch of a merged pour (filled by the reports only; not stored).</summary>
+    public IReadOnlyList<double>? BatchSeconds { get; init; }
     public decimal Actual(string group) => Items.Where(i => i.Group == group).Sum(i => i.ActualKg);
     public decimal? Target(string group) { var t = Items.Where(i => i.Group == group && i.TargetKg is not null).ToList(); return t.Count == 0 ? null : t.Sum(i => i.TargetKg!.Value); }
 }

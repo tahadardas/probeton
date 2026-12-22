@@ -44,40 +44,40 @@ public partial class ProductionView
     private IReadOnlyList<RecipeForm> _forms = Array.Empty<RecipeForm>();
     private RecipeForm? _selRecipe;
     private readonly TextBlock _fDone = new();
-    private bool _formLoading, _formLoaded, _tabStart, _formValid, _wasIdle = true;
+    private bool _formLoading, _formLoaded, _tabStart, _formValid, _runSeen, _wasIdle = true;
     private int _wantedRecipe;
     internal static string RecipeLabel(RecipeForm f) => string.IsNullOrWhiteSpace(f.Code) ? f.Name : string.IsNullOrWhiteSpace(f.Name) || f.Name == f.Code ? f.Code : f.Code + " — " + f.Name;
 
     private void BuildStartForm()
     {
         var g = new Grid();
-        g.ColumnDefinitions.Add(new() { Width = new GridLength(96) }); g.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new() { Width = new GridLength(140) }); g.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         void Row(string label, FrameworkElement c)
         {
-            int r = g.RowDefinitions.Count; g.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star), MaxHeight = 64 });   // rows share the panel height: no scrolling on any screen
-            var lb = new Border { Style = (Style)FindResource("Box"), Child = new TextBlock { Text = label, Style = (Style)FindResource("Lbl"), FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center } };
+            int r = g.RowDefinitions.Count; g.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star), MaxHeight = 90 });   // rows share the panel height: no scrolling on any screen
+            var lb = new Border { Style = (Style)FindResource("Box"), Child = new TextBlock { Text = label, Style = (Style)FindResource("Lbl"), FontSize = 17, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center } };
             c.Margin = new Thickness(1); c.MinHeight = 0; c.FlowDirection = FlowDirection.RightToLeft;
             NumberSubstitution.SetSubstitution(c, NumberSubstitutionMethod.European);   // 300 stays 300, never ٣٠٠
-            if (c is Control k) { k.Padding = new Thickness(6, 0, 6, 0); k.FontSize = 14; k.FontWeight = FontWeights.SemiBold; k.VerticalContentAlignment = VerticalAlignment.Center; }
+            if (c is Control k) { k.Padding = new Thickness(6, 0, 6, 0); k.FontSize = 19; k.FontWeight = FontWeights.SemiBold; k.VerticalContentAlignment = VerticalAlignment.Center; }
             Grid.SetRow(lb, r); Grid.SetRow(c, r); Grid.SetColumn(c, 1); g.Children.Add(lb); g.Children.Add(c);
         }
         _fQty.FlowDirection = FlowDirection.LeftToRight; _fQty.ToolTip = "المقدار بالمتر المكعب؛ يُقسَّم تلقائياً على خلطات حسب سعة الخلاطة في الإعدادات";
         // quantity with −/+ steps (0.5 m³) for mouse/touch operators
-        var qg = new Grid(); qg.ColumnDefinitions.Add(new() { Width = new GridLength(38) }); qg.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) }); qg.ColumnDefinitions.Add(new() { Width = new GridLength(38) });
+        var qg = new Grid(); qg.ColumnDefinitions.Add(new() { Width = new GridLength(52) }); qg.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) }); qg.ColumnDefinitions.Add(new() { Width = new GridLength(52) });
         Button Step(string t, decimal d, int col)
         {
-            var b = new Button { Content = t, FontSize = 18, FontWeight = FontWeights.Bold, Padding = new Thickness(0), MinHeight = 0, MinWidth = 0, Focusable = false, ToolTip = d > 0 ? "زيادة نصف متر" : "إنقاص نصف متر" };
+            var b = new Button { Content = t, FontSize = 24, FontWeight = FontWeights.Bold, Padding = new Thickness(0), MinHeight = 0, MinWidth = 0, Focusable = false, ToolTip = d > 0 ? "زيادة نصف متر" : "إنقاص نصف متر" };
             b.Click += (_, _) => { decimal.TryParse(_fQty.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var cur); _fQty.Text = OrderPlanner.Fmt(Math.Max(0, cur + d)); };
             Grid.SetColumn(b, col); qg.Children.Add(b); return b;
         }
         Step("−", -0.5m, 0); Step("+", 0.5m, 2); Grid.SetColumn(_fQty, 1); qg.Children.Add(_fQty);
         _fQty.MinHeight = 0; _fQty.Padding = new Thickness(6, 0, 6, 0); _fQty.FontWeight = FontWeights.Bold; _fQty.VerticalContentAlignment = VerticalAlignment.Center; _fQty.Margin = new Thickness(1, 0, 1, 0);
         Row("المقدار (م³)", qg); qg.FlowDirection = FlowDirection.LeftToRight; _fQty.TextAlignment = TextAlignment.Center;
-        Row("الخلطة", _fRecipe); _fRecipe.FontSize = 16; _fRecipe.FontWeight = FontWeights.Bold; Row("المشتري", _fCustomer); // site / truck / driver / services were removed from the panel on request (they squeezed quantity and recipe); their saved values stay empty
+        Row("الخلطة", _fRecipe); _fRecipe.FontSize = 21; _fRecipe.FontWeight = FontWeights.Bold; Row("المشتري", _fCustomer); // site / truck / driver / services were removed from the panel on request (they squeezed quantity and recipe); their saved values stay empty
         Row("إضافة الماء (لتر)", _fExtraWater); _fExtraWater.ToolTip = "لترات ماء إضافية للطلبية كلها، تُوزَّع بالتساوي على خلطاتها";
         _fDone.Style = (Style)FindResource("Num"); _fDone.Text = "0.00"; Row("المقدار الحاضر", new Border { Style = (Style)FindResource("Box"), Child = _fDone });
         Row("طلبية", _fOrderNo);
-        _fQty.FontSize = 16; _fQty.FlowDirection = _fExtraWater.FlowDirection = _fOrderNo.FlowDirection = FlowDirection.LeftToRight; _fExtraWater.TextAlignment = _fOrderNo.TextAlignment = TextAlignment.Right; _fQty.TextAlignment = TextAlignment.Center;
+        _fQty.FontSize = 22; _fQty.FlowDirection = _fExtraWater.FlowDirection = _fOrderNo.FlowDirection = FlowDirection.LeftToRight; _fExtraWater.TextAlignment = _fOrderNo.TextAlignment = TextAlignment.Right; _fQty.TextAlignment = TextAlignment.Center;
         NumberSubstitution.SetSubstitution(_fDone, NumberSubstitutionMethod.European);
         StartHost.Children.Add(g);
         foreach (var t in new[] { _fQty, _fCustomer, _fSite, _fTruck, _fDriver, _fService1, _fService2, _fExtraWater, _fOrderNo }) t.TextChanged += (_, _) => FormEdited();

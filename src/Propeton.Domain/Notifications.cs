@@ -32,7 +32,7 @@ public static class AlarmRules
         if (s.Phase == ProductionPhase.Faulted)
             l.Add(new("BATCH_FAULT", Severity.Critical, "عطل في الدورة", s.Message));
         if (s.Phase == ProductionPhase.UnknownUntilReconciled)
-            l.Add(new("BATCH_UNKNOWN", Severity.Critical, "حالة الصبّة مجهولة حتى المصالحة", "لا تُعاد المحاولة تلقائياً ولا يُستأنف الإنتاج قبل المصالحة اليدوية."));
+            l.Add(new("BATCH_UNKNOWN", Severity.Critical, "حالة الصبّة مجهولة حتى المصالحة", "انقطعت قراءة إشارات الـPLC. تعود الحالة وحدها عند عودة القراءة؛ لا يُرسل أي أمر قبل ذلك."));
         return l;
     }
 }

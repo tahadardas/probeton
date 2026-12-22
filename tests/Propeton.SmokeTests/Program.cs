@@ -362,6 +362,12 @@ try {
     Check(day.Rows.Count>=4 && mon.Rows.Count==3 && yr.Rows.Count==2,"Reports m3: day/month/year grouping");
     Check(yr.Totals![2]=="9.50","Reports m3: only COMPLETE batches are summed (3+2.5+1+3=9.5, incomplete excluded)");
     Check(yr.Rows.Sum(r=>int.Parse(r[3]))==1,"Reports m3: incomplete batches are counted separately");
+    var at=DateTimeOffset.Parse("2026-03-01T10:00:00+00:00");
+    ConsumptionRecord B(int no,int from,int to)=>new(no,7,no,at.AddSeconds(from),at.AddSeconds(to),"COMPLETE","R",2m,"","","","","",1,Array.Empty<ConsumptionItem>());
+    var pour=ReportService.MergeByPour(new[]{B(1,0,85),B(2,100,177)});
+    var prodT=ReportService.Production(pour);
+    Check(prodT.Rows[0][11]=="02:57" && prodT.Rows[0][12].Contains("1: 01:25") && prodT.Rows[0][12].Contains("2: 01:17") && prodT.Totals![11]=="02:57" && prodT.Headers.Length==prodT.Totals.Length && prodT.Headers.Length==prodT.Rows[0].Length,"Reports time: pour total is first start to last end, each batch listed");
+    Check(ReportService.Dur(3725)=="1:02:05","Reports time: hours format");
     Check(PlcErrorTranslator.ForEndCode("0B").Cause.Length>0 && PlcErrorTranslator.ForEndCode("13").Fix.Length>0,"PLC errors: end codes translated to Arabic cause + fix");
     Check(PlcErrorTranslator.Short("TimeoutException: timed out").Any(c=>c>='\u0600' && c<='\u06FF'),"PLC errors: timeout text is Arabic");
     try{File.Delete(ufile);}catch{}
@@ -554,6 +560,64 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
     }
 }
 
+}
+// ---- silo selection is cached for the screen but never stale ----
+{
+ var path=Path.Combine(Path.GetTempPath(),"silo-cache-"+Guid.NewGuid().ToString("N")+".sqlite"); var st=new SqlitePlantStore(path); st.Initialize();
+ for(int i=1;i<=4;i++) st.SetSiloSelected(i,i==1);
+ var a=st.GetSiloSlots(); Check(ReferenceEquals(a,st.GetSiloSlots()),"Silo slots: the second read does not go to the database");
+ st.SetSiloSelected(3,true); Check(st.GetSiloSlots().Single(x=>x.Silo==3).Selected,"Silo slots: a change is seen at once");
+}
+// ---- one active notification per code ----
+{
+ var st=new SqlitePlantStore(Path.Combine(Path.GetTempPath(),"alarm-dup-"+Guid.NewGuid().ToString("N")+".sqlite")); st.Initialize();
+ var one=new DesiredAlarm("DUP",Severity.Warning,"t","m"); st.SyncAlarms(new[]{one,one}); st.SyncAlarms(new[]{one,one});
+ Check(st.GetNotifications(true,50).Count(n=>n.Code=="DUP")==1,"Notifications: the same code is stored once");
+}
+// ---- batch that does not finish ----
+{
+ var w=new DischargeStuckWatch(); var t=DateTimeOffset.UtcNow; TimeSpan p=TimeSpan.FromSeconds(120), m=TimeSpan.FromSeconds(180);
+ var flags=new DischargeFlags(true,false,true,true,false,false);
+ w.Observe(flags,t,p,m); w.Observe(flags,t.AddSeconds(100),p,m); Check(w.Missing.Count==0,"Stuck watch: quiet before the limit");
+ w.Observe(flags,t.AddSeconds(121),p,m); Check(w.Missing.SequenceEqual(new[]{StuckPart.Cement}),"Stuck watch: names the scale that never confirmed empty");
+ w.Observe(new(false,false,false,false,true,false),t.AddSeconds(130),p,m); Check(w.Missing.Count==0,"Stuck watch: clears when the flags move");
+ w.Observe(new(false,false,false,false,true,false),t.AddSeconds(320),p,m); Check(w.Missing.SequenceEqual(new[]{StuckPart.Mixer}),"Stuck watch: ended but mixer discharge never confirmed");
+ var idle=new DischargeStuckWatch(); var none=new DischargeFlags(false,false,false,false,false,false);
+ idle.Observe(none,t,p,m); idle.Observe(none,t.AddHours(1),p,m); Check(idle.Missing.Count==0,"Stuck watch: an idle plant is never reported");
+}
+// ---- aggregate overweight: alert from 100 kg over, naming the aggregate ----
+{
+ Check(Enumerable.Range(1,4).All(i=>SettingsCatalog.Find($"safety.tol_agg{i}_kg")!.Default=="100"),"Overweight: each aggregate limit defaults to 100 kg");
+ Check(new[]{"AGG1","AGG2","AGG3","AGG4","CEM3","WAT","ADD"}.All(k=>SettingsCatalog.Find(OverweightGuard.ToleranceSetting(k)) is not null) && OverweightGuard.ToleranceSetting("AGG2")=="safety.tol_agg2_kg","Overweight: every material row has its own limit setting");
+ var g=new OverweightGuard{ToleranceKg=_=>100}; var none=new HashSet<string>();
+ OverStatus Eval(decimal sand,decimal gravel) => g.Evaluate(true,new[]{ new OverInput("AGG1","رمل",700,sand,true), new OverInput("AGG2","مازار",300,gravel,true)},none);
+ Eval(0,0);
+ Eval(790,300); Check(Eval(790,300).Level==OverLevel.None,"Overweight: +90 kg is silent");
+ Eval(700,410); var st=Eval(700,410);
+ Check(st.Level==OverLevel.Pause && st.Items.Count==1 && st.Items[0].Name=="مازار","Overweight: +110 kg reports that aggregate only");
+}
+// ---- cement stall detection and silo redirect ----
+{
+ var w=new CementFlowWatch(); var t=DateTimeOffset.UtcNow; var lim=TimeSpan.FromSeconds(15);
+ Check(w.Observe(1,100,t,lim,10) is null && w.Observe(1,104,t.AddSeconds(10),lim,10) is null,"Cement watch: quiet before the limit");
+ Check(w.Observe(1,105,t.AddSeconds(16),lim,10) is {Silo:1},"Cement watch: screw running with a flat scale is reported");
+ Check(w.Observe(1,105,t.AddSeconds(40),lim,10) is null,"Cement watch: reported once");
+ Check(w.Observe(1,150,t.AddSeconds(41),lim,10) is null && w.Observe(1,150,t.AddSeconds(57),lim,10) is not null,"Cement watch: re-arms after cement flowed");
+ Check(w.Observe(0,150,t.AddSeconds(58),lim,10) is null && w.Observe(1,150,t.AddSeconds(90),lim,10) is null,"Cement watch: screw off restarts the timer");
+}
+{
+ var cat2=TagCatalog.LoadEmbedded(); var fake=new Propeton.TestSupport.FakeHostLinkPlc();
+ var link=new PlcLink(new SerialSettings("COM1",19200,'E',7,2),0,TimeSpan.FromSeconds(1),cat2,CommandRegistry.Build(cat2),true,(_,a)=>SerialTransportFactory.Wrap(fake,a));
+ fake.Dm[598]=1;
+ var r=await CementRedirect.RunAsync(link,3);
+ Check(r.Ok && fake.Dm[598]==0 && fake.Dm[599]==0 && fake.Dm[600]==1 && fake.Dm[601]==0,"Silo redirect: only MCM3AL (D600) is 1 ("+r.Detail+")");
+ var order=fake.Frames.Where(x=>x.Substring(3,2)=="WD").Select(x=>x.Substring(5,4)).ToList();
+ Check(order.Count==4 && order[^1]=="0600","Silo redirect: the others are cleared before the new one is set");
+ var refused=false; try { await link.WriteWordAsync(600,2); } catch(InvalidOperationException) { refused=true; }
+ Check(refused,"Silo redirect: the write guard allows only 0/1 in these words");
+ var ro=new PlcLink(new SerialSettings("COM1",19200,'E',7,2),0,TimeSpan.FromSeconds(1),cat2,CommandRegistry.Build(cat2),false,(_,a)=>SerialTransportFactory.Wrap(fake,a));
+ var before=fake.WriteCount; var r2=await CementRedirect.RunAsync(ro,2);
+ Check(!r2.Ok && fake.WriteCount==before,"Silo redirect: nothing is written in read-only mode");
 }
 Console.WriteLine(errors.Count==0?"ALL SMOKE TESTS PASSED":"FAILED: "+string.Join(",",errors));
 return errors.Count==0?0:1;

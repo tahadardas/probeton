@@ -77,7 +77,7 @@ public sealed partial class SqlitePlantStore
         var activeCodes = new HashSet<string>();
         using (var q = c.CreateCommand()) { q.Transaction = tx; q.CommandText = "SELECT code FROM notifications WHERE active=1"; using var r = q.ExecuteReader(); while (r.Read()) activeCodes.Add(r.GetString(0)); }
         var fresh = new List<DesiredAlarm>();
-        foreach (var d in desired)
+        foreach (var d in desired.DistinctBy(x => x.Code))   // the same code twice would insert a second active row
         {
             using var q = c.CreateCommand(); q.Transaction = tx;
             if (activeCodes.Remove(d.Code))

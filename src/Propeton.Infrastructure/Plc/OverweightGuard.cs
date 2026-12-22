@@ -1,4 +1,4 @@
-namespace Propeton.Infrastructure.Plc;
+﻿namespace Propeton.Infrastructure.Plc;
 
 public enum OverLevel { None = 0, Pause = 1, Alarm = 2 }
 /// <summary>One material as seen by the guard: required kg for this batch vs. measured kg now.</summary>
@@ -27,6 +27,9 @@ public sealed class OverweightGuard
     private decimal AlarmFor(string key) { var t = ToleranceKg?.Invoke(key) ?? 0; return t > 0 ? t * (PauseOver > 0 ? Math.Max(1, AlarmOver / PauseOver) : 2.5m) : AlarmOver; }
     private readonly Dictionary<string, int> _hits = new(); private readonly Dictionary<string, OverLevel> _latched = new();
     private readonly HashSet<string> _stale = new(), _acked = new(); private bool _armed; private OverLevel _reported;
+
+    /// <summary>Setting key holding the alert limit of one material row (AGG1..AGG4, CEM1..CEM4, WAT, ADD). All cement silos share one limit.</summary>
+    public static string ToleranceSetting(string key) => key.StartsWith("AGG") ? $"safety.tol_agg{key[3]}_kg" : key.StartsWith("CEM") ? "safety.tol_cem_kg" : key == "WAT" ? "safety.tol_wat_kg" : "safety.tol_add_kg";
 
     public static IReadOnlyList<string> OutputsOf(string key) => key switch
     {

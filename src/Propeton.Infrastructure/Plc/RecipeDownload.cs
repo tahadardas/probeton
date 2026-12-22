@@ -35,6 +35,10 @@ public static class RecipeDownloadPlan
 
     /// <summary>Words the plan may write, with allowed value range. Everything else is refused by the guard.</summary>
     public static IReadOnlyDictionary<int, (ushort Min, ushort Max)> WordRanges { get; } = BuildRanges();
+    /// <summary>Everything a control session may write besides registered commands: recipe words, and the four silo-redirect words as 0/1 only.</summary>
+    public static IReadOnlyDictionary<int, (ushort Min, ushort Max)> GuardRanges { get; } = WordRanges
+        .Concat(Enumerable.Range(CementRedirect.FirstWord, 4).Select(w => KeyValuePair.Create(w, ((ushort)0, (ushort)1))))
+        .ToDictionary(x => x.Key, x => x.Value);
     private static Dictionary<int, (ushort, ushort)> BuildRanges()
     {
         var d = new Dictionary<int, (ushort, ushort)>();

@@ -255,8 +255,9 @@ public static class LiveLinkTests
         check(dl.Ok && fr.Dm[16] == 100 && fr.Dm[30] == 7 && fr.Dm[489] == 20 && !fr.Dm.ContainsKey(576), "Recipe: words written and read back; no START sent");
         var gg = SerialTransportFactory.Wrap(fr, allowed); bool b2 = false;
         try { await gg.ExchangeAsync(HostLink.BuildWriteDm(0, 27, 5), TimeSpan.FromSeconds(1)); } catch (InvalidOperationException) { b2 = true; }
-        bool b3 = false; try { await gg.ExchangeAsync(HostLink.BuildWriteDm(0, 600, 1), TimeSpan.FromSeconds(1)); } catch (InvalidOperationException) { b3 = true; }
-        check(b2 && b3, "Recipe: guard still refuses D27 and M2P words outside the registry");
+        bool b3 = false; try { await gg.ExchangeAsync(HostLink.BuildWriteDm(0, 602, 1), TimeSpan.FromSeconds(1)); } catch (InvalidOperationException) { b3 = true; }
+        bool b4 = false; try { await gg.ExchangeAsync(HostLink.BuildWriteDm(0, 600, 2), TimeSpan.FromSeconds(1)); } catch (InvalidOperationException) { b4 = true; }
+        check(b2 && b3 && b4, "Recipe: guard still refuses D27, M2P words outside the registry and silo-redirect values other than 0/1");
         var roLink = Make(new FakeHostLinkPlc(), false);
         check(!(await RecipeDownloader.RunAsync(roLink, words!)).Ok, "Recipe: read-only link cannot download");
         var tmo = new FakeHostLinkPlc { TimeoutOnWrite = true }; var tr = await RecipeDownloader.RunAsync(Make(tmo), words!);

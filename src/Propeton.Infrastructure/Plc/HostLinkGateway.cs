@@ -75,7 +75,7 @@ public static class SerialTransportFactory
     public static ISerialTransport CreateLive(SerialSettings s, IReadOnlySet<(int Word, ushort Value)> allowedWrites)
         => Wrap(new SerialPortTransport(s), allowedWrites);
     public static ISerialTransport Wrap(ISerialTransport raw, IReadOnlySet<(int Word, ushort Value)> allowedWrites)
-        => new RegisteredWriteGuardTransport(new SerializedTransport(raw), allowedWrites, allowedWrites.Count > 0 ? RecipeDownloadPlan.WordRanges : null);
+        => new RegisteredWriteGuardTransport(new SerializedTransport(raw), allowedWrites, allowedWrites.Count > 0 ? RecipeDownloadPlan.GuardRanges : null);
     private sealed class SerialPortTransport : ISerialTransport
     {
         private SerialPort _port; private readonly SerialSettings _s;
@@ -218,7 +218,7 @@ public sealed class HostLinkTagReader : ITagReader
     /// <summary>Max words per RD frame we use (protocol limit is <see cref="HostLink.MaxWords"/>; keep a margin under the 131-char frame limit).</summary>
     private const int BlockWords = 28;
     /// <summary>Two needed words closer than this are read in one frame (reading a few extra words is cheaper than another round trip).</summary>
-    private const int MergeGap = 4;
+    public const int MergeGap = 14;
 
     /// <summary>Reads every needed word with as few RD frames as possible (read-only). Failures are remembered per word, never retried word-by-word.</summary>
     private async Task PrefetchAsync(IReadOnlyCollection<string> tagNames, Dictionary<(HostLinkArea, int), ushort> cache, Dictionary<(HostLinkArea, int), Exception> failed, CancellationToken ct)

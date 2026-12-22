@@ -5,9 +5,9 @@ $dotnetRoot = & "$PSScriptRoot\Find-Dotnet.ps1"
 $env:DOTNET_ROOT = $dotnetRoot
 $env:PATH = "$dotnetRoot;$env:PATH"
 
-$publishDir = Join-Path (Get-Location) 'artifacts\win-x64-final69'
+$publishDir = Join-Path (Get-Location) 'artifacts\win-x64-final74'
 $exePath = Join-Path $publishDir 'Propeton.Next.exe'
-$setupPath = Join-Path (Get-Location) 'INSTALLEREND\PropetonNext-Setup-0.10.27.exe'
+$setupPath = Join-Path (Get-Location) 'INSTALLEREND\PropetonNext-Setup-0.10.32.exe'
 $compilerPath = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
 
 & dotnet publish .\src\Propeton.Desktop\Propeton.Desktop.csproj `

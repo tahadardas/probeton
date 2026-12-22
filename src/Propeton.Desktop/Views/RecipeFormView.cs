@@ -16,6 +16,7 @@ public sealed class RecipeFormView : UserControl
     private static readonly Brush Teal = Frozen("#2BB5B8"), Blue = Frozen("#9DB5E8"), Pink = Frozen("#D98C99"), Mint = Frozen("#A5EBD0"), Title = Frozen("#1F5FBF"), Deep = Frozen("#1B3FA0"), Box = Frozen("#F4F4F4");
     private static Brush Frozen(string hex) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!; b.Freeze(); return b; }
 
+    private const double DesignHeight = 660, MinDesignWidth = 1080;
     private readonly SqlitePlantStore _store; private readonly SettingsService? _settings;
     private readonly ListView _list = new();
     private readonly TextBox _num = Tb(Box), _name = Tb(Box, 200), _code = Tb(Pink, 200), _water = Tb(Blue), _addKg = Tb(Pink), _addPct = Tb(Pink), _yield = Tb(Box);
@@ -69,16 +70,21 @@ public sealed class RecipeFormView : UserControl
         var ts = new StackPanel { Orientation = Orientation.Horizontal }; ts.Children.Add(new TextBlock { Text = "الوزن الإجمالي للخلطة  ", Foreground = Ui.F(Brushes.White), FontSize = 16, VerticalAlignment = VerticalAlignment.Center }); ts.Children.Add(_total); ts.Children.Add(new TextBlock { Text = " كغ", Foreground = Ui.F(Brushes.White), FontSize = 16, VerticalAlignment = VerticalAlignment.Center }); tot.Child = ts;
         var aggBox = new Border { Background = Ui.Bg(new SolidColorBrush(Color.FromRgb(0x8A, 0x5A, 0x1E))), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         var asp = new StackPanel { Orientation = Orientation.Horizontal }; asp.Children.Add(new TextBlock { Text = "وزن الحصويات (ركام)  ", Foreground = Ui.F(Brushes.White), FontSize = 16, VerticalAlignment = VerticalAlignment.Center }); asp.Children.Add(_aggTotal); asp.Children.Add(new TextBlock { Text = " كغ", Foreground = Ui.F(Brushes.White), FontSize = 16, VerticalAlignment = VerticalAlignment.Center }); aggBox.Child = asp;
-        tot.Margin = new Thickness(0, 4, 0, 6); tot.Child = ts; left.Children.Add(aggBox); left.Children.Add(tot);
-        var btns = new WrapPanel(); btns.Children.Add(Btn("💾 حفظ (Ctrl+S)", Save, "#1E8F5A", true)); btns.Children.Add(Btn("＋ جديد", New, "#2F6DB5", true)); btns.Children.Add(Btn("🗑 حذف", Delete, "#C0392B", true)); left.Children.Add(btns);
-        _msg.TextWrapping = TextWrapping.Wrap; _msg.Margin = new Thickness(0, 6, 0, 0); left.Children.Add(_msg);
+        tot.Margin = new Thickness(0, 4, 0, 6); tot.Child = ts; mid.Children.Add(aggBox); mid.Children.Add(tot);
+        var btns = new WrapPanel(); btns.Children.Add(Btn("💾 حفظ (Ctrl+S)", Save, "#1E8F5A", true)); btns.Children.Add(Btn("＋ جديد", New, "#2F6DB5", true)); btns.Children.Add(Btn("🗑 حذف", Delete, "#C0392B", true)); mid.Children.Add(btns);
+        _msg.TextWrapping = TextWrapping.Wrap; _msg.Margin = new Thickness(0, 6, 0, 0); mid.Children.Add(_msg);
         var leftCard = new Border { Background = Ui.Bg(Brushes.White), CornerRadius = new CornerRadius(8), BorderBrush = Ui.Bd(Frozen("#C9D5E2")), BorderThickness = new Thickness(1), Margin = new Thickness(4), Padding = new Thickness(8, 4, 8, 10), Child = left }; Grid.SetColumn(leftCard, 2); g.Children.Add(leftCard);
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control) { Save(); e.Handled = true; }
             else if (e.Key == System.Windows.Input.Key.Enter && e.OriginalSource is TextBox tb && !tb.AcceptsReturn) { tb.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.Next)); e.Handled = true; }
         };
-        t1.Content = new ScrollViewer { Content = g, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        // no scrolling: the whole form is scaled to the window (never clipped), and the columns are widened to use all of its width
+        g.Height = DesignHeight; g.Width = MinDesignWidth;
+        var fit = new Viewbox { Child = g, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top };
+        var host = new Grid(); host.Children.Add(fit);
+        host.SizeChanged += (_, e) => { if (e.NewSize.Height > 0) g.Width = Math.Max(MinDesignWidth, e.NewSize.Width * DesignHeight / e.NewSize.Height); };
+        t1.Content = host;
 
         // ---- tab 2: technical analysis ----
         var ap = new StackPanel { Margin = new Thickness(12) };

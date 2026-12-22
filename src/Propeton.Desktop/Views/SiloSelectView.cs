@@ -11,6 +11,8 @@ public sealed class SiloSelectView : UserControl
 {
     private readonly SqlitePlantStore _store; private readonly Border[] _cards = new Border[4]; private readonly TextBlock _status = new();
     public event Action? Changed;
+    /// <summary>Open the change-silo window (acts on the PLC while cement is being weighed).</summary>
+    public event Action? SwitchRequested;
     public SiloSelectView(SqlitePlantStore store)
     {
         _store = store; FlowDirection = FlowDirection.RightToLeft;
@@ -28,6 +30,8 @@ public sealed class SiloSelectView : UserControl
             b.MouseLeftButtonUp += (_, _) => { var current = _store.GetSiloSlots().Single(s => s.Silo == silo); _store.SetSiloSelected(silo, !current.Selected); Refresh(); Changed?.Invoke(); }; _cards[i] = b; row.Children.Add(b);
         }
         root.Children.Add(row);
+        var now = new Button { Content = "تحويل السحب الآن (أثناء الخلطة)…", FontSize = 18, Padding = new Thickness(20, 8, 20, 8), Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+        now.Click += (_, _) => SwitchRequested?.Invoke(); root.Children.Add(now);
         root.Children.Add(new TextBlock { Text = "الحالة في شاشة الإنتاج: رمادي = غير مختار، أزرق = مختار وجاهز، أخضر نابض = خرج السايلو يعمل فعلياً من PLC.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Foreground = Ui.F(Brushes.DarkSlateGray) });
         _status.Margin = new Thickness(0, 8, 0, 0); root.Children.Add(_status); Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }; Refresh();
     }

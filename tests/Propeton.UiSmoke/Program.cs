@@ -20,7 +20,7 @@ try
     var store = new SqlitePlantStore(db); store.Initialize();
     var settings = new SettingsService(store);
     foreach (var g in new[] { "plc.gain_agg", "plc.gain_cem", "plc.gain_wat", "plc.gain_add" }) settings.Set(g, "0"); // test uses the divisor path
-    foreach (var g in new[] { "safety.tol_agg_kg", "safety.tol_cem_kg", "safety.tol_wat_kg" }) settings.Set(g, "0"); // global threshold in UI tests
+    foreach (var g in new[] { "safety.tol_agg1_kg", "safety.tol_agg2_kg", "safety.tol_agg3_kg", "safety.tol_agg4_kg", "safety.tol_cem_kg", "safety.tol_wat_kg" }) settings.Set(g, "0"); // global threshold in UI tests
 
     var fake = new FakeHostLinkPlc();
     var vm = new MonitorViewModel(cat, store, settings, (s, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true };
@@ -274,6 +274,42 @@ try
     var comp = vm.Table?.Comp;
     Check(comp is { Rows.Count: 4 } && comp.Rows[1].Name == "سمنت" && comp.Rows[1].LastErr > 0 && comp.Rows[1].Carry > 0 && comp.Rows[1].Target > 0 && comp.Params.Contains("÷2 ×1"),
         "Comp: last error, carried correction and corrected target are read from the PLC and shown per material (" + comp?.Rows[1] + ")");
+    // ---- change silo: words written during a run, selection kept for the next batches ----
+    { if (!store.IsControllerAuthorized()) store.AuthorizeController("test", new string('a', 64), "ref");
+      fake.Cio[59] = 0b0110; await vm.TickAsync(); await vm.TickAsync();
+      var sw = await vm.SwitchCementSiloAsync(3);
+      Check(sw.Ok && fake.Dm[600] == 1 && fake.Dm[598] == 0 && store.GetSiloSlots().Where(x => x.Selected).Select(x => x.Silo).SequenceEqual(new[] { 3 }), "UI: silo switch during a run writes MCM3AL and selects silo 3 (" + sw.Message + ")");
+      var frames0 = fake.Frames.Count; var redraws = 0; Action count = () => redraws++; vm.WeightsRefreshed += count;
+      await vm.TickAsync(); vm.WeightsRefreshed -= count;
+      Check(fake.Frames.Count > frames0, "UI: full tick still reads after the split (" + (fake.Frames.Count - frames0) + " frames, " + redraws + " mid-read weight redraws)");
+      fake.Cio[59] = 0; }
+    // ---- short scale read: two frames while nothing changes, a whole weight read when an output changes ----
+    { await vm.TickAsync(); await vm.FastTickAsync(); int f0 = fake.Frames.Count; await vm.FastTickAsync(); int small = fake.Frames.Count - f0;
+      fake.Cio[72] = 1; f0 = fake.Frames.Count; await vm.FastTickAsync(); int big = fake.Frames.Count - f0; fake.Cio[72] = 0; await vm.FastTickAsync();
+      Check(small == 2 && big > small, "UI: scale read is 2 frames, and re-reads tares/finals when a gate output changes (" + small + " / " + big + ")"); }
+    // ---- manual mode notice and a batch waiting for one scale ----
+    { fake.Cio[64] = 0; fake.Cio.Remove(97); await vm.TickAsync();
+      Check(vm.OperatorAlarms.Any(a => a.Code == "PLC_MANUAL_MODE"), "UI: panel on manual raises the manual-mode notice");
+      fake.Cio[64] = 0b10; await vm.TickAsync();
+      Check(!vm.OperatorAlarms.Any(a => a.Code == "PLC_MANUAL_MODE"), "UI: back on automatic clears it");
+      vm.DischargeStuckAfter = TimeSpan.Zero; fake.Cio[44] = (1 << 5) | (1 << 3) | (1 << 4); fake.Dm[146] = 40; fake.Dm[291] = 10; await vm.TickAsync(); await vm.TickAsync(); await vm.TickAsync(); await vm.TickAsync();
+      var stuck = vm.OperatorAlarms.FirstOrDefault(a => a.Code == "BATCH_NOT_FINISHING");
+      Check(stuck is not null && stuck.Title.Contains("الإسمنت") && stuck.Message.Contains("40") && stuck.Message.Contains("10"), "UI: unfinished batch names the cement scale and its empty limit (" + stuck?.Message + ")");
+      fake.Cio.Remove(44); fake.Dm.Remove(146); fake.Dm.Remove(291); await vm.TickAsync(); }
+    // ---- produced volume counts a batch as soon as the PLC says it is in the mixer, and keeps it after a reset ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
+      var st = await vm.StartProductionAsync(recipe3, new ProductionOrder(2m, "زبون7", "موقع", "", "", "", "", 0m, "23"));
+      await vm.TickAsync(); await vm.TickAsync(); var prod0 = vm.Table?.ProducedM3;
+      fake.Cio[59] = (ushort)(fake.Cio.GetValueOrDefault(59) | 1); await vm.TickAsync(); await vm.TickAsync(); var inMixer = vm.Table?.ProducedM3;
+      fake.Cio[59] = 0; fake.Dm[576] = 0; await vm.TickAsync(); await vm.TickAsync();
+      Check(st is not null && prod0 == 0 && inMixer > 0 && vm.Table?.ProducedM3 == inMixer, "UI: produced m3 rises at MURTSON and survives a reset (" + prod0 + " / " + inMixer + " / " + vm.Table?.ProducedM3 + ") " + vm.CommandMessage);
+      vm.CancelOrder(); }
+    // ---- one short read failure keeps the known phase; a lasting one raises «unknown» ----
+    { await vm.TickAsync(); var known = vm.Snapshot!.Phase; fake.Silent = true; await vm.TickAsync();
+      Check(vm.Snapshot!.Phase == known && known != ProductionPhase.UnknownUntilReconciled, "UI: a single failed read does not raise the unknown-state phase (" + vm.Snapshot.Phase + ")");
+      vm.UnknownAlarmDelay = TimeSpan.Zero; await vm.TickAsync();
+      Check(vm.Snapshot!.Phase == ProductionPhase.UnknownUntilReconciled, "UI: a lasting outage still raises it");
+      fake.Silent = false; await vm.TickAsync(); }
     fake.Silent = true; await vm.TickAsync();
     Check(vm.Phase == Propeton.Desktop.ViewModels.LinkPhase.Failed, "UI: silent port => phase Failed (red)");
     Check(!vm.IsLinkAnswering && vm.StateText.Contains("مصالحة"), "UI: silent port => not Fresh, state unknown (" + vm.StateText + ")");

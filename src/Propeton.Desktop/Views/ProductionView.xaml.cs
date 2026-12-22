@@ -54,6 +54,15 @@ public partial class ProductionView : UserControl
     {
         Plant.Children.Clear(); _units.Clear(); _siloUi.Clear(); _scaleRows.Clear(); _anim = null; _mixerFull = false; BuildPlant();
     }
+    /// <summary>Layout only: the weights panel takes all the width the plant drawing (760x520) cannot use, so no empty strip is left beside it.</summary>
+    private void Root_SizeChanged(object s, SizeChangedEventArgs e)
+    {
+        double w = Root.ActualWidth, h = Root.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        double drawing = Math.Max(0, h - 56) * 760 / 520;                                  // 56 ≈ the timing strip above the drawing
+        double panel = Math.Clamp(w - drawing, Math.Min(440, w * 0.357), w * 0.357);   // the drawing gets the rest
+        PanelGrid.Width = panel / Math.Clamp(h / PanelFit.DesignHeight, PanelFit.MinScale, PanelFit.MaxScale);
+    }
     private static Brush Hex(string h) => (Brush)new BrushConverter().ConvertFromString(h)!;
 
     private readonly TextBlock[,] _comp = new TextBlock[4, 4];
@@ -115,6 +124,10 @@ public partial class ProductionView : UserControl
         }
         else { TimeCap.Text = ti.Done.Count > 1 ? "آخر صبّة (متوسط الخلطة)" : "زمن آخر خلطة"; TimeBig.Text = Mmss(ti.Done.Average()); }
         var parts = ti.Done.Select((d, i) => $"{i + 1}: {Mmss(d)}").ToList();
+        // all batches together: the order's wall-clock time (with the pauses between batches); a panel run has only its own batches
+        double total = ti.OrderStart is { } os ? ((ti.Running ? DateTimeOffset.UtcNow : ti.OrderEnd ?? DateTimeOffset.UtcNow) - os).TotalSeconds : ti.Done.Sum() + cur;
+        int batches = t.HasOrder ? t.BatchCount : ti.Done.Count + (ti.Running ? 1 : 0);
+        TotalCap.Text = batches > 1 ? $"زمن الخلطات مجتمعة ({batches} خلطات)" : "زمن الطلبية"; TotalBig.Text = Mmss(total);
         TimeList.Text = parts.Count == 0 ? "" : string.Join("   ", parts) + (ti.Done.Count > 1 ? $"\nالمتوسط {Mmss(ti.Done.Average())}" : "");
     }
     private void UpdateComp(CompInfo? ci)
@@ -129,24 +142,53 @@ public partial class ProductionView : UserControl
         }
         CompParams.Text = ci.Params;
     }
+    private const double NameColumn = 82, ValueColumn = 90;
     private void BuildTable()
     {
-        // Legacy Probeton layout: name | المطلوب | مقاس | المجموع | فرق, with a gap between the aggregates and the cement rows.
-        Table.ColumnDefinitions.Add(new() { Width = new GridLength(1.05, GridUnitType.Star) });
-        for (int c = 0; c < 4; c++) Table.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        // Legacy Probeton columns: name | المطلوب | مقاس | المجموع | فرق, drawn as a compact spreadsheet; the totals are the last row of the same grid.
+        Table.HorizontalAlignment = HorizontalAlignment.Center; Table.VerticalAlignment = VerticalAlignment.Top; Table.MaxHeight = 12 * 30;
+        Table.ColumnDefinitions.Add(new() { Width = new GridLength(NameColumn) });
+        for (int c = 0; c < 4; c++) Table.ColumnDefinitions.Add(new() { Width = new GridLength(ValueColumn) });
+        for (int k = 0; k < 12; k++) Table.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star), MinHeight = 23 });   // header, 10 materials, totals
+        Border Box(int row, int col, UIElement? child, bool head)
+        {
+            var box = new Border { BorderThickness = new Thickness(col == 0 ? 1 : 0, row == 0 ? 1 : 0, 1, 1), Child = child };
+            box.SetResourceReference(Border.BorderBrushProperty, "PanelBorder");
+            if (head) box.SetResourceReference(Border.BackgroundProperty, "PanelAlt");
+            Grid.SetRow(box, row); Grid.SetColumn(box, col); Table.Children.Add(box); return box;
+        }
         string[] head = { "المطلوب", "مقاس", "المجموع", "فرق" };
-        Table.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        for (int c = 0; c < 4; c++) { var t = new TextBlock { Text = head[c], Style = (Style)FindResource("Lbl"), Margin = new Thickness(2, 4, 2, 4) }; Grid.SetColumn(t, c + 1); Table.Children.Add(t); }
-        for (int k = 0; k < 11; k++) Table.RowDefinitions.Add(new() { Height = new GridLength(k == 4 ? 0.45 : 1, GridUnitType.Star), MinHeight = k == 4 ? 6 : 18 });   // rows can never collapse onto each other
+        Box(0, 0, null, true);
+        for (int c = 0; c < 4; c++) Box(0, c + 1, new TextBlock { Text = head[c], Style = (Style)FindResource("Lbl"), VerticalAlignment = VerticalAlignment.Center }, true);
         for (int r = 0; r < 10; r++)
         {
-            int gr = r < 4 ? r + 1 : r + 2;
-            var n = new TextBlock { Text = _names[r], Style = (Style)FindResource("Name"), FontSize = 12, Tag = r };
-            Grid.SetRow(n, gr); Grid.SetColumn(n, 0); Table.Children.Add(n); _nameCells[r] = n;
-            TextBlock Cell(int col, string brush) { var t = new TextBlock { Style = (Style)FindResource("Num"), Foreground = Ui.F(Hex(brush)), FontSize = 13 }; Grid.SetRow(t, gr); Grid.SetColumn(t, col); Table.Children.Add(t); return t; }
-            _rows[r] = (Cell(1, "#14283C"), Cell(2, "#0B5CAD"), Cell(4, "#A84F00")); _total[r] = Cell(3, "#14283C"); _unit[r] = new TextBlock();
+            int gr = r + 1;
+            var n = new TextBlock { Text = _names[r], Style = (Style)FindResource("Name"), FontSize = 18, FontWeight = FontWeights.SemiBold, Tag = r };
+            Box(gr, 0, n, false); _nameCells[r] = n;
+            (TextBlock, Border) Cell(int col, string brush) { var t = new TextBlock { Style = (Style)FindResource("Num"), Foreground = Ui.F(Hex(brush)), FontSize = 21, FontWeight = FontWeights.Bold }; return (t, Box(gr, col, t, false)); }
+            var req = Cell(1, "#14283C"); var meas = Cell(2, "#0B5CAD"); var total = Cell(3, "#14283C"); var diff = Cell(4, "#A84F00");
+            _rows[r] = (req.Item1, meas.Item1, diff.Item1); _total[r] = total.Item1; _unit[r] = new TextBlock(); _overCells[r] = new[] { meas.Item2, diff.Item2 };
+        }
+        TotalsRow.Children.Clear();
+        Box(11, 0, new TextBlock { Text = "المجموع", Style = (Style)FindResource("Name"), FontSize = 18, FontWeight = FontWeights.Bold }, true);
+        var sums = new[] { TotReq, TotMeas, TotDiff }; int[] at = { 1, 3, 4 };
+        for (int i = 0; i < 3; i++) { sums[i].FontSize = 21; sums[i].VerticalAlignment = VerticalAlignment.Center; Box(11, at[i], sums[i], true); }
+        Box(11, 2, null, true);
+    }
+
+    /// <summary>More than required: light red behind «مقاس» and «فرق» so the technician sees it at once.</summary>
+    private void MarkOver(int i, bool over)
+    {
+        if (_overCells[i] is not { } boxes) return;
+        foreach (var box in boxes)
+        {
+            var text = (TextBlock)box.Child;
+            if (over) { box.Background = OverBack; _normalFg.TryAdd(text, text.Foreground); text.Foreground = OverText; }
+            else { box.ClearValue(Border.BackgroundProperty); if (_normalFg.TryGetValue(text, out var fg)) text.Foreground = fg; }
         }
     }
+    private static readonly Brush OverBack = Hex("#FFC9CC"), OverText = Hex("#8E0000");
+    private readonly Border[]?[] _overCells = new Border[]?[10]; private readonly Dictionary<TextBlock, Brush> _normalFg = new();
     private readonly TextBlock[] _nameCells = new TextBlock[10], _total = new TextBlock[10], _unit = new TextBlock[10];
 
     // ---- live stage lamps (driven by real PLC output bits) and the stage bar ----
@@ -252,15 +294,16 @@ public partial class ProductionView : UserControl
         _info.Text = $"الخلطة: {ArabicPhase(p)}\nالحجم: {(t?.BatchM3 ?? 0):0.00} م³\nالتقدم: {p.ProgressPercent:0}%\nالمصدر: " + (p.Connected ? "PLC حي" : "غير متصل") + "\nأوامر الخلاط من اللوحة فقط";
         _bottom.Text = string.IsNullOrWhiteSpace(c.Customer) ? c.Plant : c.Customer + " — " + c.Plant;
         _status.Text = "المقدار: " + (t?.OrderM3 ?? 0).ToString("0.00", CultureInfo.InvariantCulture) + " م³";
-        _fDone.Text = (t is { HasOrder: true } ? Math.Max(0, t.BatchNo - 1) * t.BatchM3 : 0m).ToString("0.00", CultureInfo.InvariantCulture);
+        ShowProduced(t);
+        _fDone.Text = (t is { HasOrder: true } ? t.ProducedM3 : 0m).ToString("0.00", CultureInfo.InvariantCulture);
     }
     public void ShowCompletion(ConsumptionRecord record, string? what = null)
     {
         CompletionText.Text = $"✓ {what ?? "اكتملت الصبّة " + record.BatchNo} بنجاح وحُفظت نتائج الوزن — يمكن للفني متابعة التفريغ أو الدفعة التالية.";
         CompletionNotice.Visibility = Visibility.Visible;
     }
-    private void Set(int i, decimal req, decimal meas, int d) { var r = _rows[i]; r.Req.Text = F(req, d); r.Meas.Text = F(meas, d); r.Diff.Text = F(meas - req, d); }
-    private void ClearRow(int i) { var r = _rows[i]; if (r.Req == null) return; r.Req.Text = r.Meas.Text = r.Diff.Text = ""; }
+    private void Set(int i, decimal req, decimal meas, int d) { var r = _rows[i]; r.Req.Text = F(req, d); r.Meas.Text = F(meas, d); r.Diff.Text = F(meas - req, d); MarkOver(i, Math.Round(meas, d) > Math.Round(req, d)); }
+    private void ClearRow(int i) { var r = _rows[i]; if (r.Req == null) return; r.Req.Text = r.Meas.Text = r.Diff.Text = ""; MarkOver(i, false); }
     /// <summary>The PLC says it is held: the red pause button becomes the resume button.</summary>
     private string _startBlock = "";
     private bool _hardBlock;
@@ -289,6 +332,9 @@ public partial class ProductionView : UserControl
         bool idleNow = !_lastSnapshot.Connected || _lastSnapshot.Phase == ProductionPhase.Idle;
         BtnGo.Visibility = StartSummary.Visibility = idleNow ? Visibility.Visible : Visibility.Collapsed; RunButtons.Visibility = idleNow ? Visibility.Collapsed : Visibility.Visible;
         if (_wasIdle && !idleNow) { _wasIdle = idleNow; ShowTab(false); } else _wasIdle = idleNow;   // a run started: show the weights table like the legacy screen
+        // the run is over and the PLC is back at «بدء»: show the start page again. A lost link is not "over".
+        if (!idleNow) _runSeen = true;
+        else if (_runSeen && _lastSnapshot.Connected) { _runSeen = false; ShowTab(true); }
         SetControl(BtnFullReset, _lastSnapshot.Connected && _lastSnapshot.Phase != ProductionPhase.Idle, "#B03A3F");
         SetControl(BtnPause, state.CanUsePauseButton, _held ? "#1E8F5A" : "#EF6C00");
         ControlHint.Text = !_lastSnapshot.Connected

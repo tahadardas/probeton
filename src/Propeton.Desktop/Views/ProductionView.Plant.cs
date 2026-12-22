@@ -79,7 +79,9 @@ public partial class ProductionView
     {
         Plant.Background = Grad("#FAFCFB", "#DCE8EA", 90);
         Rect(0, 500, W, 20, Grad("#C9D6D9", "#E6EEF0", 90), null, 0, 0, 0);
-        Img("logo_pimakina", 14, 6, 128, 42); Img("logo_probeton", 604, 4, 140, 46);
+        // the company's own name and logo (the picture is transparent: no backing)
+        Txt("شركة الغضب للبيتون المجبول ومواد البناء محدودة المسؤولية", 10, 14, 20, "#1F4E8C", true, 590, TextAlignment.Center, 9);
+        var logo = Img("logo_company", 664, 2, 76, 76); Panel.SetZIndex(logo, 9); RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
         _noLink = Txt("⚠ لا يوجد اتصال حي بالـPLC — الرسم لا يعكس المعمل", 14, 90, 12, "#B71C1C", true, 330);
 
         // ---- aggregate bins + gates ----
@@ -172,7 +174,27 @@ public partial class ProductionView
         _info = new TextBlock { Foreground = Brushes.White, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, FlowDirection = FlowDirection.RightToLeft }; box.Child = _info;
         Canvas.SetLeft(box, ColX); Canvas.SetTop(box, 388); Panel.SetZIndex(box, 8); Plant.Children.Add(box);
         _bottom = Txt("", 14, 480, 12, "#1B5E57", true, 270, TextAlignment.Left, 9); _status = Txt("", ColX, 480, 12, "#1B5E57", true, ColW, TextAlignment.Left, 9);
+        BuildProducedCard();
         ApplyLive(_lastSnapshot);
+    }
+
+    // ---- produced quantity: the free area under the weigh belt, readable from a distance ----
+    private TextBlock _producedBig = null!, _producedOf = null!;
+    private void BuildProducedCard()
+    {
+        var sp = new StackPanel { FlowDirection = FlowDirection.RightToLeft };
+        TextBlock Line(double size, string color) { var t = new TextBlock { FontSize = size, FontWeight = FontWeights.Bold, Foreground = Ui.F(Hex(color)), HorizontalAlignment = HorizontalAlignment.Center }; sp.Children.Add(t); return t; }
+        Line(14, "#1B5E57").Text = "الكمية المنتجة";
+        _producedBig = Line(38, "#14803C"); _producedOf = Line(13, "#55636F");
+        var card = new Border { Width = 270, Height = 106, Background = Br("#FFFFFF"), BorderBrush = Br("#9AB3C4"), BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 2, 6, 4), Child = sp };
+        Canvas.SetLeft(card, 40); Canvas.SetTop(card, 364); Panel.SetZIndex(card, 8); Plant.Children.Add(card);
+        ShowProduced(null);
+    }
+    private void ShowProduced(ViewModels.ProductionTable? t)
+    {
+        bool order = t is { HasOrder: true };
+        _producedBig.Text = (order ? t!.ProducedM3 : 0m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " م³";
+        _producedOf.Text = order ? "من " + t!.OrderM3.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " م³" : "لا طلبية جارية";
     }
 
     // Two counter-rotating paddle shafts drawn over the mixer sprite; they turn while the mixer holds material or its door is open.

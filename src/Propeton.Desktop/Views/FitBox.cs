@@ -12,13 +12,15 @@ public sealed class FitBox : Decorator
 {
     public double DesignHeight { get; set; } = 660;
     public double MinScale { get; set; } = 0.45;
+    /// <summary>Above 1 the child is also enlarged on tall screens (bigger text).</summary>
+    public double MaxScale { get; set; } = 1;
     private double _scale = 1;
 
     protected override Size MeasureOverride(Size constraint)
     {
         if (Child is null) return default;
         double h = double.IsInfinity(constraint.Height) ? DesignHeight : constraint.Height;
-        _scale = Math.Clamp(h / DesignHeight, MinScale, 1);
+        _scale = Math.Clamp(h / DesignHeight, MinScale, MaxScale);
         Child.Measure(new Size(double.PositiveInfinity, h / _scale));
         return new Size(Child.DesiredSize.Width * _scale, Math.Min(h, Child.DesiredSize.Height * _scale));
     }
@@ -26,7 +28,7 @@ public sealed class FitBox : Decorator
     protected override Size ArrangeOverride(Size arrangeSize)
     {
         if (Child is null) return arrangeSize;
-        Child.RenderTransform = _scale >= 0.999 ? Transform.Identity : new ScaleTransform(_scale, _scale);
+        Child.RenderTransform = Math.Abs(_scale - 1) < 0.001 ? Transform.Identity : new ScaleTransform(_scale, _scale);
         Child.Arrange(new Rect(0, 0, Child.DesiredSize.Width, arrangeSize.Height / _scale));
         return arrangeSize;
     }

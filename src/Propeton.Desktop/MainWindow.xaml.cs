@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     private readonly SqlitePlantStore _store;
     private RecipeForm? _activeRecipe; private ReportsView _reports = null!; private CementStockView _cementStock = null!; private CementPurchasesView _cementBuy = null!;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(750) };
-    private readonly DispatcherTimer _fast = new() { Interval = TimeSpan.FromMilliseconds(120) };
+    private readonly DispatcherTimer _fast = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private bool _busy; private int _tick;
     private MonitorViewModel? _monitor; private TagBrowserViewModel? _tags;
     private SettingsService _settings = null!; private SettingsView _settingsView = null!; private NotificationsView _notifView = null!; private RecipeFormView _recipeView = null!; private SiloSelectView _siloView = null!; private readonly Dictionary<string, MasterDataView> _masterViews = new();
@@ -46,7 +46,7 @@ public partial class MainWindow : Window
         _store = new SqlitePlantStore(_dbPath);
         Loaded += (_, _) => Init();
         PreviewKeyDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseMove += (_, _) => _lastInput = DateTime.Now;
-        Closing += (_, _) => { _timer.Stop(); _fast.Stop(); _monitor?.Disconnect(); BackupOnExit(); };
+        Closing += (_, _) => { _watchdog?.Dispose(); _timer.Stop(); _fast.Stop(); _monitor?.Disconnect(); BackupOnExit(); };
     }
 
     private void Init()
@@ -81,7 +81,7 @@ public partial class MainWindow : Window
             _idle.Tick += (_, _) => IdleCheck(); _idle.Start();
             // no scroll viewer around the production page: the plant picture is a Viewbox and the left panel is a FitBox, so the page fits any window size
             TabProduction.Content = _production; TabCapture.Content = Pad(new CaptureAnalysisView()); TabDiagnostics.Content = Pad(new EquipmentDiagnosticsView(catalog, _store, _monitor)); TabHealth.Content = new PlantHealthView(catalog, _monitor);
-            TabBasis.Content = Pad(new RecipeBasisView(_store, _settings)); _recipeView = new RecipeFormView(_store, _settings); TabRecipeForm.Content = Pad(_recipeView); _siloView = new SiloSelectView(_store); TabSilo.Content = Pad(_siloView);
+            TabBasis.Content = Pad(new RecipeBasisView(_store, _settings)); _recipeView = new RecipeFormView(_store, _settings); _siloView = new SiloSelectView(_store); TabSilo.Content = Pad(_siloView);
             foreach (var d in MasterCatalog.All) _masterViews[d.Key] = new MasterDataView(_store, d);
             _settingsView = new SettingsView(_settings, _store); _settingsView.Applied += OnSettingsApplied; _settingsView.PlcTimesRead = () => _monitor is null ? Task.FromResult<(string, Dictionary<int, decimal?>?)>(("المراقبة غير جاهزة.", null)) : _monitor.ReadPlcTimesAsync(); _settingsView.PlcLimitsRead = () => _monitor is null ? Task.FromResult("المراقبة غير جاهزة.") : _monitor.ReadWeightLimitsAsync(); _settingsView.PlcBaselineSave = () => _monitor is null ? Task.FromResult("المراقبة غير جاهزة.") : _monitor.SaveBaselineAsync(); _settingsView.PlcTimesSend = c => _monitor is null ? Task.FromResult<(bool, string, IReadOnlyList<string>)>((false, "المراقبة غير جاهزة.", Array.Empty<string>())) : _monitor.SendPlcTimesAsync(c); TabSettings.Content = Pad(_settingsView);
             _backupView = new BackupView(_store, _dbPath, async why => await RunBackupAsync(why), () => _settings.Get("backup.extra_dir").Trim(),
@@ -90,17 +90,21 @@ public partial class MainWindow : Window
             _popups = new NotificationPopupManager(this, () => Navigate("notifications")); Closed += (_, _) => _popups.Dispose(); InitFeatures();
             _production.RecipeSource = () => _store.GetRecipeForms(); _production.StartPreview = (st, rc) => { var ev = EvalStartForm(st, rc); return (ev.Summary, ev.Error); }; _production.StartFormChanged += st => StartFormStore.Save(StartFormPath, st); _production.StartFormSubmitted += (st, rc) => _ = StartFromFormAsync(st, rc); _production.LoadStartForm(StartFormStore.Load(StartFormPath)); _production.PauseRequested += () => _ = PauseOrResumeAsync(); _production.RecoverRequested += ShowRecovery; _production.FullResetRequested += () => _ = FullResetAsync(); _production.DischargeRequested += () => _ = _monitor?.ApproveDischargeAsync(); _production.ResetRequested += () => _ = RunCommandAsync("RESET_NEXT_REQUEST");
             _pages["production"] = TabProduction; _pages["recipes"] = TabRecipes; _pages["batches"] = TabBatches; _pages["plc"] = TabPlc; _pages["tags"] = TabTags;
-            _pages["diagnostics"] = TabDiagnostics; _pages["health"] = TabHealth; _pages["basis"] = TabBasis; _pages["capture"] = TabCapture; _pages["recipeform"] = TabRecipeForm; _pages["silo"] = TabSilo; _pages["settings"] = TabSettings; _pages["notifications"] = TabNotifications; _pages["placeholder"] = TabPlaceholder;
+            _pages["diagnostics"] = TabDiagnostics; _pages["health"] = TabHealth; _pages["basis"] = TabBasis; _pages["capture"] = TabCapture; _pages["silo"] = TabSilo; _pages["settings"] = TabSettings; _pages["notifications"] = TabNotifications; _pages["placeholder"] = TabPlaceholder;
             BuildMenu(); ApplyDisplaySettings(); RefreshGrids();
             if (_settings.GetBool("startup.show_connection_screen") && string.IsNullOrEmpty(DevHooks.SnapshotPng)) OpenConnectionSetup();
             NavigateFirstAllowed();
             _monitor.ConnectRequested += () => _ = ConnectWithProgressAsync();
             _monitor.OverweightRaised += st => Dispatcher.BeginInvoke(() => ShowOverweight(st));
+            _monitor.OperatorAlarmsChanged += () => Dispatcher.BeginInvoke(SyncAlarms);
+            _monitor.CementStalled += st => Dispatcher.BeginInvoke(() => ShowCementStall(st));
+            _monitor.WeightsRefreshed += () => { NoteWeights(); var p = _monitor.Snapshot; if (p is null) return; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); };
+            _siloView.SwitchRequested += () => SiloWindow().Show("تحويل سحب الإسمنت", _siloInUse);
             _monitor.PhaseChanged += UpdateLinkBadge;
             _reports = new ReportsView(_store, _settings); _cementStock = new CementStockView(_store, _settings) { Sensors = () => _monitor?.SiloSensors }; _cementBuy = new CementPurchasesView(_store, _settings);
             _monitor.BatchRecorded += rec => Dispatcher.BeginInvoke(() => OnBatchRecorded(rec));
             if (string.IsNullOrEmpty(DevHooks.SnapshotPng)) Loaded += async (_, _) => { if (_monitor?.Phase != LinkPhase.Connected) await ConnectWithProgressAsync(); }; else _monitor.Connect();
-            _timer.Interval = TimeSpan.FromMilliseconds(Math.Max(100, _settings.GetInt("plc.poll_ms"))); SyncAlarms(); _timer.Tick += async (_, _) => await TickSafe(); _timer.Start(); _fast.Tick += async (_, _) => await FastTickSafe(); _fast.Start();
+            _timer.Interval = TimeSpan.FromMilliseconds(Math.Max(100, _settings.GetInt("plc.poll_ms"))); SyncAlarms(); _timer.Tick += async (_, _) => await TickSafe(); _timer.Start(); _fast.Tick += async (_, _) => await FastTickSafe(); _fast.Start(); StartFreezeLog();
             var snap = DevHooks.SnapshotPng;
             if (!string.IsNullOrEmpty(snap)) ScheduleSnapshot(snap);
         }
@@ -198,6 +202,7 @@ public partial class MainWindow : Window
     private void Relogin(string? prefill, string note)
     {
         if (_locked) return; _locked = true;
+        _recipeWin?.Close();   // a signed-out user must not keep an editable window open
         try
         {
             if (_me != null) _users.Logout(_me.Username);
@@ -239,6 +244,7 @@ public partial class MainWindow : Window
         if (page == "exit") { Close(); return; }
         if (!PageCatalog.Allowed(_me, page)) { _users.LogDenied(_me?.Username ?? "?", page); MessageBox.Show("ليست لديك صلاحية فتح هذه الصفحة.", "صلاحية", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (page == "connection") { OpenConnectionSetup(); return; }
+        if (page == "recipeform") { OpenRecipeWindow(); return; }
         if (page == "about") { MessageBox.Show("Propeton Next\n.NET 10 / WPF / SQLite\nاتصال حي بالـPLC عبر Host Link؛ أوامر السجل المسمّاة فقط.\nقاعدة البيانات: " + _store.FilePath, "عن البرنامج"); return; }
         string? cat = null; int c = page.IndexOf(':'); if (c > 0) { cat = page[(c + 1)..]; page = page[..c]; }
         if (page == "cement.stock") { _cementStock.Reload(); TabMaster.Content = Pad(_cementStock); Pages.SelectedItem = TabMaster; return; }
@@ -255,8 +261,22 @@ public partial class MainWindow : Window
         if (page == "settings" && cat != null) _settingsView.ShowCategory(cat);
         if (page is "recipes" or "batches") RefreshGrids();
         if (page == "notifications") _notifView.Reload();
-        if (page == "recipeform") _recipeView.Reload();
         if (page == "silo") _siloView.Refresh();
+    }
+    private Window? _recipeWin;
+    /// <summary>The recipe form opens in its own full-screen window. Not modal: the production controls stay reachable (close the window).</summary>
+    private void OpenRecipeWindow()
+    {
+        _recipeView.Reload();
+        if (_recipeWin is not null) { _recipeWin.WindowState = WindowState.Maximized; _recipeWin.Activate(); return; }
+        var w = new Window { Title = "الخلطة", Owner = this, Content = _recipeView, WindowState = WindowState.Maximized, WindowStartupLocation = WindowStartupLocation.CenterOwner, FlowDirection = FlowDirection.RightToLeft, ShowInTaskbar = false };
+        w.SetResourceReference(BackgroundProperty, "PageBg"); w.SetResourceReference(ForegroundProperty, "FgMain");
+        NumberSubstitution.SetSubstitution(w, NumberSubstitutionMethod.European);
+        // typing here counts as activity, otherwise the session would time out while a recipe is being entered
+        w.PreviewKeyDown += (_, e) => { _lastInput = DateTime.Now; if (e.Key == System.Windows.Input.Key.Escape) w.Close(); };
+        w.PreviewMouseDown += (_, _) => _lastInput = DateTime.Now; w.PreviewMouseMove += (_, _) => _lastInput = DateTime.Now;
+        w.Closed += (_, _) => { w.Content = null; _recipeWin = null; };
+        _recipeWin = w; w.Show();
     }
     private void ShowPlaceholder(MenuGroup g, MenuEntry e)
     {
@@ -343,15 +363,34 @@ public partial class MainWindow : Window
         finally { _recoveryOpen = false; }
     }
     private OverweightAlarmWindow? _alarmWin;
+    private Views.SiloSwitchWindow? _siloWin; private int _siloInUse;
+    private Views.SiloSwitchWindow SiloWindow()
+    {
+        if (_siloWin is { IsLoaded: true }) return _siloWin;
+        _siloWin = new Views.SiloSwitchWindow(async silo => { var r = await _monitor!.SwitchCementSiloAsync(silo); if (r.Ok) { _siloInUse = silo; _siloView.Refresh(); } return r; }) { Owner = this };
+        return _siloWin;
+    }
+
+    private void ShowCementStall(CementStall st)
+    {
+        _siloInUse = st.Silo;
+        string head = $"سايلو {st.Silo} فرغ أو حدثت مشكلة بتوزين الإسمنت";
+        _store.RecordNotificationEvent(new DesiredAlarm($"CEMENT_STALL_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", Severity.Critical, head, $"حلزون السايلو يعمل منذ {st.Seconds} ثانية ووزن الميزان ثابت عند {st.ScaleKg:0} كغ."));
+        System.Media.SystemSounds.Exclamation.Play();
+        SiloWindow().Show(head, st.Silo);
+        SyncAlarms();
+    }
+
     private void ShowOverweight(OverStatus st)
     {
         bool siren = _settings.GetBool("safety.siren");
         if (_alarmWin is { IsLoaded: true }) { _alarmWin.Update(st, siren && st.Level == OverLevel.Alarm); return; }
         var severity = st.Level == OverLevel.Alarm ? Severity.Critical : Severity.Warning;
         _store.RecordNotificationEvent(new DesiredAlarm($"OVERWEIGHT_{st.Level}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", severity,
-            st.Level == OverLevel.Alarm ? "زيادة وزن خطرة" : "تجاوز وزن يستلزم التوقف المؤقت",
+            (st.Level == OverLevel.Alarm ? "زيادة وزن خطرة: " : "نزل أكثر من المطلوب: ") + string.Join("، ", st.Items.Select(i => i.Name)),
             string.Join("، ", st.Items.Select(i => $"{i.Name}: +{i.Over:0.##} كغ"))));
         UpdateBell();
+        System.Media.SystemSounds.Exclamation.Play();
         _alarmWin = new OverweightAlarmWindow(_monitor!, st, siren && st.Level == OverLevel.Alarm) { Owner = this }; _alarmWin.Closed += (_, _) => _alarmWin = null; _alarmWin.Show();
     }
     private async Task PauseOrResumeAsync()
@@ -446,13 +485,15 @@ public partial class MainWindow : Window
         }
         finally { _nextPrompt = false; RefreshGrids(); }
     }
+    private string? _alarmsSaved; private DateTime _alarmsSavedAt, _backupAgeAt; private int? _backupAge;
     private void SyncAlarms()
     {
         if (_last == null) _last = new PlantSnapshot(DateTimeOffset.UtcNow, false, "LIVE", ProductionPhase.Idle, 0, 0, 0, 0, 0, 0, "");
         var split = Enumerable.Range(1, 4).Sum(i => _settings.GetDecimal("production.agg_split_" + i.ToString(CultureInfo.InvariantCulture)));
+        if (DateTime.UtcNow - _backupAgeAt > TimeSpan.FromMinutes(1)) { _backupAgeAt = DateTime.UtcNow; _backupAge = BackupService.LatestAgeDays(BackupService.DefaultDir(_dbPath)); }
         var ctx = new AlarmContext(_settings.Get("mixer.status") == "MIXER_OUT_OF_SERVICE_UNVERIFIED", _settings.Get("plc.reference_profile"), split,
-            BackupService.LatestAgeDays(BackupService.DefaultDir(_dbPath)), _settings.GetInt("notify.backup_age_days"), _last.Connected);
-        var desired = AlarmRules.Evaluate(_last, ctx).Concat(SafetyAlarmRules.From(_monitor?.IsHeld == true, _monitor?.Health)).Concat(_monitor?.PlcFaults ?? Array.Empty<DesiredAlarm>()).ToList();
+            _backupAge, _settings.GetInt("notify.backup_age_days"), _last.Connected);
+        var desired = AlarmRules.Evaluate(_last, ctx).Concat(SafetyAlarmRules.From(_monitor?.IsHeld == true, _monitor?.Health)).Concat(_monitor?.PlcFaults ?? Array.Empty<DesiredAlarm>()).Concat(_monitor?.OperatorAlarms ?? Array.Empty<DesiredAlarm>()).ToList();
         if (_settings.GetBool("mixer.bypass")) desired.RemoveAll(a => a.Code == "MIXER_UNVERIFIED");
         desired.AddRange(FeatureAlarms()); AlertSound.Volume = _settings.GetInt("sound.volume") / 100.0;
         // Link lost while an order is in progress: the plant may keep running unsupervised -> critical (siren).
@@ -461,7 +502,11 @@ public partial class MainWindow : Window
             int i = desired.FindIndex(a => a.Code == "PLC_CONNECTION_LOST");
             if (i >= 0) desired[i] = new("PLC_CONNECTION_LOST", Severity.Critical, "انقطع الاتصال بالـPLC أثناء الإنتاج", "الدورة قد تستمر في الجهاز بلا مراقبة. تحقق من كابل RS-232 والمنفذ، وراقب لوحة PLC مباشرة، وأوقف الإنتاج بزر الطوارئ إن لزم.");
         }
-        var fresh = _store.SyncAlarms(desired);
+        // Writing the same alarms every few seconds only makes the screen wait on the disk: save when something changed, or once a minute.
+        var signature = string.Join("\n", desired.Select(a => a.Code + "|" + (int)a.Severity + "|" + a.Title + "|" + a.Message));
+        bool save = signature != _alarmsSaved || DateTime.UtcNow - _alarmsSavedAt > TimeSpan.FromMinutes(1);
+        IReadOnlyList<DesiredAlarm> fresh = Array.Empty<DesiredAlarm>();
+        if (save) { fresh = _store.SyncAlarms(desired); _alarmsSaved = signature; _alarmsSavedAt = DateTime.UtcNow; }
         if (_settings.GetBool("notify.enabled") && Enum.TryParse<Severity>(_settings.Get("notify.popup_min_severity"), out var min))
         {
             foreach (var alarm in fresh.Where(a => a.Severity >= min).OrderByDescending(a => a.Severity)) ShowPersistentPopup(alarm);
@@ -476,7 +521,7 @@ public partial class MainWindow : Window
         {
             _criticalBannerCode = null; AlertBar.Visibility = Visibility.Collapsed;
         }
-        UpdateBell();
+        if (save) UpdateBell();
     }
     private void ShowPersistentPopup(DesiredAlarm alarm)
     {
@@ -546,10 +591,32 @@ public partial class MainWindow : Window
 
     // ---------- fast weights tick (read-only) ----------
     private bool _fastBusy;
+    // ---------- freeze log: says whether the screen itself stopped or the PLC stopped answering ----------
+    private System.Threading.Timer? _watchdog; private int _pinging; private long _weightsAt;
+    private void StartFreezeLog() => _watchdog = new(_ =>
+    {
+        if (System.Threading.Interlocked.CompareExchange(ref _pinging, 1, 0) != 0) return;   // the previous ping is still waiting for the screen
+        long sent = Environment.TickCount64;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            long ms = Environment.TickCount64 - sent;
+            if (ms > 1500) Propeton.Infrastructure.Plc.SerialDiag.Log("UI_STALL", new Dictionary<string, object?> { ["ms"] = ms, ["windowActive"] = IsActive });
+            System.Threading.Interlocked.Exchange(ref _pinging, 0);
+        });
+    }, null, 1000, 500);
+
+    private void NoteWeights()
+    {
+        long now = Environment.TickCount64, gap = now - _weightsAt;
+        if (_weightsAt != 0 && gap > 2500 && _monitor?.Snapshot is { Connected: true })
+            Propeton.Infrastructure.Plc.SerialDiag.Log("WEIGHTS_GAP", new Dictionary<string, object?> { ["ms"] = gap, ["windowActive"] = IsActive, ["lastError"] = _monitor.LastError });
+        _weightsAt = now;
+    }
+
     private async Task FastTickSafe()
     {
         if (_fastBusy || _monitor is null) return; _fastBusy = true;
-        try { if (await _monitor.FastTickAsync()) { var p = _monitor.Snapshot; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); } }
+        try { if (await _monitor.FastTickAsync()) { NoteWeights(); var p = _monitor.Snapshot; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); } }
         catch { }
         finally { _fastBusy = false; }
     }
