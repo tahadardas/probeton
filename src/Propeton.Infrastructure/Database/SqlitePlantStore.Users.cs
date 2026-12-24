@@ -26,30 +26,30 @@ public sealed partial class SqlitePlantStore
         return new(ReadUser(r), r.GetString(8), r.GetInt32(9), r.IsDBNull(10) ? null : DateTimeOffset.Parse(r.GetString(10), CultureInfo.InvariantCulture));
     }
 
-    private int CreateUserCore(string username, string display, string hash, bool admin, bool control, string[] pages)
+    private int CreateUserCore(SqliteConnection c, string username, string display, string hash, bool admin, bool control, string[] pages)
     {
-        using var c = OpenConnection(); using var q = c.CreateCommand();
+        using var q = c.CreateCommand();
         q.CommandText = "INSERT INTO app_users(username,display_name,password_hash,is_admin,is_active,can_control,pages,created_at) VALUES($u,$d,$h,$a,1,$c,$p,$t); SELECT last_insert_rowid()";
         q.Parameters.AddWithValue("$u", username); q.Parameters.AddWithValue("$d", display); q.Parameters.AddWithValue("$h", hash); q.Parameters.AddWithValue("$a", admin ? 1 : 0);
         q.Parameters.AddWithValue("$c", control ? 1 : 0); q.Parameters.AddWithValue("$p", UserService.PagesToJson(pages)); q.Parameters.AddWithValue("$t", UNow());
         return Convert.ToInt32(q.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
-    private void UpdateUserCore(int id, string display, bool admin, bool active, bool control, string[] pages)
+    private void UpdateUserCore(SqliteConnection c, int id, string display, bool admin, bool active, bool control, string[] pages)
     {
-        using var c = OpenConnection(); using var q = c.CreateCommand();
+        using var q = c.CreateCommand();
         q.CommandText = "UPDATE app_users SET display_name=$d,is_admin=$a,is_active=$i,can_control=$c,pages=$p WHERE id=$id";
         q.Parameters.AddWithValue("$d", display); q.Parameters.AddWithValue("$a", admin ? 1 : 0); q.Parameters.AddWithValue("$i", active ? 1 : 0); q.Parameters.AddWithValue("$c", control ? 1 : 0);
         q.Parameters.AddWithValue("$p", UserService.PagesToJson(pages)); q.Parameters.AddWithValue("$id", id); q.ExecuteNonQuery();
     }
 
-    private void SetPasswordHashCore(int id, string hash)
+    private void SetPasswordHashCore(SqliteConnection c, int id, string hash)
     {
-        using var c = OpenConnection(); using var q = c.CreateCommand(); q.CommandText = "UPDATE app_users SET password_hash=$h,failed_count=0,locked_until=NULL WHERE id=$id";
+        using var q = c.CreateCommand(); q.CommandText = "UPDATE app_users SET password_hash=$h,failed_count=0,locked_until=NULL WHERE id=$id";
         q.Parameters.AddWithValue("$h", hash); q.Parameters.AddWithValue("$id", id); q.ExecuteNonQuery();
     }
 
-    private void DeleteUserCore(int id) { using var c = OpenConnection(); using var q = c.CreateCommand(); q.CommandText = "DELETE FROM app_users WHERE id=$id"; q.Parameters.AddWithValue("$id", id); q.ExecuteNonQuery(); }
+    private void DeleteUserCore(SqliteConnection c, int id) { using var q = c.CreateCommand(); q.CommandText = "DELETE FROM app_users WHERE id=$id"; q.Parameters.AddWithValue("$id", id); q.ExecuteNonQuery(); }
 
     internal void RecordLoginFailure(int id, int failed, DateTimeOffset? lockedUntil)
     {

@@ -432,6 +432,20 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
     Check(sc.IsControllerAuthorized(), "Integrity: settings saved through the API keep the seal valid");
     Raw(pc, "UPDATE app_settings SET value='tampered' WHERE key='test.key'");
     Check(!sc.IsControllerAuthorized(), "Integrity: editing a setting directly disables live control");
+    // C2: power cut between writing the row and writing its seal must leave BOTH or NEITHER
+    {
+        var p = NewDb(); var s = new SqlitePlantStore(p); s.Initialize(); s.AuthorizeController("eng", "", "unit"); var u = new UserService(s);
+        u.Create("boss", "", "Qw7rtz91", true, true, Array.Empty<string>(), "t");
+        Raw(p, "CREATE TRIGGER cut BEFORE UPDATE ON integrity_seals WHEN NEW.name IN ('settings','users','controller') BEGIN SELECT RAISE(ABORT,'power cut'); END");
+        void Cut(Action a) { try { a(); } catch (SqliteException) { } }
+        Cut(() => s.SaveSetting("test.key", null, "1", "t", "SET"));
+        Cut(() => u.Create("opx", "", "Zx9mqw12", false, false, Array.Empty<string>(), "boss"));
+        Cut(() => s.RevokeControllerAuthorization("eng"));
+        Raw(p, "DROP TRIGGER cut");
+        Check(s.IsControllerAuthorized() && !s.UsersTampered, "Integrity: an interrupted save does not look like tampering [" + string.Join(" | ", s.IntegrityProblems()) + "]");
+    }
+    // C3: an unconfirmed start is never resent unless the site switches that protection off
+    { var s = new SqlitePlantStore(NewDb()); s.Initialize(); Check(new SettingsService(s).GetBool("safety.lock_unresolved_start"), "Settings: the unresolved-start lock is on by default"); }
     // D: users edited directly; recovery re-seals
     var pd = NewDb(); var sd = new SqlitePlantStore(pd); sd.Initialize(); var ud = new UserService(sd);
     Check(ud.Create("boss", "", "Qw7rtz91", true, true, Array.Empty<string>(), "t") is null && ud.Create("opx", "", "Zx9mqw12", false, false, Array.Empty<string>(), "boss") is null, "Integrity: users created through the sealed path");

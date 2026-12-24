@@ -194,40 +194,51 @@ public sealed partial class SqlitePlantStore
     // ---- wrappers: every safety-relevant write re-seals its domain and extends the chain ----------------------------------------------------
     public bool IsControllerAuthorized() => IsControllerAuthorizedCore() && SealOk("controller") && SealOk("settings");
 
+    /// <summary>The row change and its new seal commit together: a power cut in between must not look like tampering.</summary>
+    private T Sealed<T>(string domain, Func<SqliteConnection, SqliteTransaction, T> write)
+    {
+        bool ok = SealOk(domain);
+        using var c = OpenConnection(); EnsureIntegrityTables(c); using var tx = c.BeginTransaction();
+        var result = write(c, tx);
+        if (ok) WriteSeal(c, domain, Mac(domain + "\n" + Canon(c, SealDomains.First(d => d.Name == domain).Sql)));
+        tx.Commit(); return result;
+    }
+    private void Sealed(string domain, Action<SqliteConnection, SqliteTransaction> write) => Sealed(domain, (c, tx) => { write(c, tx); return true; });
+
     public void AuthorizeController(string engineer, string programSha256, string reference)
     {
-        bool ok = SealOk("controller"); AuthorizeControllerCore(engineer, programSha256, reference);
-        if (ok) ForceSeal("controller"); AppendChain("CONTROLLER_AUTHORIZED", engineer + "|" + reference);
+        Sealed("controller", (c, tx) => AuthorizeControllerCore(c, tx, engineer, programSha256, reference));
+        AppendChain("CONTROLLER_AUTHORIZED", engineer + "|" + reference);
     }
     public void RevokeControllerAuthorization(string engineer)
     {
-        bool ok = SealOk("controller"); RevokeControllerAuthorizationCore(engineer);
-        if (ok) ForceSeal("controller"); AppendChain("CONTROLLER_REVOKED", engineer);
+        Sealed("controller", (c, tx) => RevokeControllerAuthorizationCore(c, tx, engineer));
+        AppendChain("CONTROLLER_REVOKED", engineer);
     }
     public void SaveSetting(string key, string? oldValue, string newValue, string actor, string action)
     {
-        bool ok = SealOk("settings"); SaveSettingCore(key, oldValue, newValue, actor, action);
-        if (ok) ForceSeal("settings"); AppendChain("SETTING", key + "|" + action + "|" + actor);
+        Sealed("settings", (c, tx) => SaveSettingCore(c, tx, key, oldValue, newValue, actor, action));
+        AppendChain("SETTING", key + "|" + action + "|" + actor);
     }
     internal int CreateUser(string username, string display, string hash, bool admin, bool control, string[] pages)
     {
-        bool ok = SealOk("users"); var id = CreateUserCore(username, display, hash, admin, control, pages);
-        if (ok) ForceSeal("users"); AppendChain("USER_CREATED", username); return id;
+        var id = Sealed("users", (c, _) => CreateUserCore(c, username, display, hash, admin, control, pages));
+        AppendChain("USER_CREATED", username); return id;
     }
     internal void UpdateUser(int id, string display, bool admin, bool active, bool control, string[] pages)
     {
-        bool ok = SealOk("users"); UpdateUserCore(id, display, admin, active, control, pages);
-        if (ok) ForceSeal("users"); AppendChain("USER_UPDATED", id.ToString(CultureInfo.InvariantCulture));
+        Sealed("users", (c, _) => UpdateUserCore(c, id, display, admin, active, control, pages));
+        AppendChain("USER_UPDATED", id.ToString(CultureInfo.InvariantCulture));
     }
     internal void SetPasswordHash(int id, string hash)
     {
-        bool ok = SealOk("users"); SetPasswordHashCore(id, hash);
-        if (ok) ForceSeal("users"); AppendChain("PASSWORD_CHANGED", id.ToString(CultureInfo.InvariantCulture));
+        Sealed("users", (c, _) => SetPasswordHashCore(c, id, hash));
+        AppendChain("PASSWORD_CHANGED", id.ToString(CultureInfo.InvariantCulture));
     }
     internal void DeleteUser(int id)
     {
-        bool ok = SealOk("users"); DeleteUserCore(id);
-        if (ok) ForceSeal("users"); AppendChain("USER_DELETED", id.ToString(CultureInfo.InvariantCulture));
+        Sealed("users", (c, _) => DeleteUserCore(c, id));
+        AppendChain("USER_DELETED", id.ToString(CultureInfo.InvariantCulture));
     }
     public void Begin(string correlationId, PlcCommandDefinition def, OperatorIdentity who, string dataMode, string plcStateBefore, DateTimeOffset atUtc)
     { BeginCore(correlationId, def, who, dataMode, plcStateBefore, atUtc); AppendChain("COMMAND_BEGIN", correlationId + "|" + def.CommandId + "|" + who.Name); }

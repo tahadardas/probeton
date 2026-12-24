@@ -19,10 +19,9 @@ public sealed partial class SqlitePlantStore
         return d;
     }
 
-    /// <summary>Stores one validated value and audits it, atomically. Caller validates; this only persists.</summary>
-    private void SaveSettingCore(string key, string? oldValue, string newValue, string actor, string action)
+    /// <summary>Stores one validated value and audits it inside the caller's transaction. Caller validates; this only persists.</summary>
+    private void SaveSettingCore(SqliteConnection c, SqliteTransaction tx, string key, string? oldValue, string newValue, string actor, string action)
     {
-        using var c = OpenConnection(); using var tx = c.BeginTransaction();
         using (var q = c.CreateCommand())
         {
             q.Transaction = tx;
@@ -44,7 +43,6 @@ public sealed partial class SqlitePlantStore
             a.Parameters.AddWithValue("$a", actor); a.Parameters.AddWithValue("$x", action);
             a.ExecuteNonQuery();
         }
-        tx.Commit();
     }
 
     public IReadOnlyList<SettingAuditRow> GetSettingAudit(int limit = 300)

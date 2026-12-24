@@ -328,6 +328,23 @@ try
       fake.AckStart = true; vm.CancelOrder(); vm.Disconnect();
       Check(!vm.Snapshot!.Connected && vm.Table is null, "UI: after disconnect the screen does not keep live-looking numbers");
       vm.Connect(); await vm.TickAsync(); await vm.TickAsync(); }
+    // ---- while the operator's own start is still downloading, the screen timer must not start the same batch again ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; settings.Set("production.multi_cycle", "false");
+      await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
+      fake.AckStart = false; settings.Set("safety.lock_unresolved_start", "true");
+      await vm.StartProductionAsync(recipe3, new ProductionOrder(6m, "زبون9", "موقع", "", "", "", "", 0m, "25"));
+      fake.AckStart = true; fake.Dm[576] = 0; fake.Cio[59] = 0; await vm.TickAsync(); await vm.TickAsync();
+      vm.Order!.SawNonIdle = true;   // the state after a finished batch whose next one was deferred
+      int Starts() => fake.Frames.Count(f => f.Substring(3, 6) == "WD0576" && f.Substring(9, 4) == "0001");
+      int s0 = Starts(); fake.WriteDelayMs = 100;
+      var first = vm.StartNextBatchAsync();   // the operator answers «yes»
+      var overlap = vm.StartNextBatchAsync();   // a second request while the first is still downloading
+      bool due = false; while (!first.IsCompleted) { await vm.TickAsync(); due |= vm.NextBatchDue; await Task.Delay(10); if (due) break; }
+      var second = await overlap;
+      var r1 = await first; fake.WriteDelayMs = 0;
+      Check(!due && second is null && Starts() - s0 == 1 && r1?.Outcome == CommandOutcome.Acknowledged && !vm.CommandMessage.Contains("رُفض"),
+          "UI: a start in progress is not repeated (due=" + due + ", starts=" + (Starts() - s0) + ", " + vm.CommandMessage + ")");
+      vm.CancelOrder(); settings.Set("production.multi_cycle", "true"); settings.Set("safety.lock_unresolved_start", "true"); fake.Cio.Clear(); fake.Cio[64] = 0b10; await vm.TickAsync(); }
     // ---- a panel run is checked against the weights the PLC itself holds ----
     { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; vm.CancelOrder(); await vm.TickAsync(); await vm.TickAsync();
       for (int w = 16; w <= 28; w++) fake.Dm[w] = 0;

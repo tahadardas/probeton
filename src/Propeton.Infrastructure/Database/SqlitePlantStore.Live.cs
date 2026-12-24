@@ -14,25 +14,21 @@ public sealed partial class SqlitePlantStore
     }
 
     /// <summary>The site engineer takes responsibility for live control. Recorded with name, program hash and reference; revocable.</summary>
-    private void AuthorizeControllerCore(string engineer, string programSha256, string reference)
+    private void AuthorizeControllerCore(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx, string engineer, string programSha256, string reference)
     {
         if (string.IsNullOrWhiteSpace(engineer)) throw new ArgumentException("engineer name required", nameof(engineer));
-        using var c = OpenConnection(); using var tx = c.BeginTransaction();
         using var u = c.CreateCommand(); u.Transaction = tx;
         u.CommandText = "UPDATE controllers SET commissioning_status='COMMISSIONED', ladder_checksum=NULLIF($sha,'') WHERE id=1";
         u.Parameters.AddWithValue("$sha", programSha256 ?? "");
         if (u.ExecuteNonQuery() != 1) throw new InvalidOperationException("controller row 1 missing");
         InsertConnectionEvent(c, tx, "ENGINEER_AUTHORIZED_LIVE_CONTROL", JsonSerializer.Serialize(new { engineer, programSha256, reference }));
-        tx.Commit();
     }
 
-    private void RevokeControllerAuthorizationCore(string engineer)
+    private void RevokeControllerAuthorizationCore(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx, string engineer)
     {
-        using var c = OpenConnection(); using var tx = c.BeginTransaction();
         using var u = c.CreateCommand(); u.Transaction = tx;
         u.CommandText = "UPDATE controllers SET commissioning_status='UNVERIFIED' WHERE id=1"; u.ExecuteNonQuery();
         InsertConnectionEvent(c, tx, "ENGINEER_REVOKED_LIVE_CONTROL", JsonSerializer.Serialize(new { engineer }));
-        tx.Commit();
     }
 
     public void RecordConnectionEvent(string kind, string diagnostics)

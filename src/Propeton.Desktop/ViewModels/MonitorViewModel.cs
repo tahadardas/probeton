@@ -352,6 +352,16 @@ public sealed partial class MonitorViewModel : ViewModelBase
     /// <summary>Downloads the recipe words (write + readback) for the next batch of the active order, then sends START_REQUEST once.</summary>
     public async Task<CommandReceipt?> StartNextBatchAsync()
     {
+        // One start at a time: the screen timer keeps running while the recipe downloads and must not start the same batch again.
+        if (_starting) { CommandMessage = "طلب البدء قيد التنفيذ؛ لم يُرسل شيء آخر."; return null; }
+        _starting = true;
+        try { return await StartNextBatchCoreAsync(); }
+        finally { _starting = false; }
+    }
+    private bool _starting;
+
+    private async Task<CommandReceipt?> StartNextBatchCoreAsync()
+    {
         var o = Order; if (o is null || o.Remaining <= 0) { CommandMessage = "لا توجد خلطة تالية في الطلبية."; return null; }
         if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية Fresh من الـPLC؛ لم تُنزّل الوصفة ولم يبدأ شيء."; return null; }
         if (_sm.State != BatchState.Idle) { CommandMessage = "PLC ليس خاملًا؛ لم تُنزّل الوصفة ولم يُرسل طلب بدء جديد."; return null; }
@@ -533,7 +543,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
                 od.Held = null; od.Started = od.CurrentNo + od.RunCycles - 1; _store.SetLiveBatchesStarted(od.RowId, od.Started);
                 _store.UpdateLiveBatch(od.RowId, "RUNNING_RECONCILED", null, null, $"batch {od.CurrentNo}/{od.Split.Count}");
             }
-            NextBatchDue = od.Remaining > 0 && od.SawNonIdle && _sm.State == BatchState.Idle && _connected && od.Interrupted is null && od.Held is null && !BlockedByUnsaved;
+            NextBatchDue = !_starting && od.Remaining > 0 && od.SawNonIdle && _sm.State == BatchState.Idle && _connected && od.Interrupted is null && od.Held is null && !BlockedByUnsaved;
             // Auto-next: when the PLC has finished the batch (Discharged/Ended/Completed) and more batches remain, reset it by itself after a short settle time.
             bool finished = _sm.State is BatchState.Discharged or BatchState.Ended or BatchState.Completed;
             // Same trigger for "next batch" and for the END of the order: the ladder keeps the incline belt (MBESLST) and the finished flags

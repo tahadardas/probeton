@@ -16,7 +16,14 @@ public sealed class FakeHostLinkPlc : ISerialTransport
     public string WriteEndCode = "00";
     public int WriteCount => Frames.Count(f => f.Length > 5 && f.Substring(3, 2) == "WD");
 
-    public Task<string> ExchangeAsync(string frame, TimeSpan timeout, CancellationToken ct = default)
+    /// <summary>Slows down writes only, so a test can look at the program while a recipe download is still in flight.</summary>
+    public int WriteDelayMs;
+    public async Task<string> ExchangeAsync(string frame, TimeSpan timeout, CancellationToken ct = default)
+    {
+        if (WriteDelayMs > 0 && frame.Substring(3, 2) == "WD") await Task.Delay(WriteDelayMs, ct);
+        return await Answer(frame);
+    }
+    private Task<string> Answer(string frame)
     {
         Frames.Add(frame);
         if (Silent) throw new TimeoutException("fake PLC: no response");
