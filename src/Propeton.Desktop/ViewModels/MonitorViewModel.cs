@@ -339,7 +339,9 @@ public sealed partial class MonitorViewModel : ViewModelBase
         try { cur = await PlcTimeSync.ReadEverythingAsync(_link); }
         catch (Exception ex) when (ex is HostLinkException or TimeoutException or InvalidOperationException or IOException)
         { return (false, "تعذّرت قراءة الحالة الحالية: " + PlcErrorTranslator.Short(ex.Message), none); }
-        if (PlcBaseline.Load(_settings).Count == 0) PlcBaseline.Save(_settings, cur);   // keep the machine's own values BEFORE the first write
+        // Keep the machine's own values BEFORE the first write; a word added after the baseline was saved (e.g. D566..D569) is added to it now.
+        var kept = PlcBaseline.Load(_settings);
+        if (cur.Keys.Any(w => !kept.ContainsKey(w))) PlcBaseline.Save(_settings, cur.ToDictionary(x => x.Key, x => kept.TryGetValue(x.Key, out var o) ? unchecked((ushort)o) : x.Value));
         int ps = PlcTimeSync.PerSecond(_settings);
         var diff = words.Where(w => !cur.TryGetValue(w.Word, out var c) || c != w.Value).ToList();
         if (diff.Count == 0) return (true, "كل الأزمنة مطابقة لما في الـPLC؛ لا حاجة للإرسال.", none);
@@ -386,6 +388,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
         var d = await RecipeDownloader.RunAsync(_link, words);
         LastRecipeLines = d.Lines;
         if (!d.Ok) { CommandMessage = "تنزيل الوصفة فشل: " + d.Detail + " — لم يُرسل طلب البدء."; LatchStart(o, CommandMessage); _store.UpdateLiveBatch(o.RowId, "RECIPE_DOWNLOAD_FAILED", null, null, d.Detail); return null; }
+        if (await KeepCementCompensationAsync(bform!) is { } capError)
+        { CommandMessage = "لم يُرسل طلب البدء: " + capError; LatchStart(o, CommandMessage); _store.UpdateLiveBatch(o.RowId, "CEMENT_COMP_FAILED", null, null, capError); return null; }
         // The ladder's run totals as they are before this START: the report counts from here, not from the first poll after it.
         var before = cycles > 1 ? await _liveReader.ReadAsync(StageMap.AllTopTags.ToArray()) : new Dictionary<string, TagValue>();
         _recorder.Prime(before.Where(t => t.Value.Quality == SignalQuality.Fresh).ToDictionary(t => t.Key, t => t.Value.Value));
@@ -615,14 +619,35 @@ public sealed partial class MonitorViewModel : ViewModelBase
         int dv = _settings.GetInt("plc.weight_div_agg"); if (dv <= 0) dv = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
         decimal ga = _settings.GetDecimal("plc.gain_agg");
         decimal? scale = live.TryGetValue("AGR1LCR", out var sv) && sv.Quality == SignalQuality.Fresh ? (ga > 0 ? (short)(ushort)sv.Value * ga : (short)(ushort)sv.Value / (decimal)dv) : null;
-        var gon = Enumerable.Range(1, 4).Select(k => (live.TryGetValue($"QAG{k}1AC", out var a1) && a1.Value != 0) || (live.TryGetValue($"QAG{k}2AC", out var a2) && a2.Value != 0)).ToList();
+        var gon = Enumerable.Range(1, 6).Select(k => (live.TryGetValue($"QAG{k}1AC", out var a1) && a1.Value != 0) || (live.TryGetValue($"QAG{k}2AC", out var a2) && a2.Value != 0)).ToList();
         bool weighing = _sm.State is BatchState.Started or BatchState.Running;
-        faults.AddRange(_gateWatch.Update(DateTimeOffset.UtcNow, gon, scale, weighing, out _));
+        faults.AddRange(_gateWatch.Update(DateTimeOffset.UtcNow, gon, scale, weighing, out _, (ProgramRun ? Order?.CurrentBatch : _panelBatch)?.AggregatesKg));
         } else _gateWatch.Reset();
         // Jammed gate / overweight: alarm only. The program never pauses the plant by itself (operator decision).
         if (_settings.GetBool("silo.level_alarm"))
             foreach (var sn in SiloSensors) if (sn.Min == true) faults.Add(new($"PLC_SILO{sn.Silo}_MIN", Severity.Warning, $"سيلو الإسمنت {sn.Silo}: وصل الحد الأدنى", "حساس المستوى الأدنى (ICM" + sn.Silo + "MIN) فعّال — أعد التعبئة قبل الصبّة التالية."));
+        faults.AddRange(ZeroGateAlarms(lit));
         PlcFaults = faults;
+    }
+    private readonly Dictionary<string, DesiredAlarm> _zeroGates = new();
+    /// <summary>A material that is 0 in this batch must never open its gate/screw. The ladder skips it; if an output still comes on (manual button,
+    /// stale weights in the PLC), say which one. Alarm only, latched until the batch ends; the program never stops the plant by itself.</summary>
+    private IEnumerable<DesiredAlarm> ZeroGateAlarms(ISet<string> lit)
+    {
+        var batch = ProgramRun ? Order?.CurrentBatch : _panelBatch;
+        if (batch is null || _sm.State is not (BatchState.Started or BatchState.Running or BatchState.Waiting)) { _zeroGates.Clear(); return _zeroGates.Values; }
+        var kg = batch.AggregatesKg.Select((v, i) => (Key: "AGG" + (i + 1), Row: i, Kg: v))
+            // a silo switched mid-batch feeds a silo the batch lists as 0, so cement is judged as one total
+            .Concat(Enumerable.Range(0, 4).Select(i => (Key: "CEM" + (i + 1), Row: 4 + i, Kg: batch.CementKg.Sum())))
+            .Append((Key: "WAT", Row: 8, Kg: batch.WaterKg)).Append((Key: "ADD", Row: 9, Kg: batch.AdditiveKg));
+        foreach (var m in kg)
+        {
+            if (m.Kg > 0 || !OverweightGuard.OutputsOf(m.Key).Any(lit.Contains)) continue;
+            var name = ProductionTable.Names[m.Row];
+            _zeroGates[m.Key] = new("ZERO_GATE_" + m.Key, Severity.Critical, $"{name}: البوابة تعمل ووزنها في الخلطة صفر",
+                $"خرج {name} فعّال في الـPLC مع أن المطلوب 0 كغ. أوقف التحميل من اللوحة وتأكد من مفتاح البوابة اليدوي ومن الوصفة.");
+        }
+        return _zeroGates.Values;
     }
     private static readonly string[] DischargeTags = { "MHAZIR", "MBOSALT" };
     /// <summary>PLC says weighing is done and waits for the PC discharge approval (MHAZIR 59.07 = 1 and D623 not yet 1).</summary>
@@ -1141,14 +1166,14 @@ public sealed partial class MonitorViewModel : ViewModelBase
         return _liveReader.ReadAsync(names.Distinct().ToArray());
     }
 
-    // Short scale read: only the four live scale words (D144..D148, one frame) and the output bits (one frame). Final weights and tares are kept from the
+    // Short scale read: the PLC's weight words and the four live scales (D128..D148, one frame) and the output bits (one frame). Tares are kept from the
     // last whole weight read, which is repeated as soon as an output changes (a new material starts) and at least once a second.
     private Dictionary<string, TagValue>? _weightCache; private long _weightCacheAt;
     private async Task<IReadOnlyDictionary<string, TagValue>> ReadScaleAsync()
     {
         if (_weightCache is { } cache && Environment.TickCount64 - _weightCacheAt < 1000)
         {
-            var names = StageMap.LiveScale.Concat(FastBits);
+            var names = StageMap.AllWeightTags.Concat(StageMap.LiveScale).Concat(FastBits);
             foreach (var k in new[] { "plc.tag.agg_weight", "plc.tag.cement_weight", "plc.tag.water_weight", "plc.tag.additive_weight" }) { var n = _settings.Get(k).Trim(); if (n.Length > 0) names = names.Append(n); }
             var now = await _liveReader.ReadAsync(names.Distinct().ToArray());
             if (!now.Values.All(v => v.Quality == SignalQuality.Fresh)) return now;

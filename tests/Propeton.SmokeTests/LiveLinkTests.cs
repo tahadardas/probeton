@@ -72,7 +72,36 @@ public static class LiveLinkTests
             var g2 = new Propeton.Infrastructure.Diagnostics.GateWatch(); var u = t0.AddMinutes(1);
             g2.Update(u, GG(2), 0m, true, out none); g2.Update(u.AddSeconds(1), GG(2), 30m, true, out none); g2.Update(u.AddSeconds(2), GG(-1), 40m, true, out none);
             var lk = g2.Update(u.AddSeconds(5), GG(-1), 60m, true, out none);
+            check(lk.Count == 0, "GateWatch: one higher reading is not yet proof of a leak");
+            lk = g2.Update(u.AddSeconds(5.5), GG(-1), 75m, true, out none);
             check(none.Count == 1 && none[0].Code == "PLC_GATE_STUCK_OPEN_3", "GateWatch: weight keeps rising after closing -> stuck-open alarm");
+            g2.Update(u.AddSeconds(6), GG(-1), 90m, true, out none);
+            check(none.Count == 0, "GateWatch: a confirmed leak is raised once");
+            // seen on site: the next gate opened and closed between two polls, so the scale jumped once and then stood still
+            var g4 = new Propeton.Infrastructure.Diagnostics.GateWatch();
+            g4.Update(u, GG(1), 1400m, true, out none); g4.Update(u.AddSeconds(1), GG(1), 1990m, true, out none); g4.Update(u.AddSeconds(2), GG(-1), 2000m, true, out none);
+            var j1 = g4.Update(u.AddSeconds(6), GG(-1), 2722.3m, true, out none);
+            var j2 = g4.Update(u.AddSeconds(9), GG(-1), 2723m, true, out none);
+            check(j1.Count == 0 && j2.Count == 0, "False alarm: one weight jump between two polls is not a stuck-open gate");
+            // illogical numbers never make a notification; the batch asks for 3800 kg of aggregate
+            var need = new decimal[] { 1400, 600, 1070, 730 };
+            Propeton.Infrastructure.Diagnostics.GateWatch Closed(decimal at) { var g = new Propeton.Infrastructure.Diagnostics.GateWatch(); g.Update(u, GG(-1), 0m, true, out _, need); g.Update(u.AddSeconds(1), GG(0), 100m, true, out _, need); g.Update(u.AddSeconds(2), GG(-1), at, true, out _, need); return g; }
+            var w1 = Closed(1400m); w1.Update(u.AddSeconds(5), GG(-1), 1700m, true, out _, need);
+            check(w1.Update(u.AddSeconds(6), GG(-1), 2000m, true, out none, need).Count == 0, "False alarm: a rise that stays inside what the batch needs is not a stuck gate");
+            var w2 = Closed(3800m); w2.Update(u.AddSeconds(5), GG(-1), 3900m, true, out _, need);
+            check(w2.Update(u.AddSeconds(6), GG(-1), 4000m, true, out none, need).Count == 1 && none[0].Code == "PLC_GATE_STUCK_OPEN_1", "GateWatch: flowing past the batch total is still a stuck-open gate");
+            var w3 = new Propeton.Infrastructure.Diagnostics.GateWatch(); var noLentil = new decimal[] { 1400, 600, 1070, 0 };
+            w3.Update(u, GG(3), 50m, true, out _, noLentil);
+            check(w3.Update(u.AddSeconds(6), GG(3), 50m, true, out none, noLentil).Count == 0, "False alarm: a gate of a material set to 0 is not «not delivering»");
+            var w4 = new Propeton.Infrastructure.Diagnostics.GateWatch();
+            w4.Update(u, GG(0), 3000m, true, out _, need);
+            check(w4.Update(u.AddSeconds(6), GG(0), 40m, true, out none, need).Count == 0, "False alarm: the scale emptied between two polls is not a blocked gate");
+            var w5 = new Propeton.Infrastructure.Diagnostics.GateWatch();
+            w5.Update(u, GG(0), 40m, true, out _, need);
+            check(w5.Update(u.AddSeconds(60), GG(0), 40m, true, out none, need).Count == 0, "False alarm: after a gap in the readings the gate is timed again");
+            var w6 = new Propeton.Infrastructure.Diagnostics.GateWatch(); bool[] Six(int open) => Enumerable.Range(0, 6).Select(k => k == open).ToArray();
+            w6.Update(u, Six(1), 0m, true, out _); w6.Update(u.AddSeconds(1), Six(-1), 100m, true, out _); w6.Update(u.AddSeconds(4), Six(-1), 200m, true, out _);
+            check(w6.Update(u.AddSeconds(5), Six(4), 300m, true, out none).Count == 0, "False alarm: gate output 5 or 6 explains a rising scale");
             var g3 = new Propeton.Infrastructure.Diagnostics.GateWatch();
             g3.Update(u, GG(0), 0m, true, out none); g3.Update(u.AddSeconds(1), GG(0), 30m, true, out none); g3.Update(u.AddSeconds(2), GG(-1), 33m, true, out none);
             check(g3.Update(u.AddSeconds(6), GG(-1), 36m, true, out none).Count == 0, "GateWatch: small settling after close is not an alarm");

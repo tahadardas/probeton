@@ -32,10 +32,12 @@ public static partial class SettingsCatalog
             yield return D(p.Key,PlcTimes,$"D{p.Word} — {p.Title}",$"{p.BitHint}.{DerivedNote(p)} اسم Probeton: {p.LegacyName.Replace("( sn )","").Trim()}. زر ↺ يرجع إلى القيمة الأصلية المحفوظة من الـPLC (وإن لم تُحفظ بعد فالافتراضية).",p.DefaultSeconds.ToString(CultureInfo.InvariantCulture),0m,999.9m,"ث",SettingRisk.Sensitive);
         foreach (var l in PlcWeightLimits.All)
             yield return I(l.Key,PlcTimes,$"D{l.Word} {l.Tag} — {l.Title}",l.Meaning+". القيمة بوحدة كلمة الميزان (ليست كغ). -1 = غير مضبوط فلا تُرسل. اقرأ القيمة من الـPLC أولاً ثم عدّل. زر ↺ يرجع إلى الأصلية.",-1,-1,32767,"وحدة الميزان",SettingRisk.Sensitive);
+        yield return T(CementCapOriginalKey,PlcTimes,"حدود تعويض الإسمنت الأصلية (داخلي)","قيم D566..D569 كما كانت قبل أن يرفعها البرنامج أول مرة.","");
         yield return T(PlcBaselineKey,PlcTimes,"القيم الأصلية المحفوظة من الـPLC (داخلي)","تُحفظ تلقائياً عند أول قراءة أو قبل أول إرسال، وتدخل في النسخ الاحتياطي.","");
     }
 
     public const string PlcBaselineKey = "plc.baseline_json";
+    public const string CementCapOriginalKey = "plc.cement_cap_original";
     private static string DerivedNote(PlcTimeParam p) => p.RecipeSourceWord is int w ? " يُرسل مع كل صبّة (السلم ينسخه من D" + w + ")." : "";
 
     private static SettingDefinition[] Core() => new SettingDefinition[]
@@ -54,6 +56,8 @@ public static partial class SettingsCatalog
         I("production.auto_reset_delay_s",Production,"مهلة قبل التصفير التلقائي","بعد أن يعلن الـPLC انتهاء الخلطة ينتظر البرنامج هذه المدة (ثوانٍ) لاستقرار السير والخلاط ثم يرسل التصفير تلقائياً للانتقال للدفعة التالية.",6,2,60,"ث"),
         B("production.multi_cycle",Production,"تشغيل الطلبية بدورات متتالية داخل الـPLC","مفعّل (افتراضي): يرسل البرنامج عدد الخلطات إلى D31 (SANAPER) ويبدأ مرة واحدة، فيعدّ الـPLC الدورات 1،2،3… بنفسه ويتابع الوزن والخلط بلا تصفير بين الخلطات، ثم يُصفَّر ويوقف السيور في النهاية. معطّل: يعود البرنامج إلى خلطة واحدة لكل بدء (تصفير بين كل خلطة).",true,SettingRisk.Sensitive),
         I("production.max_cycles_per_run",Production,"أقصى عدد خلطات في بدء واحد","الطلبية الأكبر تُقسَّم إلى عدة دفعات متتالية، يُصفَّر الـPLC بين الدفعة والتي تليها.",20,1,99,"خلطة",SettingRisk.Sensitive),
+        B("production.keep_cement_compensation",Production,"منع زيادة الإسمنت في أول خلطة","مفعّل (افتراضي): السلّم يقصّ تعويض الإسمنت المتعلَّم عند كل «بدء» إلى حد D566..D569 فتنزل أول خلطة زائدة. قبل البدء يرفع البرنامج حد السايلو المستعمل إلى القيمة المتعلَّمة ويتحقق بالقراءة، دون تجاوز السقف أدناه.",true,SettingRisk.Sensitive),
+        I("production.cement_comp_max_raise_kg",Production,"أقصى رفع لحد تعويض الإسمنت","لا يرفع البرنامج الحد أكثر من هذا فوق قيمته الأصلية في الـPLC، حمايةً من تعويض خاطئ كبير.",30,0,100,"كغ",SettingRisk.Sensitive),
         B("production.auto_reset_at_end",Production,"تصفير تلقائي عند نهاية الطلبية","بعد اكتمال آخر خلطة يرسل البرنامج التصفير (بعد المهلة أعلاه) فتتوقف السيور ويعود الـPLC خاملاً وتختفي رسالة النجاح.",true),
         B("production.completion_chime",Production,"نغمة نجاح عند اكتمال الصبّة","تشغّل من حاسوب المشغّل مرة واحدة بعد حفظ اكتمال الصبّة. زمور الموقع الفيزيائي يبقى منطق PLC مستقلاً.",true),
         D("production.agg_split_1",Production,"نسبة الركام: صومعة 1 (رمل)","نسب مشتقة من وصفة الشاشة القديمة 100 (755/320/470/350) — يجب أن يكون المجموع 100%.","39.8",0m,100m,"%"),

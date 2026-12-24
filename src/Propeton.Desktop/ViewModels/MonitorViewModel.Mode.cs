@@ -27,8 +27,10 @@ public sealed partial class MonitorViewModel
             alarms.Add(new("PANEL_UNMONITORED", Severity.Warning, "خلطة من اللوحة دون مراقبة وزن", "لا توجد أوزان مطلوبة مقروءة من الـPLC، فلن يصدر تنبيه زيادة لهذه الخلطة."));
 
         // A paused batch is not finishing because the operator stopped it, and a scale that is still moving is still working.
+        // Only scales that have not reported «emptied» count: in a multi-cycle run the others are already weighing the next batch.
         var scales = Propeton.Infrastructure.Plc.StageMap.LiveScale.Where(Fresh).Select(t => (long)(short)(ushort)live[t].Value).ToArray();
-        if (_held || scales.Length == _scalesSeen.Length && scales.Zip(_scalesSeen).Any(p => Math.Abs(p.First - p.Second) > 20)) _stuck.Reset();
+        bool Moving(int i) => Math.Abs(scales[i] - _scalesSeen[i]) > 20 && !(Fresh(DoneTags[i]) && On(DoneTags[i]));
+        if (_held || scales.Length == DoneTags.Length && _scalesSeen.Length == DoneTags.Length && Enumerable.Range(0, DoneTags.Length).Any(Moving)) _stuck.Reset();
         _scalesSeen = scales;
 
         if (DoneTags.All(Fresh))

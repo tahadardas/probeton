@@ -30,7 +30,7 @@ public sealed class SettingsView : UserControl
     public Func<Task<(string Message, Dictionary<int, decimal?>? Values)>>? PlcTimesRead { get; set; }
     /// <summary>Wired by MainWindow: send differing time settings to the PLC; the argument asks the user to confirm the change list.</summary>
     public Func<Func<IReadOnlyList<string>, bool>, Task<(bool Ok, string Message, IReadOnlyList<string> Lines)>>? PlcTimesSend { get; set; }
-    /// <summary>Wired by MainWindow: read the ladder's weighing thresholds (D288..D295, D327..D329); read only.</summary>
+    /// <summary>Wired by MainWindow: read the ladder's weighing thresholds (D288..D295, D327..D329, D566..D569); read only.</summary>
     public Func<Task<string>>? PlcLimitsRead { get; set; }
     /// <summary>Wired by MainWindow: store the PLC's current values as the originals.</summary>
     public Func<Task<string>>? PlcBaselineSave { get; set; }

@@ -25,7 +25,12 @@ public static class PlcWeightLimits
         new("AGVKNAG", 327, "ركام: حد بدء الاهتزاز أثناء التفريغ", "يبدأ اهتزاز تفريغ الركام عند هذا الوزن (حسب اسم الوسم)", WeightKind.Aggregate),
         new("WBVKNAG", 328, "سير الوزن: حد بدء الاهتزاز", "حسب اسم الوسم: عتبة اهتزاز سير الوزن", WeightKind.Aggregate),
         new("CMVKNAG", 329, "سمنت: حد بدء الاهتزاز أثناء التفريغ", "يبدأ اهتزاز بوابة السمنت عند هذا الوزن أو أقل", WeightKind.Cement),
+        Cap(1, 566), Cap(2, 567), Cap(3, 568), Cap(4, 569),
     };
+
+    // MAIN#636..642: at every START the ladder cuts the learned cement compensation (CMnINC) down to CnINCSNR.
+    private static WeightLimit Cap(int silo, int word) => new("C" + silo + "INCSNR", word, "سمنت سايلو " + silo + ": أقصى تعويض يبقى عند «البدء»",
+        "عند كل «بدء» يُخفَّض التعويض المتعلَّم (الإسمنت الساقط بعد وقوف البريمة) إلى هذا الحد. إن كان الحد أصغر من الساقط فعلاً زادت الخلطة الأولى بالفرق. المعامل: الكيلوغرام ÷ معامل ميزان الإسمنت (مع 0.046875 يساوي 17 كغ نحو 363 وحدة). ارفعه بمقدار الزيادة فقط", WeightKind.Cement);
 
 
     public static bool IsLimit(int word) => All.Any(l => l.Word == word);

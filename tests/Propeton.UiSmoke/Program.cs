@@ -272,6 +272,34 @@ try
     fake.Dm[288] = 5; fake.Dm[291] = 12; fake.Dm[329] = 40; var wf = fake.Frames.Count(f => f.Substring(3, 2) == "WD"); var wl = await vm.ReadWeightLimitsAsync();
     Check(wl.Contains("AGBASAG") && wl.Contains("CMSONAG") && wl.Contains("CMVKNAG") && wl.Contains(": 12 ") && wl.Contains(": 40 ") && wl.Contains("لم يُكتب شيء"), "Limits: BASAG / SONAG / VKNAG are read from the PLC and listed (" + wl.Split('\n')[0] + ")");
     Check(fake.Frames.Count(f => f.Substring(3, 2) == "WD") == wf, "Limits: reading never writes to the PLC");
+    // ---- cement: the start cap on the carried compensation (ladder MAIN#335/340/642) — reproduce +17 / -17 kg, then remove it through the program ----
+    {
+        // raw cement units (0.046875 kg): target 520 kg = 11093; 17 kg = 363. More cement is still falling after the screw stops (563) than the cap lets the PLC carry (200).
+        const int target = 11093, flight = 563; foreach (var w in new[] { 566, 567, 568, 569 }) fake.Dm[w] = 200;
+        int inc = flight, lastErr = 0;   // learned during the previous order
+        int[] Order(int batches)
+        {
+            if (inc > fake.Dm[569]) inc = fake.Dm[569];                                     // every START
+            var diff = new int[batches];
+            for (int i = 0; i < batches; i++) { int corrected = target - lastErr, got = corrected - inc + flight; diff[i] = got - target; lastErr = got - corrected; inc += lastErr; }
+            return diff;
+        }
+        var site = Order(3);
+        Check(site is [363, -363, 0], "Sim: the ladder's start cap gives +17 kg in batch 1 and -17 kg in batch 2, as on site (" + string.Join("/", site) + ")");
+        var keys = SettingsCatalog.All.Where(d => d.Key.StartsWith("plc.time.d") || d.Key.StartsWith("plc.limit.")).Select(d => d.Key).ToList();
+        var keep = keys.Append(SettingsCatalog.PlcBaselineKey).ToDictionary(k => k, k => settings.Get(k));
+        settings.Set(SettingsCatalog.PlcBaselineKey, "288=5", "test");                      // a baseline saved before this word was known
+        var (_, vals) = await vm.ReadPlcTimesAsync();
+        Check(vals is not null && vals.TryGetValue(569, out var cap) && cap == 200, "Comp cap: D566..D569 are read from the PLC with the other limits");
+        foreach (var (w, v) in vals!) if (v is { } x) settings.Set(Propeton.Domain.PlcWeightLimits.ByWord(w)?.Key ?? "plc.time.d" + w, x.ToString(System.Globalization.CultureInfo.InvariantCulture), "test");
+        settings.Set("plc.limit.c4incsnr", "600", "test");
+        var shown = new List<string>(); var sent = await vm.SendPlcTimesAsync(l => { shown.AddRange(l); return true; });
+        Check(sent.Ok && fake.Dm[569] == 600 && fake.Dm[568] == 200 && shown.Count == 1, "Comp cap: only the changed cap is written, after confirmation (" + sent.Message + " | " + shown.Count + ")");
+        Check(Propeton.Infrastructure.Plc.PlcBaseline.Load(settings).GetValueOrDefault(569) == 200, "Comp cap: the machine's own value is kept for going back");
+        inc = flight; lastErr = 0; var after = Order(3);
+        Check(after is [0, 0, 0], "Sim: with the cap above the falling cement batch 1 is exact (" + string.Join("/", after) + ")");
+        foreach (var (k, v) in keep) settings.Set(k, v, "test");
+    }
     // ---- between-batch compensation words (read only): last error / carried correction / corrected target ----
     fake.Dm[1057] = 20; fake.Dm[1058] = 0xFFFF; fake.Dm[374] = 10; fake.Dm[118] = 55; fake.Dm[314] = 2; fake.Dm[315] = 1;   // CM1HATA +20, CM2HATA -1, CM1INC 10, CM1TARD 55
     await vm.TickAsync(); await vm.TickAsync();
@@ -291,6 +319,10 @@ try
     { await vm.TickAsync(); await vm.FastTickAsync(); int f0 = fake.Frames.Count; await vm.FastTickAsync(); int small = fake.Frames.Count - f0;
       fake.Cio[72] = 1; f0 = fake.Frames.Count; await vm.FastTickAsync(); int big = fake.Frames.Count - f0; fake.Cio[72] = 0; await vm.FastTickAsync();
       Check(small == 2 && big > small, "UI: scale read is 2 frames, and re-reads tares/finals when a gate output changes (" + small + " / " + big + ")"); }
+    // ---- the table follows the PLC's own weight words at the fast rate, not once a second ----
+    { await vm.TickAsync(); await vm.FastTickAsync(); fake.Dm[131] = 0; await vm.FastTickAsync(); fake.Dm[131] = 345; int f1 = fake.Frames.Count; await vm.FastTickAsync();
+      var row = vm.Table!.Rows.First(x => x.Key == "AGG4").Measured; fake.Dm.Remove(131); await vm.FastTickAsync();
+      Check(row > 0 && fake.Frames.Count - f1 >= 2, "UI: a new finished weight reaches the table on the next fast read (" + row + ")"); }
     // ---- manual mode notice and a batch waiting for one scale ----
     { fake.Cio[64] = 0; fake.Cio.Remove(97); await vm.TickAsync();
       Check(vm.OperatorAlarms.Any(a => a.Code == "PLC_MANUAL_MODE"), "UI: panel on manual raises the manual-mode notice");
@@ -299,7 +331,10 @@ try
       vm.DischargeStuckAfter = TimeSpan.Zero; fake.Cio[44] = (1 << 5) | (1 << 3) | (1 << 4); fake.Dm[146] = 40; fake.Dm[291] = 10; await vm.TickAsync(); await vm.TickAsync(); await vm.TickAsync(); await vm.TickAsync();
       var stuck = vm.OperatorAlarms.FirstOrDefault(a => a.Code == "BATCH_NOT_FINISHING");
       Check(stuck is not null && stuck.Title.Contains("الإسمنت") && stuck.Message.Contains("40") && stuck.Message.Contains("10"), "UI: unfinished batch names the cement scale and its empty limit (" + stuck?.Message + ")");
-      fake.Cio.Remove(44); fake.Dm.Remove(146); fake.Dm.Remove(291); await vm.TickAsync(); }
+      // the finished water scale weighs the next cycle while the cement one still waits: the notice must still come
+      for (int i = 0; i < 4; i++) { fake.Dm[147] = (ushort)(1000 + 500 * i); await vm.TickAsync(); }
+      Check(vm.OperatorAlarms.Any(a => a.Code == "BATCH_NOT_FINISHING"), "UI: filling another scale does not silence the unfinished-batch notice");
+      fake.Cio.Remove(44); fake.Dm.Remove(146); fake.Dm.Remove(147); fake.Dm.Remove(291); await vm.TickAsync(); }
     // ---- false alarms: paused batch, and a running batch with a quiet moment (mixing) ----
     { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[577] = 1; fake.Cio[44] = (1 << 5) | (1 << 3) | (1 << 4);
       for (int i = 0; i < 4; i++) await vm.TickAsync();
@@ -345,6 +380,34 @@ try
       Check(!due && second is null && Starts() - s0 == 1 && r1?.Outcome == CommandOutcome.Acknowledged && !vm.CommandMessage.Contains("رُفض"),
           "UI: a start in progress is not repeated (due=" + due + ", starts=" + (Starts() - s0) + ", " + vm.CommandMessage + ")");
       vm.CancelOrder(); settings.Set("production.multi_cycle", "true"); settings.Set("safety.lock_unresolved_start", "true"); fake.Cio.Clear(); fake.Cio[64] = 0b10; await vm.TickAsync(); }
+    // ---- a material set to 0 is downloaded as 0, and its gate opening is reported ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; settings.Set("production.multi_cycle", "false");
+      for (int w = 16; w <= 28; w++) fake.Dm[w] = 999;   // leftovers of an earlier recipe
+      await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
+      await vm.StartProductionAsync(recipe3, new ProductionOrder(1.5m, "زبون10", "موقع", "", "", "", "", 0m, "26"));
+      var zeros = new[] { 17, 18, 19, 20, 21, 28 };   // D22..D25: the cement goes to the one selected silo
+      Check(zeros.All(w => fake.Dm[w] == 0) && fake.Dm[16] > 0 && Enumerable.Range(22, 4).Count(w => fake.Dm[w] > 0) == 1, "Zero: every material set to 0 is written to the PLC as 0 (" + string.Join(",", zeros.Where(w => fake.Dm[w] != 0).Select(w => "D" + w)) + ")");
+      bool Warned(string key) => vm.PlcFaults.Any(a => a.Code == "ZERO_GATE_" + key && a.Severity == Severity.Critical);
+      fake.Cio[72] = 1; await vm.TickAsync(); await vm.TickAsync();
+      Check(!vm.PlcFaults.Any(a => a.Code.StartsWith("ZERO_GATE_")), "Zero: the gate of a material in the recipe raises nothing");
+      fake.Cio[72] = 1 << 6; await vm.TickAsync();
+      Check(Warned("AGG4"), "Zero: a gate opening for a material set to 0 is a critical alarm");
+      fake.Cio.Remove(72); await vm.TickAsync();
+      Check(Warned("AGG4"), "Zero: the alarm stays until the batch ends");
+      fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; await vm.TickAsync(); await vm.TickAsync();
+      Check(!Warned("AGG4"), "Zero: cleared once the batch is over");
+      vm.CancelOrder(); settings.Set("production.multi_cycle", "true"); await vm.TickAsync(); }
+    // ---- gate watch on the live screen: numbers inside the batch stay quiet, past the batch they are reported ----
+    { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; fake.Dm[144] = 112; settings.Set("production.multi_cycle", "false"); settings.Set("safety.gate_watch", "true");
+      await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
+      await vm.StartProductionAsync(recipe3, new ProductionOrder(1.5m, "زبون11", "موقع", "", "", "", "", 0m, "27"));
+      async Task Read(ushort scale, bool open) { fake.Dm[144] = scale; fake.Cio[72] = (ushort)(open ? 1 : 0); await vm.TickAsync(); }
+      bool Stuck() => vm.PlcFaults.Any(a => a.Code.StartsWith("PLC_GATE_STUCK"));
+      await Read(112, false); await Read(130, true); await Read(160, false); await Task.Delay(2500); await Read(200, false); await Read(230, false);   // 118 kg of the 150 needed (1 unit = 1 kg here)
+      Check(!Stuck(), "UI: weight still inside the batch raises no stuck-gate notice");
+      await Read(400, false); await Read(500, false);
+      Check(Stuck(), "UI: weight flowing past the batch is reported");
+      vm.CancelOrder(); settings.Set("production.multi_cycle", "true"); settings.Set("safety.gate_watch", "false"); fake.Dm.Remove(144); fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; await vm.TickAsync(); await vm.TickAsync(); }
     // ---- a panel run is checked against the weights the PLC itself holds ----
     { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; vm.CancelOrder(); await vm.TickAsync(); await vm.TickAsync();
       for (int w = 16; w <= 28; w++) fake.Dm[w] = 0;
@@ -414,6 +477,10 @@ try
       Check(settle["AGG1"] == 1002 && settle["AGG2"] == 0, "UI: the number stays while the PLC has not stored the finished weight (" + settle["AGG1"] + ")");
       w["AG1OLC"] = 1003; w["AG1DARA"] = 1003;
       Check(ProductionTable.Measure(K, lit.Contains, gated, true)["AGG1"] == 1003, "UI: then the finished weight takes over");
+      // seen on site: the PLC's running word said 60 while the cement scale already showed 150
+      var w2 = new Dictionary<string, decimal> { ["CMLCR"] = 150, ["CM4OLC"] = 60 }; var lit2 = new HashSet<string> { "QCM4ST" };
+      decimal K2(string t) => w2.TryGetValue(t, out var v) ? v : 0;
+      Check(ProductionTable.Measure(K2, lit2.Contains, new Dictionary<string, int>(), true)["CEM4"] == 150, "UI: while its gate is running the number follows the scale itself");
       var shown = ProductionTable.Build(new RecipeForm(0, 1, "n", "C", new decimal[] { 755.5m, 0, 0, 0 }, new decimal[] { 0, 0, 0, 0 }, 0, 4.25m, 0), 1, 1, 1, 1, true,
           new Dictionary<string, decimal> { ["AGG1"] = 756.4m, ["ADD"] = 4.32m }, new Dictionary<string, decimal>(), true, 0).Shown(0);
       Check(shown.Rows[0].Required == 756 && shown.Rows[0].Measured == 756 && shown.Rows[0].Diff == 0 && shown.Rows[9].Required == 4.3m && shown.Rows[9].Diff == 0 && shown.BatchDiff == 0,
@@ -449,6 +516,11 @@ finally { SqliteCleanup(); }
     var m1 = Propeton.Desktop.Theming.ThemeManager.Map(System.Windows.Media.Colors.Orange, Propeton.Desktop.Theming.Role.Fg, Propeton.Desktop.Theming.ThemeManager.Themes[1]);
     var m2 = Propeton.Desktop.Theming.ThemeManager.Map(System.Windows.Media.Colors.Orange, Propeton.Desktop.Theming.Role.Fg, Propeton.Desktop.Theming.ThemeManager.Themes[1]);
     Check(m1 == m2, "Theme colour mapping is deterministic");
+    // ---- a whole 50 m3 pour: with the site's cement cap, then with the cap above the falling cement ----
+    await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, keep: false);   // the site's problem
+    await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200);                // the program's fix
+    await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, flight: 2000);  // the safety ceiling
+    await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 700, linkDrop: true);
 }
 void SqliteCleanup() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var x in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(x); } catch { } } }
 Console.WriteLine(errors.Count == 0 ? "UI SMOKE PASSED" : "UI SMOKE FAILED: " + string.Join(" | ", errors));

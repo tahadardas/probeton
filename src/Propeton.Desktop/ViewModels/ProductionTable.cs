@@ -49,8 +49,8 @@ public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, 
     };
 
     /// <summary>
-    /// «مقاس» per material from one set of readings: the finished weight (*OLC) once the PLC has computed it, else the live net of the scale
-    /// (reading minus the scale's one tare). <paramref name="gated"/> remembers which item each scale weighed last, so the number does not drop to
+    /// «مقاس» per material from one set of readings: while its gate or screw runs, the live net of the scale (reading minus the scale's one tare);
+    /// after that the finished weight (*OLC), or the live net while the PLC has not stored it yet. <paramref name="gated"/> remembers which item each scale weighed last, so the number does not drop to
     /// zero in the seconds between its gate closing and the PLC storing the finished weight. Water and additive are two items on one scale each:
     /// the finished first one and the live second one are added.
     /// </summary>
@@ -67,7 +67,7 @@ public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, 
             for (int i = 1; i <= items; i++)
             {
                 decimal v = done(i);
-                if (v <= 0 && !netUsed && (open(i) || (!anyOpen && running && gated.TryGetValue(key, out var last) && last == i))) { v = Net(lcr, dara); netUsed = true; }
+                if (!netUsed && (open(i) || (v <= 0 && !anyOpen && running && gated.TryGetValue(key, out var last) && last == i))) { v = Net(lcr, dara); netUsed = true; }
                 put(i, v);
             }
         }

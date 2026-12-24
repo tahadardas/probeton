@@ -46,7 +46,7 @@ public static class SettingsLayout
         new("🏭", "الإنتاج", "الطلبية والخلطة والتشغيل المتتالي والصوامع.", new[]
         {
             G("الطلبية والخلطة", K("production.confirm_before_discharge", "production.max_batch_m3", "production.batch_capacity_m3", "recipe.weights_basis")),
-            G("التشغيل المتتالي والتصفير", K("production.auto_next_batch", "production.multi_cycle", "production.max_cycles_per_run", "production.auto_reset_at_end", "production.completion_chime")),
+            G("التشغيل المتتالي والتصفير", K("production.auto_next_batch", "production.multi_cycle", "production.max_cycles_per_run", "production.auto_reset_at_end", "production.completion_chime", "production.keep_cement_compensation", "production.cement_comp_max_raise_kg")),
             G("نسب الركام", P("production.agg_split_")),
             G("الصوامع والإسمنت", P("silo.")),
         }),
@@ -89,7 +89,7 @@ public static class SettingsLayout
     };
 
     /// <summary>Settings never shown as fields (internal storage).</summary>
-    public static bool IsHidden(SettingDefinition d) => d.Key == SettingsCatalog.PlcBaselineKey || d.Key == PlcTimeTable.LegacyTimesMigrationKey;
+    public static bool IsHidden(SettingDefinition d) => d.Key == SettingsCatalog.PlcBaselineKey || d.Key == SettingsCatalog.CementCapOriginalKey || d.Key == PlcTimeTable.LegacyTimesMigrationKey;
 
     /// <summary>(section index, group index) of the first group that claims the setting; the last section catches the rest. Null for hidden settings.</summary>
     public static (int Section, int Group)? Place(SettingDefinition d)
