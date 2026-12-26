@@ -499,7 +499,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     {
         if (_busy || _link is null) return; _busy = true;
         await _pollGate.WaitAsync();
-        try { await RefreshAsync(); await SettleCutsAsync(); }
+        try { await RefreshAsync(); await SettleCutsAsync(); await ApplyAirShockAsync(); }
         finally { _pollGate.Release(); _busy = false; }
     }
 

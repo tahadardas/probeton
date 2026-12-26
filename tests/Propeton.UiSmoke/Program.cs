@@ -576,6 +576,7 @@ finally { SqliteCleanup(); }
     Check(m1 == m2, "Theme colour mapping is deterministic");
     // ---- a whole 50 m3 pour: with the site's cement cap, then with the cap above the falling cement ----
     await CutSim.RunAsync(Check, TagCatalog.LoadEmbedded());
+    await AirShockSim.RunAsync(Check, TagCatalog.LoadEmbedded());
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, keep: false);   // the site's problem
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200);                // the program's fix
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, flight: 2000);  // the safety ceiling

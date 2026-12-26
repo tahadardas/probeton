@@ -691,6 +691,25 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   var before=fake.WriteCount; var r=await GateCut.PressAsync(ro,GateCut.For("AGG1")!);
   Check(!r.Ok && fake.WriteCount==before, "Cut: nothing is written in read-only mode");
 }
+{ // cement air shock (D264): off writes 0 and keeps the old time, on gives it back
+  var cat4=TagCatalog.LoadEmbedded(); var fake=new Propeton.TestSupport.FakeHostLinkPlc();
+  var link=new PlcLink(new SerialSettings("COM1",19200,'E',7,2),0,TimeSpan.FromSeconds(1),cat4,CommandRegistry.Build(cat4),true,(_,a)=>SerialTransportFactory.Wrap(fake,a));
+  Check(PlcTimeTable.All.Any(t=>t.Word==CementAirShock.OnTimeWord && t.Timers=="TIM0012") && cat4.Get("MCM1KAY") is not null, "Air shock: D264 is the ladder's shock-on time (TIM0012)");
+  fake.Dm[264]=35; int saved=0; var order=new List<string>();
+  var off=await CementAirShock.ApplyAsync(link,false,saved,20,v=>{ saved=v; order.Add($"save {v} at D264={fake.Dm[264]}"); });
+  Check(off.Ok && fake.Dm[264]==0 && saved==35 && order.SequenceEqual(new[]{"save 35 at D264=35"}), "Air shock: off keeps the old time before writing 0 ("+off.Detail+")");
+  var writes=fake.WriteCount; await CementAirShock.ApplyAsync(link,false,saved,20,v=>saved=v);
+  Check(fake.WriteCount==writes && saved==35, "Air shock: already off, nothing more is written");
+  var on=await CementAirShock.ApplyAsync(link,true,saved,20,v=>saved=v);
+  Check(on.Ok && fake.Dm[264]==35, "Air shock: on gives the old time back");
+  writes=fake.WriteCount; await CementAirShock.ApplyAsync(link,true,99,20,v=>saved=v);
+  Check(fake.WriteCount==writes && fake.Dm[264]==35, "Air shock: a time already in the PLC is left alone");
+  fake.Dm[264]=0; await CementAirShock.ApplyAsync(link,true,0,20,v=>saved=v);
+  Check(fake.Dm[264]==20, "Air shock: with nothing saved the program's time setting is used");
+  var w=new CementFlowWatch(); var t0=DateTimeOffset.UtcNow; var lim=TimeSpan.FromSeconds(15);
+  w.Observe(1,100,t0,lim,10); bool before=w.Stalled; w.Observe(1,101,t0.AddSeconds(16),lim,10); bool stuck=w.Stalled; w.Observe(1,150,t0.AddSeconds(18),lim,10);
+  Check(!before && stuck && !w.Stalled, "Air shock: the watch says stuck until cement flows again");
+}
 { // pop-ups: reminders and start-up backlog stay on the bell; only urgent or live events open a window
   DesiredAlarm A(string code, Severity sev) => new(code, sev, "t", "m");
   var early = TimeSpan.FromSeconds(3); var later = TimeSpan.FromMinutes(5);

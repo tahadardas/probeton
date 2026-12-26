@@ -3,7 +3,7 @@
 ; Output: INSTALLEREND\PropetonNext-Setup-<ver>.exe
 ; User data in %LOCALAPPDATA%\PropetonNext is NEVER created, modified or deleted by this installer.
 #define MyAppName "Propeton Next"
-#define MyAppVersion "0.10.44"
+#define MyAppVersion "0.10.45"
 #define MyAppExeName "Propeton.Next.exe"
 ; كلمة سر التثبيت: تُطلب عند تشغيل ملف التثبيت (الملفات مشفّرة بها). لا تُكتب هنا: تُقرأ من secrets\installer_password.txt (سطر واحد، خارج Git).
 #define PwHandle FileOpen(SourcePath + "..\secrets\installer_password.txt")
@@ -19,7 +19,7 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher=Propeton
-VersionInfoVersion=0.10.44.0
+VersionInfoVersion=0.10.45.0
 VersionInfoProductName={#MyAppName}
 VersionInfoDescription=Propeton Next Setup
 DefaultDirName={autopf}\Propeton Next

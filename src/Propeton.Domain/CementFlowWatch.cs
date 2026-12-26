@@ -8,6 +8,8 @@ public sealed class CementFlowWatch
 {
     private int _silo; private decimal _base; private DateTimeOffset _since; private bool _raised;
     public void Reset() { _silo = 0; _raised = false; }
+    /// <summary>A screw is running and has been reported stuck; false again once the scale moves or the screw stops.</summary>
+    public bool Stalled => _raised;
 
     /// <param name="screw">Silo whose screw output is ON now (1..4), 0 when none.</param>
     public CementStall? Observe(int screw, decimal scaleKg, DateTimeOffset now, TimeSpan limit, decimal minRiseKg)
