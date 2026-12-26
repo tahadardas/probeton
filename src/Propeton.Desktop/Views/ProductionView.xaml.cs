@@ -38,6 +38,10 @@ public static class ProductionControlPolicy
 public partial class ProductionView : UserControl
 {
     public event Action? PauseRequested, ResetRequested, RecoverRequested, FullResetRequested, DischargeRequested;
+    /// <summary>The operator confirmed «close this material's gate» (table row key).</summary>
+    public event Action<string>? CutRequested;
+    private IReadOnlyCollection<string> _cuttable = Array.Empty<string>(); private string? _armed; private DateTime _armedAt;
+    private readonly Border[] _nameBoxes = new Border[10];
     private readonly (TextBlock Req, TextBlock Meas, TextBlock Diff)[] _rows = new (TextBlock, TextBlock, TextBlock)[10];
     private readonly string[] _names = ProductionTable.Names;
     private readonly TextBlock[] _binLbl = new TextBlock[4];
@@ -144,6 +148,36 @@ public partial class ProductionView : UserControl
         CompParams.Text = ci.Params;
     }
     private const double NameColumn = 82, ValueColumn = 90;
+    /// <summary>Which materials can be cut now (from the monitor). Their names become buttons.</summary>
+    public void SetCuttable(IReadOnlyCollection<string> rows) { _cuttable = rows; if (_armed is not null && !rows.Contains(_armed)) _armed = null; PaintNames(); }
+
+    /// <summary>First press arms (red), a second press within three seconds sends. A double tap faster than a third of a second does not count.</summary>
+    public void PressName(string key, DateTime? at = null)
+    {
+        if (!_cuttable.Contains(key)) return;
+        var now = at ?? DateTime.UtcNow;
+        if (_armed == key && now - _armedAt <= TimeSpan.FromSeconds(3))
+        {
+            if (now - _armedAt < TimeSpan.FromMilliseconds(300)) return;
+            _armed = null; PaintNames(); CutRequested?.Invoke(key); return;
+        }
+        _armed = key; _armedAt = now; PaintNames();
+    }
+
+    private void PaintNames()
+    {
+        if (_armed is not null && DateTime.UtcNow - _armedAt > TimeSpan.FromSeconds(3)) _armed = null;
+        for (int i = 0; i < 10; i++)
+        {
+            if (_nameCells[i] is not { } name || _nameBoxes[i] is not { } box) continue;
+            var key = ViewModels.ProductionTable.Keys[i]; bool can = _cuttable.Contains(key), armed = can && _armed == key;
+            name.Text = armed ? "تأكيد ✋" : can ? "⏹ " + _names[i] : _names[i];
+            box.Background = can ? Ui.Bg(Hex(armed ? "#C62828" : "#FFB74D")) : Brushes.Transparent;
+            box.Cursor = can ? System.Windows.Input.Cursors.Hand : null;
+            if (can) name.Foreground = Ui.F(Hex(armed ? "#FFFFFF" : "#3E2000")); else name.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
+        }
+    }
+
     private void BuildTable()
     {
         // Legacy Probeton columns: name | المطلوب | مقاس | المجموع | فرق, drawn as a compact spreadsheet; the totals are the last row of the same grid.
@@ -165,7 +199,8 @@ public partial class ProductionView : UserControl
         {
             int gr = r + 1;
             var n = new TextBlock { Text = _names[r], Style = (Style)FindResource("Name"), FontSize = 18, FontWeight = FontWeights.SemiBold, Tag = r };
-            Box(gr, 0, n, false); _nameCells[r] = n;
+            var nameBox = Box(gr, 0, n, false); _nameCells[r] = n; _nameBoxes[r] = nameBox;
+            int row = r; nameBox.Background = Brushes.Transparent; nameBox.MouseLeftButtonDown += (_, e) => { PressName(ViewModels.ProductionTable.Keys[row]); e.Handled = true; };
             (TextBlock, Border) Cell(int col, string brush) { var t = new TextBlock { Style = (Style)FindResource("Num"), Foreground = Ui.F(Hex(brush)), FontSize = 21, FontWeight = FontWeights.Bold }; return (t, Box(gr, col, t, false)); }
             var req = Cell(1, "#14283C"); var meas = Cell(2, "#0B5CAD"); var total = Cell(3, "#14283C"); var diff = Cell(4, "#A84F00");
             _rows[r] = (req.Item1, meas.Item1, diff.Item1); _total[r] = total.Item1; _unit[r] = new TextBlock(); _overCells[r] = new[] { meas.Item2, diff.Item2 };
@@ -328,6 +363,10 @@ public partial class ProductionView : UserControl
         }
         return _portsHint;
     }
+    /// <summary>A run is on screen (the pause button is shown), and whether it can be held or resumed now.</summary>
+    public bool RunActive => RunButtons.Visibility == Visibility.Visible;
+    public bool CanToggleHold => RunActive && BtnPause.IsEnabled;
+
     private void ApplyControlState()
     {
         var state = ProductionControlPolicy.Resolve(_lastSnapshot, _held);
@@ -345,7 +384,7 @@ public partial class ProductionView : UserControl
             : _held
                 ? "متوقف مؤقتاً — الاستئناف يتابع نفس الخلطة من موضع الـLadder الحالي"
                 : state.CanPause
-                    ? "الدورة نشطة — يمكن إيقاف التحميل مؤقتاً"
+                    ? "الدورة نشطة — يمكن إيقاف التحميل مؤقتاً (زر المسافة)"
                     : state.CanReset
                         ? "اكتملت الدورة — إعادة الضبط متاحة"
                         : "متصل — الأوامر المتاحة فقط ظاهرة بألوانها";

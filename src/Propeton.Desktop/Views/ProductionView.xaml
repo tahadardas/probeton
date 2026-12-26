@@ -45,7 +45,7 @@
      <!-- legacy Probeton: one full-width start button; once a run is on, «انتظار/الاستمرار» + «اعادة تشغيل» take its place -->
      <Button x:Name="BtnGo" Content="▶  بدء" Click="Go_Click" Foreground="White" Background="#1E8F5A" FontWeight="Bold" FontSize="26" Padding="8,10"/>
      <UniformGrid x:Name="RunButtons" Columns="2" Visibility="Collapsed">
-      <Button x:Name="BtnPause" Content="انتظار" Click="Pause_Click" Foreground="White" Background="#C62828" FontWeight="Bold" FontSize="22" Padding="8,8" ToolTip="ضغطة توقف التحميل مؤقتاً، وضغطة ثانية تكمل من حيث توقف"/>
+      <Button x:Name="BtnPause" Content="انتظار" Click="Pause_Click" Foreground="White" Background="#C62828" FontWeight="Bold" FontSize="22" Padding="8,8" ToolTip="ضغطة توقف التحميل مؤقتاً، وضغطة ثانية تكمل من حيث توقف — ويعمل أيضاً بزر المسافة من لوحة المفاتيح"/>
       <Button x:Name="BtnFullReset" Content="اعادة تشغيل" Click="Restart_Click" Foreground="White" Background="#B03A3F" FontWeight="Bold" FontSize="22" Padding="8,8" ToolTip="إلغاء الدورة الحالية وإرجاع الـPLC إلى وضع الاستعداد"/>
      </UniformGrid>
     </Grid>

@@ -672,6 +672,25 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
  var before=fake.WriteCount; var r2=await CementRedirect.RunAsync(ro,2);
  Check(!r2.Ok && fake.WriteCount==before,"Silo redirect: nothing is written in read-only mode");
 }
+{ // cut one material: the gate word, then the shortfall is taken back out of the ladder's compensation
+  var cat3=TagCatalog.LoadEmbedded(); var fake=new Propeton.TestSupport.FakeHostLinkPlc();
+  Check(new[]{("AGG1","AG1"),("AGG2","AG2"),("AGG3","AG3"),("AGG4","AG4"),("CEM1","CM1"),("CEM2","CM2"),("CEM3","CM3"),("CEM4","CM4"),("WAT","SU1"),("ADD1","KT1"),("ADD2","KT2")}.All(p =>
+      GateCut.For(p.Item1) is { } g && g.Skip==cat3.Get(p.Item2+"SKIP").Address.Word && g.Top==cat3.Get(p.Item2+"TOP").Address.Word && g.Hata==cat3.Get(p.Item2+"HATA").Address.Word && g.Inc==cat3.Get(p.Item2+"INC").Address.Word)
+      && GateCut.For("AGG5") is null, "Cut: every material maps to its own SKIP/TOP/HATA/INC words of the program's table");
+  var link=new PlcLink(new SerialSettings("COM1",19200,'E',7,2),0,TimeSpan.FromSeconds(1),cat3,CommandRegistry.Build(cat3),true,(_,a)=>SerialTransportFactory.Wrap(fake,a));
+  fake.Dm[38]=100; fake.Dm[371]=7;
+  var (ok,detail,pending)=await GateCut.PressAsync(link,GateCut.For("AGG4")!);
+  Check(ok && pending is not null && fake.Dm[640]==1 && fake.WriteCount==1, "Cut: one press writes only AG4SKIP = 1 ("+detail+")");
+  Check(await GateCut.SettleAsync(link,pending!) is null && fake.WriteCount==1, "Cut: nothing else is written until the ladder has finished the material");
+  fake.Dm[38]=500; fake.Dm[681]=65436; fake.Dm[371]=65000;   // the ladder stored the weight: error -100 and a new correction
+  var done=await GateCut.SettleAsync(link,pending!);
+  Check(done is { Ok: true } && fake.Dm[681]==0 && fake.Dm[371]==7, "Cut: the shortfall is not carried into the next batch (HATA 0, correction as before)");
+  var refused=0; foreach(var (w,v) in new[]{(681,100),(640,0),(641,1)}) try { await link.WriteWordAsync(w,(ushort)v); } catch(InvalidOperationException) { refused++; }
+  Check(refused==3, "Cut: the write guard allows nothing else in these words");
+  var ro=new PlcLink(new SerialSettings("COM1",19200,'E',7,2),0,TimeSpan.FromSeconds(1),cat3,CommandRegistry.Build(cat3),false,(_,a)=>SerialTransportFactory.Wrap(fake,a));
+  var before=fake.WriteCount; var r=await GateCut.PressAsync(ro,GateCut.For("AGG1")!);
+  Check(!r.Ok && fake.WriteCount==before, "Cut: nothing is written in read-only mode");
+}
 { // pop-ups: reminders and start-up backlog stay on the bell; only urgent or live events open a window
   DesiredAlarm A(string code, Severity sev) => new(code, sev, "t", "m");
   var early = TimeSpan.FromSeconds(3); var later = TimeSpan.FromMinutes(5);

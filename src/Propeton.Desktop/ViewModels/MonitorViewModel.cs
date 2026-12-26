@@ -499,7 +499,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     {
         if (_busy || _link is null) return; _busy = true;
         await _pollGate.WaitAsync();
-        try { await RefreshAsync(); }
+        try { await RefreshAsync(); await SettleCutsAsync(); }
         finally { _pollGate.Release(); _busy = false; }
     }
 
@@ -957,6 +957,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         BuildGuardTargets(live);
         decimal W(string tag) => live.TryGetValue(tag, out var v) && v.Quality == SignalQuality.Fresh ? ws.ToKg(WeightScale.KindOf(tag), Math.Max(0, (int)(short)(ushort)v.Value)) : 0;
         bool On(string bit) => live.TryGetValue(bit, out var v) && v.Quality == SignalQuality.Fresh && v.Value != 0;
+        NoteFeeding(On);
         var m = ProductionTable.Measure(W, On, _gated, _sm.State is not (BatchState.Idle or BatchState.UnknownUntilReconciled));
         bool anyOut = Enumerable.Range(1, 4).Any(k => On($"QAG{k}1AC") || On($"QAG{k}2AC") || On($"QCM{k}ST")) || On("QSU11AC") || On("QSU12AC") || On("QSU21AC") || On("QSU22AC") || On("QKT1ST") || On("QKT2ST");
         bool stale = _sm.State is BatchState.StartRequested or BatchState.Started && !anyOut && m.Values.Any(v => v > 0);

@@ -43,6 +43,7 @@ try
     Check(navigationFailure is null, "UI: revisiting report/master pages reuses the logical parent and cannot crash WPF (" + navigationFailure?.Message + ")");
     // ---- the real settings page is built in an STA thread: sections, search, old category links ----
     Exception? settingsFailure = null; int svTotal = 0, svFirst = 0, svSearch = 0, svBackup = 0; bool pvOk = false; string pvInfo = ""; bool bellOk = false, muteOk = false; bool basisOk = false, plainOk = false, pinkOk = false; string basisInfo = "", plainInfo = "";
+    bool cutOk = false, spaceOk = false; string cutInfo = "";
     var settingsThread = new Thread(() =>
     {
         try
@@ -84,6 +85,21 @@ try
             // ---- mute button: the app's TextBlock style forces Segoe UI, so the speaker glyph must carry its own icon font ----
             muteOk = new[] { false, true }.All(m => Propeton.Desktop.Views.MuteIcon.Build(m) is System.Windows.Controls.TextBlock t
                 && t.ReadLocalValue(System.Windows.Controls.TextBlock.FontFamilyProperty) is System.Windows.Media.FontFamily { Source: "Segoe MDL2 Assets" } && t.Text == (m ? "\uE74F" : "\uE767"));
+            // ---- material name buttons (two presses) and the space-bar hold ----
+            {
+                var pc = new Propeton.Desktop.Views.ProductionView(); var sent = new List<string>(); pc.CutRequested += sent.Add; var t0 = DateTime.UtcNow;
+                pc.PressName("AGG4", t0); pc.PressName("AGG4", t0.AddSeconds(1));
+                bool inert = sent.Count == 0;
+                pc.SetCuttable(new[] { "AGG4" });
+                pc.PressName("AGG4", t0); bool first = sent.Count == 0;
+                pc.PressName("AGG4", t0.AddMilliseconds(100)); bool doubleTap = sent.Count == 0;
+                pc.PressName("AGG4", t0.AddSeconds(5)); bool late = sent.Count == 0;
+                pc.PressName("AGG4", t0.AddSeconds(6)); bool second = sent.SequenceEqual(new[] { "AGG4" });
+                pc.PressName("AGG4", t0.AddSeconds(7)); pc.SetCuttable(Array.Empty<string>()); pc.SetCuttable(new[] { "AGG4" }); pc.PressName("AGG4", t0.AddSeconds(8));
+                cutOk = inert && first && doubleTap && late && second && sent.Count == 1; cutInfo = $"inert {inert}, first {first}, double tap {doubleTap}, late {late}, second {second}, sent {sent.Count}";
+                var gate = new Propeton.Desktop.Views.SpaceKeyGate();
+                spaceOk = gate.Accept(false, t0) && !gate.Accept(true, t0.AddSeconds(2)) && !gate.Accept(false, t0.AddMilliseconds(400)) && gate.Accept(false, t0.AddSeconds(2));
+            }
             // ---- production screen: the in-panel start form (legacy «بدء الانتاج» page) restores the saved order and gates «تفعيل البدء» ----
             try
             {
@@ -115,6 +131,7 @@ try
                     foreach (var tab in new[] { true, false })
                     {
                         typeof(Propeton.Desktop.Views.ProductionView).GetMethod("ShowTab", fl)!.Invoke(pv, new object[] { tab });
+                        if (!tab) { pv.SetCuttable(new[] { "AGG3", "AGG4" }); pv.PressName("AGG4"); }
                         pv.Measure(new System.Windows.Size(1230, 540)); pv.Arrange(new System.Windows.Rect(0, 0, 1230, 540)); pv.UpdateLayout();
                         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(1230, 540, 96, 96, System.Windows.Media.PixelFormats.Pbgra32); bmp.Render(pv);
                         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
@@ -127,6 +144,8 @@ try
         catch (Exception ex) { settingsFailure = ex; }
     });
     settingsThread.SetApartmentState(ApartmentState.STA); settingsThread.Start(); settingsThread.Join();
+    Check(cutOk, "UI: a material name sends only on a second, deliberate press while that material is feeding (" + cutInfo + ")");
+    Check(spaceOk, "UI: the space bar ignores key repeat and a second press within a second");
     Check(settingsFailure is null && svTotal > 100 && svFirst > 5 && svSearch == 1 && svBackup >= 6, $"UI: settings page builds with sections/groups; search finds D212; old category link opens the backup group (cards {svTotal}, first {svFirst}, search {svSearch}, backup {svBackup}) {settingsFailure?.Message}");
     Check(basisOk, "UI design: both quantity labels in the recipe form follow the recipe weight basis (" + basisInfo + ")");
     Check(pinkOk, "UI design: no error-like pink input fields in the recipe form");
@@ -556,6 +575,7 @@ finally { SqliteCleanup(); }
     var m2 = Propeton.Desktop.Theming.ThemeManager.Map(System.Windows.Media.Colors.Orange, Propeton.Desktop.Theming.Role.Fg, Propeton.Desktop.Theming.ThemeManager.Themes[1]);
     Check(m1 == m2, "Theme colour mapping is deterministic");
     // ---- a whole 50 m3 pour: with the site's cement cap, then with the cap above the falling cement ----
+    await CutSim.RunAsync(Check, TagCatalog.LoadEmbedded());
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, keep: false);   // the site's problem
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200);                // the program's fix
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, flight: 2000);  // the safety ceiling

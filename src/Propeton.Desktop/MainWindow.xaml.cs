@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         _restoreNote = BackupService.ApplyPendingRestore(_dbPath);   // staged restore is applied BEFORE the database is opened
         _store = new SqlitePlantStore(_dbPath);
         Loaded += (_, _) => Init();
+        PreviewKeyDown += SpaceHold_KeyDown;
         PreviewKeyDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseMove += (_, _) => _lastInput = DateTime.Now;
         Closing += (_, e) => { if (!ConfirmClose()) { e.Cancel = true; return; } _watchdog?.Dispose(); _timer.Stop(); _fast.Stop(); _monitor?.Disconnect(keepRun: _settings.GetBool("safety.resume_after_restart")); BackupOnExit(); };
     }
@@ -91,7 +92,7 @@ public partial class MainWindow : Window
                 { MayRestore = () => !_settings.GetBool("safety.restore_requires_control") || RequireControl() };
             _appearance = new AppearanceView(); _notifView = new NotificationsView(_store) { Actor = () => SignedInUser }; _notifView.Changed += UpdateBell; TabNotifications.Content = Pad(_notifView);
             _popups = new NotificationPopupManager(this, () => Navigate("notifications")); Closed += (_, _) => _popups.Dispose(); InitFeatures();
-            _production.RecipeSource = () => _store.GetRecipeForms(); _production.StartPreview = (st, rc) => { var ev = EvalStartForm(st, rc); return (ev.Summary, ev.Error); }; _production.StartFormChanged += st => StartFormStore.Save(StartFormPath, st); _production.StartFormSubmitted += (st, rc) => _ = StartFromFormAsync(st, rc); _production.LoadStartForm(StartFormStore.Load(StartFormPath)); _production.PauseRequested += () => _ = PauseOrResumeAsync(); _production.RecoverRequested += ShowRecovery; _production.FullResetRequested += () => _ = FullResetAsync(); _production.DischargeRequested += () => _ = _monitor?.ApproveDischargeAsync(); _production.ResetRequested += () => _ = RunCommandAsync("RESET_NEXT_REQUEST");
+            _production.RecipeSource = () => _store.GetRecipeForms(); _production.StartPreview = (st, rc) => { var ev = EvalStartForm(st, rc); return (ev.Summary, ev.Error); }; _production.StartFormChanged += st => StartFormStore.Save(StartFormPath, st); _production.StartFormSubmitted += (st, rc) => _ = StartFromFormAsync(st, rc); _production.LoadStartForm(StartFormStore.Load(StartFormPath)); _production.PauseRequested += () => _ = PauseOrResumeAsync(); _production.CutRequested += row => _ = CutMaterialAsync(row); _production.RecoverRequested += ShowRecovery; _production.FullResetRequested += () => _ = FullResetAsync(); _production.DischargeRequested += () => _ = _monitor?.ApproveDischargeAsync(); _production.ResetRequested += () => _ = RunCommandAsync("RESET_NEXT_REQUEST");
             _pages["production"] = TabProduction; _pages["recipes"] = TabRecipes; _pages["batches"] = TabBatches; _pages["plc"] = TabPlc; _pages["tags"] = TabTags;
             _pages["diagnostics"] = TabDiagnostics; _pages["health"] = TabHealth; _pages["basis"] = TabBasis; _pages["capture"] = TabCapture; _pages["silo"] = TabSilo; _pages["settings"] = TabSettings; _pages["notifications"] = TabNotifications; _pages["placeholder"] = TabPlaceholder;
             BuildMenu(); ApplyDisplaySettings(); RefreshGrids();
@@ -102,7 +103,8 @@ public partial class MainWindow : Window
             _monitor.OperatorAlarmsChanged += () => Dispatcher.BeginInvoke(SyncAlarms);
             _monitor.Recovered += text => Dispatcher.BeginInvoke(() => PublishOperational(new DesiredAlarm($"RECOVERY_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}", Severity.Warning, "مصالحة تلقائية مع الـPLC", text)));
             _monitor.CementStalled += st => Dispatcher.BeginInvoke(() => ShowCementStall(st));
-            _monitor.WeightsRefreshed += () => { NoteWeights(); var p = _monitor.Snapshot; if (p is null) return; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); };
+            _monitor.WeightsRefreshed += () => { NoteWeights(); var p = _monitor.Snapshot; if (p is null) return; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); _production.SetCuttable(_monitor.CuttableRows().Keys.ToList()); };
+            _monitor.MaterialCutSettled += (ok, detail) => Dispatcher.BeginInvoke(() => PublishOperational(new DesiredAlarm($"CUT_DONE_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", ok ? Severity.Info : Severity.Critical, "إغلاق مادة من البرنامج", detail), playSound: !ok));
             _siloView.SwitchRequested += () => SiloWindow().Show("تحويل سحب الإسمنت", _siloInUse);
             _monitor.PhaseChanged += UpdateLinkBadge;
             _reports = new ReportsView(_store, _settings); _cementStock = new CementStockView(_store, _settings) { Sensors = () => _monitor?.SiloSensors }; _cementBuy = new CementPurchasesView(_store, _settings);
@@ -418,6 +420,35 @@ public partial class MainWindow : Window
     {
         if (_alarmWin is null && _monitor?.Over is { } over && _openOver.Count > 0 && DateTime.UtcNow - _overClosedAt > TimeSpan.FromSeconds(30)) ShowOverweight(over);
     }
+    private readonly Views.SpaceKeyGate _spaceGate = new();
+    /// <summary>
+    /// Space bar while an order runs: hold the mixer, press again to continue from where it stopped. It is swallowed during a run (also when nothing can be
+    /// done), so it can never click whatever button happens to have the focus. Typing in a box keeps working.
+    /// </summary>
+    private void SpaceHold_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Space || _monitor is null || !(_production.RunActive || _monitor.IsHeld)) return;
+        if (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.PasswordBox or System.Windows.Controls.ComboBox) return;
+        e.Handled = true;
+        if (_spaceGate.Accept(e.IsRepeat, DateTime.UtcNow) && _production.CanToggleHold) _ = SpaceToggleAsync();
+    }
+    private async Task SpaceToggleAsync()
+    {
+        if (_monitor is null) return;
+        // continue without the question window, unless an overweight is still open and the operator has to see it first
+        if (!_monitor.IsHeld || _monitor.Over is not null) { await PauseOrResumeAsync(); return; }
+        var message = await _monitor.ResumeAsync();
+        if (_monitor.IsHeld) PublishCommandFailure("لم يُستأنف", message);
+    }
+    private async Task CutMaterialAsync(string row)
+    {
+        if (_monitor is null) return;
+        if (_settings.GetBool("safety.require_control_actions") && !RequireControl()) return;
+        var (ok, message) = await _monitor.CutMaterialAsync(row, SignedInUser);
+        _production.SetCuttable(_monitor.CuttableRows().Keys.ToList());
+        if (ok) PublishOperational(new DesiredAlarm($"CUT_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", Severity.Warning, "أُغلقت مادة يدوياً", message), playSound: false);
+        else PublishCommandFailure("لم يُغلق", message);
+    }
     private async Task PauseOrResumeAsync()
     {
         if (_monitor is null) return;
@@ -682,7 +713,7 @@ public partial class MainWindow : Window
     private async Task FastTickSafe()
     {
         if (_fastBusy || _monitor is null) return; _fastBusy = true;
-        try { if (await _monitor.FastTickAsync()) { NoteWeights(); var p = _monitor.Snapshot; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); } }
+        try { if (await _monitor.FastTickAsync()) { NoteWeights(); var p = _monitor.Snapshot; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); _production.SetCuttable(_monitor.CuttableRows().Keys.ToList()); } }
         catch (Exception ex)
         {
             if (DateTime.UtcNow - _fastFailedAt > TimeSpan.FromMinutes(1)) { _fastFailedAt = DateTime.UtcNow; ApplicationFailureLog.Write("FAST_TICK", ex); PlcStatusText.Text = "   |   تعذّرت القراءة السريعة (راجع السجل)"; }
@@ -700,7 +731,7 @@ public partial class MainWindow : Window
             if (_monitor != null) await _monitor.TickAsync();
             var p = _monitor?.Snapshot ?? _last!; _last = p; _runtime?.Tick(p.LitOutputs, p.Connected, DateTime.UtcNow);
             foreach (var notification in OperationalNotificationRules.EvaluateTransition(previous, p)) if (notification.Code != "PLC_CONNECTED" || _linkReported) PublishOperational(notification);
-            _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor?.Table); _production.SetHeld(_monitor?.IsHeld == true); _production.SetDischargeReady(_monitor?.DischargeReady == true); _production.SetStartBlock(_monitor?.StartBlockReason ?? "", _monitor?.PlcPrereqBlock is { Length: > 0 }); _production.SetRecoveryPending(_monitor?.PendingRecovery is not null);
+            _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor?.Table); _production.SetHeld(_monitor?.IsHeld == true); _production.SetDischargeReady(_monitor?.DischargeReady == true); _production.SetStartBlock(_monitor?.StartBlockReason ?? "", _monitor?.PlcPrereqBlock is { Length: > 0 }); _production.SetRecoveryPending(_monitor?.PendingRecovery is not null); _production.SetCuttable(_monitor?.CuttableRows().Keys.ToList() ?? new List<string>());
             if (_monitor?.PendingRecovery is { } pr && !ReferenceEquals(pr, _recoveryOffered) && p.Connected) { _recoveryOffered = pr; _ = Dispatcher.BeginInvoke(ShowRecovery); }
             ClockText.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             ModeText.Text = _settings.Get("plc.mode").ToUpperInvariant(); PlcStatusText.Text = "   |   PLC: " + (p.Connected ? "متصل" : "لا يردّ / غير متصل"); PortText.Text = _monitor?.ConnectionText ?? "—";
