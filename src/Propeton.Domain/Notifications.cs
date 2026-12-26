@@ -80,3 +80,15 @@ public static class OperationalNotificationRules
         return result;
     }
 }
+
+/// <summary>Which notifications may open a pop-up window. Everything is still recorded and counted on the bell.</summary>
+public static class NotificationPopupPolicy
+{
+    /// <summary>While the program starts, everything already standing is only counted: no wall of windows.</summary>
+    public static readonly TimeSpan StartQuiet = TimeSpan.FromSeconds(30);
+    public static bool IsReminder(string code) => code.StartsWith("MAINT_", StringComparison.Ordinal)
+        || code is "BACKUP_OLD" or "PROFILE_04T_RISK" or "MIXER_UNVERIFIED" or "SETTINGS_SPLIT_SUM";
+    /// <summary>A critical fault always opens a window; a reminder never does; anything else only once the program is up.</summary>
+    public static bool ShowsPopup(DesiredAlarm alarm, TimeSpan sinceStart) =>
+        alarm.Severity == Severity.Critical || !IsReminder(alarm.Code) && sinceStart >= StartQuiet;
+}

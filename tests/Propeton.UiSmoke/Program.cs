@@ -42,7 +42,7 @@ try
     navigationThread.SetApartmentState(ApartmentState.STA); navigationThread.Start(); navigationThread.Join();
     Check(navigationFailure is null, "UI: revisiting report/master pages reuses the logical parent and cannot crash WPF (" + navigationFailure?.Message + ")");
     // ---- the real settings page is built in an STA thread: sections, search, old category links ----
-    Exception? settingsFailure = null; int svTotal = 0, svFirst = 0, svSearch = 0, svBackup = 0; bool pvOk = false; string pvInfo = ""; bool basisOk = false, plainOk = false, pinkOk = false; string basisInfo = "", plainInfo = "";
+    Exception? settingsFailure = null; int svTotal = 0, svFirst = 0, svSearch = 0, svBackup = 0; bool pvOk = false; string pvInfo = ""; bool bellOk = false, muteOk = false; bool basisOk = false, plainOk = false, pinkOk = false; string basisInfo = "", plainInfo = "";
     var settingsThread = new Thread(() =>
     {
         try
@@ -75,6 +75,15 @@ try
                 plainOk = hint.Text.Length > 0 && !hint.Text.Contains("Fresh") && !vm.CommandMessage.Contains("Fresh") && hint.FontSize >= 16;
                 plainInfo = $"hint '{hint.Text.Split('\n')[0]}' size {hint.FontSize}; message '{vm.CommandMessage}'";
             }
+            // ---- bell: a bell icon with the unread count on it, also when something is critical ----
+            {
+                static IEnumerable<System.Windows.DependencyObject> All(System.Windows.DependencyObject o) { yield return o; foreach (var c in System.Windows.LogicalTreeHelper.GetChildren(o).OfType<System.Windows.DependencyObject>()) foreach (var x in All(c)) yield return x; }
+                string[] T(int n, int crit) => All(Propeton.Desktop.Views.BellIcon.Build(n, crit)).OfType<System.Windows.Controls.TextBlock>().Where(t => t.Visibility == System.Windows.Visibility.Visible).Select(t => t.Text).ToArray();
+                bellOk = T(7, 1).Contains("\uEA8F") && T(7, 1).Contains("7") && T(3, 0).Contains("\uEA8F") && T(3, 0).Contains("3") && !T(0, 0).Contains("0") && T(150, 0).Contains("99+");
+            }
+            // ---- mute button: the app's TextBlock style forces Segoe UI, so the speaker glyph must carry its own icon font ----
+            muteOk = new[] { false, true }.All(m => Propeton.Desktop.Views.MuteIcon.Build(m) is System.Windows.Controls.TextBlock t
+                && t.ReadLocalValue(System.Windows.Controls.TextBlock.FontFamilyProperty) is System.Windows.Media.FontFamily { Source: "Segoe MDL2 Assets" } && t.Text == (m ? "\uE74F" : "\uE767"));
             // ---- production screen: the in-panel start form (legacy «بدء الانتاج» page) restores the saved order and gates «تفعيل البدء» ----
             try
             {
@@ -122,6 +131,8 @@ try
     Check(basisOk, "UI design: both quantity labels in the recipe form follow the recipe weight basis (" + basisInfo + ")");
     Check(pinkOk, "UI design: no error-like pink input fields in the recipe form");
     Check(plainOk, "UI design: the no-link message is plain Arabic and readable (" + plainInfo + ")");
+    Check(bellOk, "UI: the top bell is always a bell and carries the unread count");
+    Check(muteOk, "UI: the mute button glyph uses the icon font");
     Check(pvOk, "UI: start form in the left panel restores the saved order, saves edits, stays grey while disconnected and submits the saved recipe (" + pvInfo + ")");
     string failureLog = Path.Combine(Path.GetTempPath(), "propeton-failure-" + Guid.NewGuid().ToString("N") + ".jsonl");
     ApplicationFailureLog.Write("UI_SMOKE", new InvalidOperationException("اختبار عربي"), failureLog);

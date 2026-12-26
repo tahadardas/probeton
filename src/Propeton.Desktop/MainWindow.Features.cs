@@ -47,7 +47,7 @@ public partial class MainWindow
     private void UpdateMuteButton()
     {
         bool muted = AlertSound.IsMuted;
-        MuteBtn.Content = muted ? "" : "";
+        MuteBtn.Content = Views.MuteIcon.Build(muted);
         MuteBtn.ToolTip = muted ? AlertSoundText.MutedUntil + AlertSound.MutedUntil.ToString("HH:mm", CultureInfo.InvariantCulture) : AlertSoundText.MuteTip;
         if (muted) MuteBtn.SetResourceReference(Control.ForegroundProperty, "Warn"); else MuteBtn.ClearValue(Control.ForegroundProperty);
     }

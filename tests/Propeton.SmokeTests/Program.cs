@@ -672,6 +672,15 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
  var before=fake.WriteCount; var r2=await CementRedirect.RunAsync(ro,2);
  Check(!r2.Ok && fake.WriteCount==before,"Silo redirect: nothing is written in read-only mode");
 }
+{ // pop-ups: reminders and start-up backlog stay on the bell; only urgent or live events open a window
+  DesiredAlarm A(string code, Severity sev) => new(code, sev, "t", "m");
+  var early = TimeSpan.FromSeconds(3); var later = TimeSpan.FromMinutes(5);
+  bool P(string code, Severity sev, TimeSpan t) => NotificationPopupPolicy.ShowsPopup(A(code, sev), t);
+  Check(!P("MAINT_DUE_4", Severity.Warning, early) && !P("MAINT_DUE_4", Severity.Warning, later) && !P("BACKUP_OLD", Severity.Warning, later), "Popups: maintenance and backup reminders never open a window");
+  Check(!P("PLC_CONNECTION_LOST", Severity.Warning, early) && !P("HEALTH_BELT", Severity.Warning, early), "Popups: nothing that is only a warning opens while the program is starting");
+  Check(P("PLC_CONNECTION_LOST", Severity.Warning, later) && P("BATCH_FAULT", Severity.Critical, early) && P("BATCH_UNKNOWN", Severity.Critical, later), "Popups: live warnings and critical faults still open a window");
+}
+
 Console.WriteLine(errors.Count==0?"ALL SMOKE TESTS PASSED":"FAILED: "+string.Join(",",errors));
 return errors.Count==0?0:1;
 

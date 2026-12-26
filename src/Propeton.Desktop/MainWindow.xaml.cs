@@ -541,6 +541,7 @@ public partial class MainWindow : Window
         }
         finally { _nextPrompt = false; RefreshGrids(); }
     }
+    private readonly DateTime _startedUtc = DateTime.UtcNow;
     private string? _alarmsSaved; private DateTime _alarmsSavedAt, _backupAgeAt; private int? _backupAge;
     private List<DesiredAlarm> _lastPlcAlarms = new();
     private static bool IsPlantAlarm(string code) => code.StartsWith("PLC_", StringComparison.Ordinal) && code != "PLC_CONNECTION_LOST" || code.StartsWith("HEALTH_", StringComparison.Ordinal) || code == "BATCH_NOT_FINISHING";
@@ -572,7 +573,7 @@ public partial class MainWindow : Window
         if (save) { fresh = _store.SyncAlarms(desired); _alarmsSaved = signature; _alarmsSavedAt = DateTime.UtcNow; }
         if (_settings.GetBool("notify.enabled") && Enum.TryParse<Severity>(_settings.Get("notify.popup_min_severity"), out var min))
         {
-            foreach (var alarm in fresh.Where(a => a.Severity >= min && !a.Code.StartsWith("OVERWEIGHT_", StringComparison.Ordinal)).OrderByDescending(a => a.Severity)) ShowPersistentPopup(alarm);
+            foreach (var alarm in fresh.Where(a => a.Severity >= min && !a.Code.StartsWith("OVERWEIGHT_", StringComparison.Ordinal) && NotificationPopupPolicy.ShowsPopup(a, DateTime.UtcNow - _startedUtc)).OrderByDescending(a => a.Severity)) ShowPersistentPopup(alarm);
         }
         var critical = desired.Where(a => a.Severity == Severity.Critical).OrderBy(a => a.Code).FirstOrDefault();
         if (critical is not null)
@@ -595,7 +596,7 @@ public partial class MainWindow : Window
     private void PublishOperational(DesiredAlarm notification, bool playSound = true)
     {
         _store.RecordNotificationEvent(notification); UpdateBell();
-        if (!_settings.GetBool("notify.enabled") || !Enum.TryParse<Severity>(_settings.Get("notify.popup_min_severity"), out var min) || notification.Severity < min) return;
+        if (!_settings.GetBool("notify.enabled") || !Enum.TryParse<Severity>(_settings.Get("notify.popup_min_severity"), out var min) || notification.Severity < min || !NotificationPopupPolicy.ShowsPopup(notification, DateTime.UtcNow - _startedUtc)) return;
         int seconds = notification.Severity == Severity.Info ? _settings.GetInt("notify.info_popup_seconds") : _settings.GetInt("notify.warning_popup_seconds");
         _popups.Show(notification, canAcknowledge: false, () => { }, playSound && _settings.GetBool("notify.sound"),
             playSound && _settings.GetBool("notify.critical_siren"), seconds);
@@ -616,7 +617,8 @@ public partial class MainWindow : Window
     private void UpdateBell()
     {
         int n = _store.UnacknowledgedCount(); int critical = _store.UnacknowledgedCount(Severity.Critical);
-        BellBtn.Content = (critical > 0 ? "⛔ " : "🔔 ") + n.ToString(CultureInfo.InvariantCulture);
+        BellBtn.Content = Views.BellIcon.Build(n, critical);
+        BellBtn.ToolTip = n == 0 ? "لا توجد إشعارات جديدة" : $"{n} إشعار غير مقروء" + (critical > 0 ? $" — منها {critical} حرج" : "");
         BellBtn.Foreground = critical > 0 ? Ui.Tok("Danger") : n > 0 ? Ui.Tok("Warn") : Ui.Tok("FgMain");
     }
     private void Bell_Click(object s, RoutedEventArgs e) => Navigate("notifications");

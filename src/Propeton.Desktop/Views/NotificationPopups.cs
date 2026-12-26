@@ -116,3 +116,30 @@ public sealed class NotificationPopupManager : IDisposable
 
     public void Dispose() { AlertSound.MuteChanged -= OnTempMuteChanged; _siren.Dispose(); foreach (var popup in _open.ToArray()) popup.Close(); _open.Clear(); }
 }
+
+/// <summary>The top-bar bell: always a bell, with the number of unread notifications on it.</summary>
+public static class BellIcon
+{
+    public static FrameworkElement Build(int count, int critical)
+    {
+        var bell = new TextBlock { Text = "\uEA8F", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 22, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        var g = new Grid { MinWidth = 46, MinHeight = 34 }; g.Children.Add(bell);
+        if (count <= 0) return g;
+        var number = new TextBlock { FlowDirection = FlowDirection.LeftToRight, Text = count > 99 ? "99+" : count.ToString(System.Globalization.CultureInfo.InvariantCulture), Foreground = Brushes.White, FontSize = 11, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var color = new SolidColorBrush(critical > 0 ? Color.FromRgb(0xB0, 0x2A, 0x2A) : Color.FromRgb(0xC2, 0x6A, 0x00)); color.Freeze();
+        g.Children.Add(new Border { Child = number, Background = color, CornerRadius = new CornerRadius(8), MinWidth = 17, Height = 16, Padding = new Thickness(3, 0, 3, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top });
+        return g;
+    }
+}
+
+/// <summary>The mute button's speaker glyph.</summary>
+public static class MuteIcon
+{
+    public static FrameworkElement Build(bool muted)
+    {
+        var glyph = new TextBlock { Text = muted ? "\uE74F" : "\uE767", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 18, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        // follow the button's colour (orange while muted), which the app's TextBlock style would otherwise override
+        glyph.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding(nameof(Control.Foreground)) { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1) });
+        return glyph;
+    }
+}
