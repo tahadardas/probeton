@@ -701,7 +701,7 @@ public partial class MainWindow : Window
             _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor?.Table); _production.SetHeld(_monitor?.IsHeld == true); _production.SetDischargeReady(_monitor?.DischargeReady == true); _production.SetStartBlock(_monitor?.StartBlockReason ?? "", _monitor?.PlcPrereqBlock is { Length: > 0 }); _production.SetRecoveryPending(_monitor?.PendingRecovery is not null);
             if (_monitor?.PendingRecovery is { } pr && !ReferenceEquals(pr, _recoveryOffered) && p.Connected) { _recoveryOffered = pr; _ = Dispatcher.BeginInvoke(ShowRecovery); }
             ClockText.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            ModeText.Text = _settings.Get("plc.mode").ToUpperInvariant(); PlcStatusText.Text = "   |   PLC: " + (p.Connected ? "متصل (Fresh)" : "لا يردّ / غير متصل"); PortText.Text = _monitor?.ConnectionText ?? "—";
+            ModeText.Text = _settings.Get("plc.mode").ToUpperInvariant(); PlcStatusText.Text = "   |   PLC: " + (p.Connected ? "متصل" : "لا يردّ / غير متصل"); PortText.Text = _monitor?.ConnectionText ?? "—";
             if (++_tick % 4 == 0) SyncAlarms();
             ReopenUnacknowledgedOverweight();
             if (_tick % 40 == 0) ScheduledBackupCheck();

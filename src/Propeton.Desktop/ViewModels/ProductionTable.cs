@@ -32,7 +32,7 @@ public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, 
     public decimal BatchDiff => Rows.Where(r => r.Weighed).Sum(r => r.Diff);
     /// <summary>True while a batch is armed but no weighing output has run yet: the final *OLC words may still hold the previous batch.</summary>
     public bool MaybeStale { get; init; }
-    /// <summary>m³ of the order already produced (finished batches only, including the finished cycles of a running multi-cycle run).</summary>
+    /// <summary>m³ of the order produced so far: batches in the mixer, plus (while loading) the share of the run already weighed.</summary>
     public decimal ProducedM3 { get; init; }
     public CompInfo? Comp { get; init; }
     public TimesInfo? Times { get; init; }

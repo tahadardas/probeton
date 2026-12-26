@@ -341,7 +341,7 @@ public partial class ProductionView : UserControl
         SetControl(BtnFullReset, _lastSnapshot.Connected && _lastSnapshot.Phase != ProductionPhase.Idle, "#B03A3F");
         SetControl(BtnPause, state.CanUsePauseButton, _held ? "#1E8F5A" : "#EF6C00");
         ControlHint.Text = !_lastSnapshot.Connected
-            ? "الأوامر معطلة — لا توجد قراءة حية Fresh من الـPLC" + NoPortHint()
+            ? "الأوامر معطلة — لا يوجد اتصال حي بالـPLC" + NoPortHint()
             : _held
                 ? "متوقف مؤقتاً — الاستئناف يتابع نفس الخلطة من موضع الـLadder الحالي"
                 : state.CanPause

@@ -13,13 +13,13 @@ namespace Propeton.Desktop.Views;
 public sealed class RecipeFormView : UserControl
 {
     private static readonly string[] AggNames = { "رمل", "مازار", "فولي", "عدسي" };
-    private static readonly Brush Teal = Frozen("#2BB5B8"), Blue = Frozen("#9DB5E8"), Pink = Frozen("#D98C99"), Mint = Frozen("#A5EBD0"), Title = Frozen("#1F5FBF"), Deep = Frozen("#1B3FA0"), Box = Frozen("#F4F4F4");
+    private static readonly Brush Teal = Frozen("#2BB5B8"), Blue = Frozen("#9DB5E8"), Mint = Frozen("#A5EBD0"), Title = Frozen("#1F5FBF"), Deep = Frozen("#1B3FA0"), Box = Frozen("#F4F4F4");
     private static Brush Frozen(string hex) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!; b.Freeze(); return b; }
 
     private const double DesignHeight = 660, MinDesignWidth = 1080;
     private readonly SqlitePlantStore _store; private readonly SettingsService? _settings;
     private readonly ListView _list = new();
-    private readonly TextBox _num = Tb(Box), _name = Tb(Box, 200), _code = Tb(Pink, 200), _water = Tb(Blue), _addKg = Tb(Pink), _addPct = Tb(Pink), _yield = Tb(Box);
+    private readonly TextBox _num = Tb(Box), _name = Tb(Box, 200), _code = Tb(Box, 200), _water = Tb(Blue), _addKg = Tb(Mint), _addPct = Tb(Mint), _yield = Tb(Box);
     private readonly TextBox[] _agg = { Tb(Box), Tb(Box), Tb(Box), Tb(Box) }, _cem = { Tb(Teal), Tb(Teal), Tb(Teal), Tb(Teal) };
     private readonly TextBlock[] _aggPct = { new(), new(), new(), new() }, _cemMode = { new(), new(), new(), new() };
     private readonly TextBlock _aggTotal = new() { FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Ui.F(Brushes.White) }, _total = new() { FontSize = 22, FontWeight = FontWeights.Bold, Foreground = Ui.F(Brushes.White) }, _msg = new(), _wcCalc = new() { FontSize = 18, FontWeight = FontWeights.Bold };
@@ -27,12 +27,13 @@ public sealed class RecipeFormView : UserControl
     private readonly StackPanel _analysis = new();
     private int _currentId; private bool _loading;
 
+    private readonly TextBlock _basisTitle = new(), _basisNote = new() { Foreground = Ui.F(Brushes.DimGray), Margin = new Thickness(0, 8, 0, 2) };
     public RecipeFormView(SqlitePlantStore store, SettingsService? settings = null)
     {
         _store = store; _settings = settings; FlowDirection = FlowDirection.RightToLeft;
         var root = new DockPanel();
         var bar = new Border { Background = Ui.Bg(Title), Padding = new Thickness(10, 4, 10, 4), CornerRadius = new CornerRadius(4, 4, 0, 0) };
-        bar.Padding = new Thickness(14, 8, 14, 8); bar.Child = new TextBlock { Text = "الخلطة — إدخال وتعديل الوصفات (الكمية بالكيلوغرام لـ 1 م³)", Foreground = Ui.F(Brushes.White), FontWeight = FontWeights.Bold, FontSize = 20 };
+        bar.Padding = new Thickness(14, 8, 14, 8); bar.Child = _basisTitle; _basisTitle.Foreground = Ui.F(Brushes.White); _basisTitle.FontWeight = FontWeights.Bold; _basisTitle.FontSize = 20;
         DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar);
 
         var tabs = new TabControl(); var t1 = new TabItem { Header = "المحددات" }; var t2 = new TabItem { Header = "التحليل الفني" };
@@ -57,7 +58,7 @@ public sealed class RecipeFormView : UserControl
 
         var left = new StackPanel { Margin = new Thickness(6, 6, 6, 0) };
         left.Children.Add(Row("رقم الخلطة", _num, 80));
-        left.Children.Add(new TextBlock { Text = "الكمية بالكيلوغرام (لخلطة كاملة)", Foreground = Ui.F(Brushes.DimGray), Margin = new Thickness(0, 8, 0, 2) });
+        left.Children.Add(_basisNote);
         for (int i = 0; i < 4; i++) { var r = Row(AggNames[i], _agg[i], 80); _aggPct[i].Margin = new Thickness(8, 0, 0, 0); _aggPct[i].VerticalAlignment = VerticalAlignment.Center; _aggPct[i].Foreground = Ui.F(Brushes.DimGray); r.Children.Add(_aggPct[i]); left.Children.Add(r); }
         left.Children.Add(new Border { Height = 14 });
         left.Children.Add(new TextBlock { Text = "الإسمنت (كغ) — إسمنت n = سيلو n", Foreground = Ui.F(Brushes.DimGray), Margin = new Thickness(0, 4, 0, 2) });
@@ -112,6 +113,9 @@ public sealed class RecipeFormView : UserControl
     /// <summary>Reload list and silo mode labels (called when the page is shown).</summary>
     public void Reload()
     {
+        // the meaning of the typed numbers follows the same setting the download uses (recipe.weights_basis)
+        var basis = _settings?.Get("recipe.weights_basis") == "PerBatch" ? "لخلطة كاملة" : "لكل 1 م³";
+        _basisTitle.Text = $"الخلطة — إدخال وتعديل الوصفات (الكمية بالكيلوغرام {basis})"; _basisNote.Text = $"الكمية بالكيلوغرام ({basis})";
         _loading = true; _list.ItemsSource = _store.GetRecipeForms().Select(r => new Item(r)).ToList(); _loading = false;
         var slots = _store.GetSiloSlots(); for (int i = 0; i < 4; i++) _cemMode[i].Text = i < slots.Count ? slots[i].Mode : "";
     }

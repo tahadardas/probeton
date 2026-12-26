@@ -258,7 +258,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     {
         if (!LicenceOk()) { CommandMessage = "التفعيل مطلوب لهذا الجهاز؛ لم يُنشأ شيء."; return null; }
         if (!await AuthorizedAsync()) { CommandMessage = "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُنشأ شيء."; return null; }
-        if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية Fresh من الـPLC؛ لم يبدأ الإنتاج."; return null; }
+        if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية من الـPLC؛ لم يبدأ الإنتاج."; return null; }
         if (_sm.State != BatchState.Idle) { CommandMessage = "لا يمكن إنشاء طلبية أو تنزيل وصفة إلا عندما يؤكد PLC أن الحالة خاملـة."; return null; }
         if (Order is { } active && (active.Remaining > 0 || active.Completed < active.Split.Count))
         { CommandMessage = "توجد طلبية غير مكتملة؛ أكملها أو ألغها صراحةً قبل إنشاء طلبية جديدة."; return null; }
@@ -268,7 +268,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         if (split is null) { CommandMessage = err!; return null; }
         if (CementSiloRouting.Route(recipe, _store.GetSiloSlots().Where(x => x.Selected).Select(x => x.Silo).ToHashSet()).Error is { } siloErr) { CommandMessage = "خطة الوصفة مرفوضة: " + siloErr; return null; }   // nothing created, nothing written
         int row = _store.CreateLiveBatch(recipe, split.Count, Operator.Name, order, split.VolumeM3);
-        _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _loadingSeen = 0; _orderStart = _orderEnd = null;
+        _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _liveM3 = 0; _loadingSeen = 0; _orderStart = _orderEnd = null;
         Order = new ActiveOrder { RowId = row, Recipe = recipe, Order = order, Split = split };
         _liveBatchRowId = row;
         return await StartNextBatchAsync();
@@ -365,7 +365,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     private async Task<CommandReceipt?> StartNextBatchCoreAsync()
     {
         var o = Order; if (o is null || o.Remaining <= 0) { CommandMessage = "لا توجد خلطة تالية في الطلبية."; return null; }
-        if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية Fresh من الـPLC؛ لم تُنزّل الوصفة ولم يبدأ شيء."; return null; }
+        if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية من الـPLC؛ لم تُنزّل الوصفة ولم يبدأ شيء."; return null; }
         if (_sm.State != BatchState.Idle) { CommandMessage = "PLC ليس خاملًا؛ لم تُنزّل الوصفة ولم يُرسل طلب بدء جديد."; return null; }
         // Do not even download a recipe while the PLC reports a fault that makes the batch fail (nothing is sent).
         var blockers = PlcFaults.Where(a => a.Severity == Severity.Critical || a.Code is "PLC_GAGR1DH" or "PLC_GCMDH" or "PLC_GSUDH" or "PLC_GKTDH").ToList();
@@ -449,7 +449,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         if (string.IsNullOrWhiteSpace(technician)) { CommandMessage = "اسم الفني مطلوب للاعتماد."; return null; }
         if (ConfirmRecovery is not null && !ConfirmRecovery()) { CommandMessage = "لم يُعتمد الإكمال؛ لم يُرسل شيء."; return null; }
         if (!await AuthorizedAsync()) { CommandMessage = "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُنشأ شيء."; return null; }
-        if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية Fresh من الـPLC؛ لم يبدأ شيء."; return null; }
+        if (_link is null || !_connected) { CommandMessage = "لا توجد قراءة حية من الـPLC؛ لم يبدأ شيء."; return null; }
         if (_sm.State != BatchState.Idle) { CommandMessage = "PLC ليس خاملاً: أعد المجبل إلى الحالة الخاملة من لوحة الـPLC أولاً."; return null; }
         var (batch, err) = BatchRecovery.ToBatch(plan, approved);
         if (batch is null) { CommandMessage = err!; return null; }
@@ -463,7 +463,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
             { CommandMessage = "توجد طلبية غير مكتملة؛ أكملها أو ألغها صراحةً قبل إكمال خلطة متوقفة."; return null; }
             var po = new ProductionOrder(src.VolumeM3, src.Customer, src.Site, src.Truck, src.Driver, "", "", 0, src.OrderNo);
             int row = _store.CreateLiveBatch(batch, 1, Operator.Name, po, src.VolumeM3);
-            _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _loadingSeen = 0; _orderStart = _orderEnd = null;
+            _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _liveM3 = 0; _loadingSeen = 0; _orderStart = _orderEnd = null;
             o = Order = new ActiveOrder { RowId = row, Recipe = batch, Order = po, Split = new BatchSplit(1, src.VolumeM3) };
             _liveBatchRowId = row; k = 1;
         }
@@ -490,7 +490,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     public void CancelOrder()
     {
         if (Order is { } o) _store.UpdateLiveBatch(o.RowId, "OPERATOR_CANCELLED", null, null, $"started={o.Started}; completed={o.Completed}");
-        Order = null; SaveRunState(); _checkResumedRun = false; NextBatchDue = false; _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _loadingSeen = 0; _orderStart = _orderEnd = null;
+        Order = null; SaveRunState(); _checkResumedRun = false; NextBatchDue = false; _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _liveM3 = 0; _loadingSeen = 0; _orderStart = _orderEnd = null;
     }
 
     public void BindBatch(int? batchId) => _batchId = batchId;
@@ -566,7 +566,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         var vals = new[] { s.StartRequestWord, s.HoldWord, s.ResetWord, s.MStart ? 1 : 0, s.MPlcBas ? 1 : 0, s.MPlcBek ? 1 : 0, s.MUrtBit ? 1 : 0, s.MUrtSon ? 1 : 0, s.MUpdate ? 1 : 0 };
         for (int i = 0; i < vals.Length; i++) Signals[i].Value = vals[i].ToString(CultureInfo.InvariantCulture);
         StateText = Arabic(_sm.State);
-        QualityText = _connected ? "Fresh (حي)" : s.Quality + (_lastError.Length > 0 ? " — " + PlcErrorTranslator.Short(_lastError) : "");
+        QualityText = _connected ? "حي" : s.Quality + (_lastError.Length > 0 ? " — " + PlcErrorTranslator.Short(_lastError) : "");
         RequestsText = "طلبات الدفعة التالية المرصودة: " + _sm.NextBatchRequests.ToString(CultureInfo.InvariantCulture);
         Snapshot = await BuildSnapshotAsync(s);
     }
@@ -762,6 +762,25 @@ public sealed partial class MonitorViewModel : ViewModelBase
     // a batch closed by «إعادة البدء» after its materials reached the mixer still counts.
     private readonly Dictionary<int, decimal> _inMixer = new(); private int _loadingSeen;
 
+    private decimal _liveM3;
+    /// <summary>The part of the order already on the scales or past them, so the produced number moves while the material is weighed. Computed from the readings
+    /// already made (no extra PLC traffic). Only while a run of this order is loading, never past that run's batches, and it never steps back. 0 otherwise.</summary>
+    private decimal LiveProducedM3(ActiveOrder o, ProductionTable t, IReadOnlyDictionary<string, decimal> m, IReadOnlyDictionary<string, decimal> cum, bool addLive, Func<string, bool> on, bool stale)
+    {
+        if (_sm.State is not (BatchState.Started or BatchState.Running or BatchState.Waiting)) return _liveM3 = 0;
+        if (stale || t.BatchRequired <= 0) return _liveM3;   // the finished-weight words may still hold the previous batch
+        bool Filling(string key) => key switch
+        {
+            "WAT" => on("QSU11AC") || on("QSU12AC") || on("QSU21AC") || on("QSU22AC"),
+            "ADD" => on("QKT1ST") || on("QKT2ST"),
+            _ when key.StartsWith("AGG", StringComparison.Ordinal) => on($"QAG{key[3]}1AC") || on($"QAG{key[3]}2AC"),
+            _ => on($"QCM{key[3]}ST")
+        };
+        // a multi-cycle run: the ladder's totals hold the finished items, so only what is filling right now is added to them
+        decimal weighed = ProductionTable.Keys.Sum(k => cum.GetValueOrDefault(k) + (addLive || Filling(k) ? m.GetValueOrDefault(k) : 0));
+        decimal cap = (o.CurrentNo - 1 + Math.Max(1, o.RunCycles)) * o.Split.VolumeM3;
+        return _liveM3 = Math.Max(_liveM3, Math.Min(cap, Math.Round(weighed / t.BatchRequired * o.Split.VolumeM3, 2)));
+    }
     private decimal InMixerM3(ActiveOrder o)
     {
         if (_sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting) _loadingSeen = o.CurrentNo;
@@ -955,7 +974,9 @@ public sealed partial class MonitorViewModel : ViewModelBase
             decimal produced = InMixerM3(o);
             // the PLC counters restart at 1 on every START and end one above the run's cycle count
             var scy = _scaleCyc is null || _sm.State == BatchState.Idle ? null : _scaleCyc.Select(c => c <= 0 ? 0 : o.CurrentNo + Math.Min(c, Math.Max(1, o.RunCycles)) - 1).ToArray();
-            return ProductionTable.Build(o.CurrentBatch, o.Split.VolumeM3, o.Order.QuantityM3, cur, o.Split.Count, true, m, cum, addLive, rate) with { ProducedM3 = Math.Min(produced, o.Order.QuantityM3), MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = scy };
+            var table = ProductionTable.Build(o.CurrentBatch, o.Split.VolumeM3, o.Order.QuantityM3, cur, o.Split.Count, true, m, cum, addLive, rate);
+            produced = Math.Max(produced, LiveProducedM3(o, table, m, cum, addLive, On, stale));
+            return table with { ProducedM3 = Math.Min(produced, o.Order.QuantityM3), MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = scy };
         }
         return ProductionTable.Build(_panelBatch ?? (PanelRun ? null : IdleRecipe), 1, 1, 0, 1, false, m, new Dictionary<string, decimal>(), true, 0) with { MaybeStale = stale, Comp = _comp, Times = _times, ScaleCycles = _sm.State == BatchState.Idle ? null : _scaleCyc };
     }

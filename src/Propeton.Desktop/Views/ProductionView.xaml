@@ -39,7 +39,7 @@
     </Border>
    </StackPanel>
    <StackPanel Grid.Row="5" Margin="8,0,8,4">
-    <TextBlock x:Name="ControlHint" Text="أوامر التحكم معطلة حتى يثبت اتصال حي بالـPLC" TextAlignment="Center" TextWrapping="Wrap" FontSize="13" FlowDirection="RightToLeft" Foreground="{DynamicResource FgMuted}" FontWeight="SemiBold" Margin="2,0,2,2"/>
+    <TextBlock x:Name="ControlHint" Text="أوامر التحكم معطلة حتى يثبت اتصال حي بالـPLC" TextAlignment="Center" TextWrapping="Wrap" FontSize="16" FlowDirection="RightToLeft" Foreground="{DynamicResource FgMuted}" FontWeight="SemiBold" Margin="2,0,2,2"/>
     <TextBlock x:Name="StartSummary" Style="{StaticResource Lbl}" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" Margin="2,2,2,4"/>
     <Grid>
      <!-- legacy Probeton: one full-width start button; once a run is on, «انتظار/الاستمرار» + «اعادة تشغيل» take its place -->

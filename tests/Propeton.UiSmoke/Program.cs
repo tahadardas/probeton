@@ -42,7 +42,7 @@ try
     navigationThread.SetApartmentState(ApartmentState.STA); navigationThread.Start(); navigationThread.Join();
     Check(navigationFailure is null, "UI: revisiting report/master pages reuses the logical parent and cannot crash WPF (" + navigationFailure?.Message + ")");
     // ---- the real settings page is built in an STA thread: sections, search, old category links ----
-    Exception? settingsFailure = null; int svTotal = 0, svFirst = 0, svSearch = 0, svBackup = 0; bool pvOk = false; string pvInfo = "";
+    Exception? settingsFailure = null; int svTotal = 0, svFirst = 0, svSearch = 0, svBackup = 0; bool pvOk = false; string pvInfo = ""; bool basisOk = false, plainOk = false, pinkOk = false; string basisInfo = "", plainInfo = "";
     var settingsThread = new Thread(() =>
     {
         try
@@ -56,6 +56,25 @@ try
             svTotal = list.Children.Count; svFirst = Vis();
             search.Text = "D212"; svSearch = Vis();
             search.Text = ""; view.ShowCategory("النسخ الاحتياطي"); svBackup = Vis();
+            // ---- design fixes: quantity basis text follows the setting; no error-like pink fields; plain Arabic, readable "no link" message ----
+            {
+                static IEnumerable<System.Windows.DependencyObject> Tree(System.Windows.DependencyObject o) { yield return o; foreach (var c in System.Windows.LogicalTreeHelper.GetChildren(o).OfType<System.Windows.DependencyObject>()) foreach (var x in Tree(c)) yield return x; }
+                string Texts(System.Windows.DependencyObject o) => string.Join(" | ", Tree(o).OfType<System.Windows.Controls.TextBlock>().Select(t => t.Text).Where(t => t.Contains("الكمية بال")));
+                var rf = new Propeton.Desktop.Views.RecipeFormView(store, settings);
+                var perM3 = Texts(rf);
+                settings.Set("recipe.weights_basis", "PerBatch"); rf.Reload(); var perBatch = Texts(rf);
+                settings.Set("recipe.weights_basis", "PerM3"); rf.Reload();
+                basisOk = perM3.Split(" | ").Length == 2 && perM3.Split(" | ").All(t => t.Contains("لكل 1 م³") && !t.Contains("لخلطة كاملة"))
+                    && perBatch.Split(" | ").Length == 2 && perBatch.Split(" | ").All(t => t.Contains("لخلطة كاملة") && !t.Contains("لكل 1 م³"));
+                basisInfo = perM3 + " // " + perBatch;
+                pinkOk = !Tree(rf).OfType<System.Windows.Controls.TextBox>().Any(t => t.Background is System.Windows.Media.SolidColorBrush { Color: { R: 0xD9, G: 0x8C, B: 0x99 } });
+                var idle = new Propeton.Desktop.Views.ProductionView();
+                typeof(Propeton.Desktop.Views.ProductionView).GetMethod("ApplyControlState", fl)!.Invoke(idle, null);
+                var hint = (System.Windows.Controls.TextBlock)idle.FindName("ControlHint");
+                _ = vm.StartProductionAsync(new RecipeForm(0, 1, "A", "A", new decimal[] { 100, 0, 0, 0 }, new decimal[] { 50, 0, 0, 0 }, 30, 0, 0), new ProductionOrder(1m, "", "", "", "", ""));
+                plainOk = hint.Text.Length > 0 && !hint.Text.Contains("Fresh") && !vm.CommandMessage.Contains("Fresh") && hint.FontSize >= 16;
+                plainInfo = $"hint '{hint.Text.Split('\n')[0]}' size {hint.FontSize}; message '{vm.CommandMessage}'";
+            }
             // ---- production screen: the in-panel start form (legacy «بدء الانتاج» page) restores the saved order and gates «تفعيل البدء» ----
             try
             {
@@ -100,6 +119,9 @@ try
     });
     settingsThread.SetApartmentState(ApartmentState.STA); settingsThread.Start(); settingsThread.Join();
     Check(settingsFailure is null && svTotal > 100 && svFirst > 5 && svSearch == 1 && svBackup >= 6, $"UI: settings page builds with sections/groups; search finds D212; old category link opens the backup group (cards {svTotal}, first {svFirst}, search {svSearch}, backup {svBackup}) {settingsFailure?.Message}");
+    Check(basisOk, "UI design: both quantity labels in the recipe form follow the recipe weight basis (" + basisInfo + ")");
+    Check(pinkOk, "UI design: no error-like pink input fields in the recipe form");
+    Check(plainOk, "UI design: the no-link message is plain Arabic and readable (" + plainInfo + ")");
     Check(pvOk, "UI: start form in the left panel restores the saved order, saves edits, stays grey while disconnected and submits the saved recipe (" + pvInfo + ")");
     string failureLog = Path.Combine(Path.GetTempPath(), "propeton-failure-" + Guid.NewGuid().ToString("N") + ".jsonl");
     ApplicationFailureLog.Write("UI_SMOKE", new InvalidOperationException("اختبار عربي"), failureLog);
@@ -115,7 +137,7 @@ try
         "UI: critical popup stays until acknowledgement and is visually distinct from auto-closing warnings");
     vm.Connect();
     await vm.TickAsync();
-    Check(vm.QualityText.Contains("Fresh") && vm.StateText.Contains("خامل"), "UI: live link shows Fresh and Idle (" + vm.QualityText + " / " + vm.StateText + ")");
+    Check(vm.QualityText == "حي" && vm.StateText.Contains("خامل"), "UI: live link shows live and Idle (" + vm.QualityText + " / " + vm.StateText + ")");
     ConsumptionRecord? got = null; vm.BatchRecorded += r0 => got = r0;
     var cv = await vm.ConnectAndVerifyAsync();
     Check(cv.Ok && vm.Phase == Propeton.Desktop.ViewModels.LinkPhase.Connected, "UI: connect+verify reaches Connected (green check state)");
@@ -349,9 +371,15 @@ try
     { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
       var st = await vm.StartProductionAsync(recipe3, new ProductionOrder(2m, "زبون7", "موقع", "", "", "", "", 0m, "23"));
       await vm.TickAsync(); await vm.TickAsync(); var prod0 = vm.Table?.ProducedM3;
+      // live: while a gate is filling the scale, the produced quantity rises with the weight (2 m3 order, 100 kg sand + 50 kg cement per m3)
+      fake.Cio[72] = 1; fake.Dm[144] = 30; await vm.TickAsync(); await vm.TickAsync(); var live1 = vm.Table?.ProducedM3;
+      fake.Dm[144] = 75; await vm.TickAsync(); await vm.TickAsync(); var live2 = vm.Table?.ProducedM3;
+      fake.Dm[144] = 20; await vm.TickAsync(); await vm.TickAsync(); var live3 = vm.Table?.ProducedM3;   // a jumpy reading never takes the number back
+      fake.Cio.Remove(72); fake.Dm[144] = 0;
+      Check(live1 > 0 && live2 > live1 && live2 < 2m && live3 == live2, "UI: produced m3 rises live while weighing and never steps back (" + live1 + " / " + live2 + " / " + live3 + ")");
       fake.Cio[59] = (ushort)(fake.Cio.GetValueOrDefault(59) | 1); await vm.TickAsync(); await vm.TickAsync(); var inMixer = vm.Table?.ProducedM3;
       fake.Cio[59] = 0; fake.Dm[576] = 0; await vm.TickAsync(); await vm.TickAsync();
-      Check(st is not null && prod0 == 0 && inMixer > 0 && vm.Table?.ProducedM3 == inMixer, "UI: produced m3 rises at MURTSON and survives a reset (" + prod0 + " / " + inMixer + " / " + vm.Table?.ProducedM3 + ") " + vm.CommandMessage);
+      Check(st is not null && prod0 == 0 && inMixer >= live2 && vm.Table?.ProducedM3 == inMixer, "UI: produced m3 rises at MURTSON and survives a reset (" + prod0 + " / " + inMixer + " / " + vm.Table?.ProducedM3 + ") " + vm.CommandMessage);
       vm.CancelOrder(); }
     // ---- a start that was not confirmed is held for the operator, never resent by itself ----
     { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();
