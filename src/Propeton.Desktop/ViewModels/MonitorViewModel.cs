@@ -36,6 +36,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     private readonly BatchSignalReader _reader;
     private readonly BatchStateMachine _sm = new();
     private readonly PlcCommandCoordinator _commands;
+    private int _ackLooks;
     private PlcLink? _link;
     private string? _engineerName;
     private string _commandMessage = "", _connectionText = "غير متصل", _lastError = "";
@@ -62,7 +63,9 @@ public sealed partial class MonitorViewModel : ViewModelBase
         Registry = CommandRegistry.Build(catalog);
         _commands = new PlcCommandCoordinator(Registry, _executor, store, () => _held && _sm.State is BatchState.Started or BatchState.Running ? BatchState.Waiting : _sm.State,
             async ct => { var sig = await _reader.ReadAsync(ct); _sm.Observe(sig, DateTimeOffset.UtcNow); return sig; },
-            async ct => { await Task.Delay(Math.Max(200, _settings.GetInt("plc.poll_ms") / 2), ct); await RefreshAsync(); },
+            // Only wait here: a whole screen read (about 40 frames) between two looks at the acknowledgement made a reset take many seconds.
+            // The screen timer keeps reading meanwhile. Quick looks first, then slower ones, so a slow PLC still has about 10 s.
+            async ct => await Task.Delay(_ackLooks++ < 5 ? 200 : 1500, ct),
             liveAuthorized: () => _store.IsControllerAuthorized(), liveLinkFresh: () => _connected);
         string[] meaning = { "طلب بدء (كلمة)", "انتظار (كلمة)", "إعادة ضبط (كلمة)", "بدأت الدورة", "الإنتاج بدأ فعلًا", "انتظار", "اكتملت الصبة", "نهاية الإنتاج", "طلب دفعة تالية (نبضة)" };
         for (int i = 0; i < BatchSignalReader.TagNames.Count; i++)
@@ -195,7 +198,13 @@ public sealed partial class MonitorViewModel : ViewModelBase
         {
             if (_link is null) Connect();
             if (!await AuthorizedAsync(interactive)) { CommandMessage = "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُرسل شيء."; return null; }
+            if (commandId is "FULL_RESET" or "RESET_NEXT_REQUEST") _abort.ProgramReset();
+            _ackLooks = 0;
+            if (commandId == "FULL_RESET") await LogResetDuringRunAsync();
             var r = await _commands.RequestAsync(Operator, commandId, Guid.NewGuid().ToString("N"));
+            // Save the run the reset just ended before the caller clears the order; the screen timer may not have read since.
+            if (commandId is "FULL_RESET" or "RESET_NEXT_REQUEST" && _sm.State == BatchState.Idle && _connected)
+                PersistRun(_recorder.ObserveRun(_sm.State, new Dictionary<string, TagValue>(), DateTimeOffset.UtcNow, CurrentContext, Math.Max(1, _settings.GetInt("plc.weight_divisor"))));
             CommandMessage = r.Outcome switch
             {
                 CommandOutcome.Acknowledged => "تم الأمر وأكّده الـPLC: " + r.Detail,
@@ -489,11 +498,17 @@ public sealed partial class MonitorViewModel : ViewModelBase
 
     public void CancelOrder()
     {
-        if (Order is { } o) _store.UpdateLiveBatch(o.RowId, "OPERATOR_CANCELLED", null, null, $"started={o.Started}; completed={o.Completed}");
+        if (Order is { } o && o.Completed < o.Split.Count) _store.UpdateLiveBatch(o.RowId, "OPERATOR_CANCELLED", null, null, $"started={o.Started}; completed={o.Completed}");
         Order = null; SaveRunState(); _checkResumedRun = false; NextBatchDue = false; _orderDone.Clear(); _orderBatches.Clear(); _inMixer.Clear(); _liveM3 = 0; _loadingSeen = 0; _orderStart = _orderEnd = null;
     }
 
     public void BindBatch(int? batchId) => _batchId = batchId;
+    /// <summary>Every material of the running program batches is in (90% of target or more) and the PLC has not said it ended.
+    /// Additives are left out: their small weight is within the scale's noise.</summary>
+    public bool CanConfirmDischarged => Order is not null && _recorder.Active && _sm.State is BatchState.Started or BatchState.Running or BatchState.Waiting
+        && _recorder.Checkpoint(DateTimeOffset.UtcNow, Math.Max(1, _settings.GetInt("plc.weight_divisor"))) is { LiveBatchId: not null } run
+        && run.Items.Where(i => i.Group != "ADD" && i.TargetKg > 0).ToList() is { Count: > 0 } due && due.All(i => i.ActualKg >= i.TargetKg * 0.9m);
+    public void ConfirmDischarged(bool yes) => _recorder.OperatorConfirmed = yes;
 
     public async Task TickAsync()
     {
@@ -529,6 +544,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         _sm.Observe(s, DateTimeOffset.UtcNow);
         _connected = s.Quality == SignalQuality.Fresh;
         TrackLinkTransitions();
+        await SampleStartAsync(); WatchStartAbort();
 
         // A fresh reading after first connect / link drop must not leave the state stuck in UnknownUntilReconciled (Start would stay grey).
         if (_connected && _sm.State == BatchState.UnknownUntilReconciled) _sm.Reconcile(s, DateTimeOffset.UtcNow);
@@ -569,6 +585,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         QualityText = _connected ? "حي" : s.Quality + (_lastError.Length > 0 ? " — " + PlcErrorTranslator.Short(_lastError) : "");
         RequestsText = "طلبات الدفعة التالية المرصودة: " + _sm.NextBatchRequests.ToString(CultureInfo.InvariantCulture);
         Snapshot = await BuildSnapshotAsync(s);
+        await SampleStartAsync();
     }
 
     private readonly ConsumptionRecorder _recorder = new();

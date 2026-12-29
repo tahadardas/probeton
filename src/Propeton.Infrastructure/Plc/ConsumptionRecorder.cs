@@ -23,6 +23,8 @@ public sealed class ConsumptionRecorder
     private readonly HashSet<string> _confirmed = new(StringComparer.OrdinalIgnoreCase);
     private bool _active, _armed = true; private DateTimeOffset _start; private BatchContext? _ctx;
     public bool Active => _active;
+    /// <summary>The operator says the run was emptied although the PLC never ended it: the reset that follows records it as complete.</summary>
+    public bool OperatorConfirmed { get; set; }
     /// <summary>When the running batch/run was first seen started (null when idle).</summary>
     public DateTimeOffset? StartedAt => _active ? _start : null;
     /// <summary>Per-scale word→kg gains; when null the legacy integer divisor is used.</summary>
@@ -36,11 +38,11 @@ public sealed class ConsumptionRecorder
 
     public IReadOnlyList<ConsumptionRecord> ObserveRun(BatchState state, IReadOnlyDictionary<string, TagValue> live, DateTimeOffset now, Func<BatchContext?> context, int divisor)
     {
-        if (state == BatchState.Idle) { _armed = true; return _active ? Finish(now, "INCOMPLETE", divisor) : None; }
+        if (state == BatchState.Idle) { _armed = true; return _active ? Finish(now, OperatorConfirmed ? "COMPLETE" : "INCOMPLETE", divisor) : None; }
         if (!_active && _armed && state is BatchState.Started or BatchState.Running or BatchState.Waiting)
         {
             _active = true; _start = now; _peak.Clear(); _ctx = context(); _redirects.Clear();
-            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear();
+            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear(); OperatorConfirmed = false;
         }
         if (!_active) return None;
         foreach (var n in StageMap.AllWeightTags)
@@ -177,7 +179,7 @@ public sealed class ConsumptionRecorder
         _active = false;
         var recs = Cycles == 1 ? (Build(now, status, divisor) is { } r ? new[] { r } : None) : BuildCycles(now, status, divisor);
         if (_redirects.Count > 0) recs = recs.Select((x, i) => BookRedirects(x, i)).ToArray();
-        _ctx = null; _prime.Clear(); return recs;
+        _ctx = null; _prime.Clear(); OperatorConfirmed = false; return recs;
     }
 
     private int _div = 1;

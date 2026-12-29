@@ -710,6 +710,52 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   w.Observe(1,100,t0,lim,10); bool before=w.Stalled; w.Observe(1,101,t0.AddSeconds(16),lim,10); bool stuck=w.Stalled; w.Observe(1,150,t0.AddSeconds(18),lim,10);
   Check(!before && stuck && !w.Stalled, "Air shock: the watch says stuck until cement flows again");
 }
+{ // one lost reply must not look like a lost link: a READ is asked again once, a write never
+  var cat5=TagCatalog.LoadEmbedded(); var plc=new Propeton.TestSupport.FakeHostLinkPlc(); plc.Dm[576]=7;
+  var lossy=new DroppingTransport(plc);
+  var link=new PlcLink(new SerialSettings("COM1",19200,'E',7,2),0,TimeSpan.FromSeconds(1),cat5,CommandRegistry.Build(cat5),true,(_,a)=>SerialTransportFactory.Wrap(lossy,a));
+  async Task<TagValue> Read()=>(await link.Reader.ReadAsync(new[]{"MURTBAS"}))["MURTBAS"];
+  await Read();
+  lossy.Drop=1; lossy.Attempts=0; var one=await Read();
+  Check(one.Quality==SignalQuality.Fresh && one.Value==7 && lossy.Attempts==2, "Read retry: one lost reply is asked again and the value stays fresh");
+  lossy.Drop=2; lossy.Attempts=0; var two=await Read();
+  Check(two.Quality==SignalQuality.Stale && lossy.Attempts==2, "Read retry: two lost replies in a row are a stale value, after exactly one retry");
+  lossy.Drop=1; lossy.Attempts=0; var down=await Read();
+  Check(down.Quality==SignalQuality.Stale && lossy.Attempts==1, "Read retry: while the link is already down there is no second attempt");
+  var back=await Read(); lossy.Drop=1; lossy.Attempts=0;
+  Check(back.Quality==SignalQuality.Fresh && await link.ReadWordAsync(576)==7 && lossy.Attempts==2, "Read retry: armed again after a good reply, also for single-word read-back");
+  lossy.Drop=1; lossy.Attempts=0; bool lost=false; try{ await link.WriteWordAsync(578,1); }catch(TimeoutException){lost=true;}
+  Check(lost && lossy.Attempts==1, "Read retry: a write with a lost reply is never sent twice");
+  await Read(); lossy.Drop=1; lossy.Attempts=0; lossy.Failure=()=>new SerialHungException("hung");
+  Check((await Read()).Quality==SignalQuality.Stale && lossy.Attempts==1, "Read retry: a hung serial driver is not retried");
+  await Read(); lossy.Drop=1; lossy.Attempts=0; lossy.Failure=()=>new InvalidOperationException("The port is closed.");
+  Check((await Read()).Quality==SignalQuality.Stale && lossy.Attempts==1, "Read retry: a closed port is not retried");
+}
+{ // a start the PLC takes back by itself: keep what the PLC showed just before
+  var t0=DateTimeOffset.UtcNow; DateTimeOffset At(double s)=>t0.AddSeconds(s);
+  Dictionary<string,long> V(long mcmpres)=>new(){["MCMPRES"]=mcmpres};
+  var r=new StartAbortRecorder();
+  Check(r.State(BatchState.Running,At(0)) is null && !r.Watching, "Start abort: a batch already running when the program opens is not a start");
+  r.State(BatchState.Idle,At(1)); r.State(BatchState.Running,At(2));
+  Check(r.Watching, "Start abort: idle to running is watched");
+  r.Sample(At(2.5),V(0)); r.Sample(At(3),V(1)); r.State(BatchState.UnknownUntilReconciled,At(3.5));
+  var a=r.State(BatchState.Idle,At(6));
+  Check(a is { SecondsAfterStart: 4, Samples.Count: 2 } && a.Samples[1]["MCMPRES"]==1 && a.Samples[1]["ms"]==1000 && !r.Watching, "Start abort: back to idle by itself gives the samples, a lost link in between does not end the watch");
+  Check(r.State(BatchState.Idle,At(7)) is null, "Start abort: reported once");
+  r.State(BatchState.StartRequested,At(10)); r.ProgramReset();
+  Check(r.State(BatchState.Idle,At(12)) is null, "Start abort: a reset the program sent is not an abort");
+  r.State(BatchState.Started,At(20)); r.Sample(At(21),V(0));
+  Check(r.State(BatchState.Running,At(51)) is null && !r.Watching && r.State(BatchState.Idle,At(52)) is null, "Start abort: after 30 s the start counts as taken");
+}
+{ // a read still queued when the user disconnects must not open the port again and keep it busy (port name that does not exist: no hardware)
+  var old=SerialDiag.Path; SerialDiag.Path=Path.Combine(Path.GetTempPath(),"diag-"+Guid.NewGuid().ToString("N")+".jsonl");
+  var t=SerialTransportFactory.CreateLive(new SerialSettings("COM250",19200,'E',7,2),new HashSet<(int,ushort)>());
+  await t.DisposeAsync(); Exception? seen=null;
+  try{ await t.ExchangeAsync(HostLink.BuildRead(0,HostLinkArea.Dm,576,1),TimeSpan.FromMilliseconds(200)); }catch(Exception ex){ seen=ex; }
+  var log=File.Exists(SerialDiag.Path)?File.ReadAllText(SerialDiag.Path):"";
+  Check(seen is ObjectDisposedException && !log.Contains("OPEN_FAIL") && !log.Contains("PORT_OPENED"), "Port: after disconnect a late read never opens the port again ("+seen?.GetType().Name+")");
+  try{ File.Delete(SerialDiag.Path);}catch{} SerialDiag.Path=old;
+}
 { // pop-ups: reminders and start-up backlog stay on the bell; only urgent or live events open a window
   DesiredAlarm A(string code, Severity sev) => new(code, sev, "t", "m");
   var early = TimeSpan.FromSeconds(3); var later = TimeSpan.FromMinutes(5);
@@ -737,4 +783,16 @@ sealed class LoopbackPlc : ISerialTransport
         return Task.FromResult(r);
     }
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+sealed class DroppingTransport(ISerialTransport inner) : ISerialTransport
+{
+    public int Drop, Attempts;
+    public Func<Exception> Failure = () => new TimeoutException("lost reply");
+    public Task<string> ExchangeAsync(string frame, TimeSpan timeout, CancellationToken ct = default)
+    {
+        Attempts++;
+        if (Drop > 0) { Drop--; throw Failure(); }
+        return inner.ExchangeAsync(frame, timeout, ct);
+    }
+    public ValueTask DisposeAsync() => inner.DisposeAsync();
 }

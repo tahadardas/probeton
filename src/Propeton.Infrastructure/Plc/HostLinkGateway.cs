@@ -51,6 +51,29 @@ public sealed class RegisteredWriteGuardTransport(ISerialTransport inner, IReadO
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 }
 
+/// <summary>
+/// One lost or cut-off reply (noise on the serial cable) is asked again once, READ frames only. A write is never sent twice: its outcome is
+/// unknown and it may already have run. No retry while the link is already down, for a hung driver, or for a port that is closed or gone.
+/// </summary>
+public sealed class ReadRetryTransport(ISerialTransport inner) : ISerialTransport
+{
+    private int _healthy;   // 1 after a good reply
+    public async Task<string> ExchangeAsync(string commandFrame, TimeSpan timeout, CancellationToken ct = default)
+    {
+        string reply;
+        try { reply = await inner.ExchangeAsync(commandFrame, timeout, ct); }
+        catch (TimeoutException ex) when (ex is not SerialHungException)
+        {
+            bool wasHealthy = Interlocked.Exchange(ref _healthy, 0) == 1;
+            if (!wasHealthy || !HostLink.IsReadOnlyCommandFrame(commandFrame, out _)) throw;
+            reply = await inner.ExchangeAsync(commandFrame, timeout, ct);
+        }
+        Interlocked.Exchange(ref _healthy, 1);
+        return reply;
+    }
+    public ValueTask DisposeAsync() => inner.DisposeAsync();
+}
+
 /// <summary>Evidence that a site engineer approved read-only monitoring. Without it no real serial transport can be created.</summary>
 public sealed record ReadOnlyApproval(string Engineer, string ProgramSha256, string FatSatReference, DateTimeOffset ApprovedAt)
 {
@@ -118,6 +141,7 @@ public static class SerialTransportFactory
         private SerialPort _port; private readonly SerialSettings _s;
         private int _fails, _total; private DateTime _lastGoodUtc = DateTime.MinValue, _outageStartUtc, _lastReopenUtc = DateTime.MinValue; private string _lastFailKind = "";
         private const int ReopenAfterFails = 3;
+        private volatile bool _disposed;   // a read still queued behind a disconnect must not reopen the port and keep it busy
         private static SerialPort Make(SerialSettings s)
         {
             var parity = s.Parity switch { 'E' => Parity.Even, 'O' => Parity.Odd, _ => Parity.None };
@@ -171,17 +195,20 @@ public static class SerialTransportFactory
                 // Blocking driver calls never run on the caller (UI) thread: a stalled USB-serial driver froze the whole window (seen live 2026-11-09).
                 await Task.Run(() =>
                 {
+                    ObjectDisposedException.ThrowIf(_disposed, this);
                     if (!port.IsOpen)
                     {
                         try { port.Open(); SerialDiag.Log("PORT_OPENED", new Dictionary<string, object?> { ["port"] = _s.Port, ["afterFails"] = _fails }); }
                         catch (Exception ox) { SerialDiag.Log("OPEN_FAIL", new Dictionary<string, object?> { ["exception"] = ox.GetType().Name, ["message"] = ox.Message, ["hresult"] = "0x" + ox.HResult.ToString("X8"), ["consecutiveFails"] = _fails }); throw; }
                     }
+                    if (_disposed) { port.Dispose(); ObjectDisposedException.ThrowIf(true, this); }   // disconnected while it was opening
                     port.DiscardInBuffer(); port.Write(bytes, 0, bytes.Length);
                 }, ct).WaitAsync(timeout + TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
                 await ReceiveAsync(() => port.BytesToRead, port.ReadByte, sb, timeout, ct).ConfigureAwait(false);
                 Good(sw.Elapsed.TotalMilliseconds); return sb.ToString();
             }
             catch (OperationCanceledException) { throw; }
+            catch (ObjectDisposedException) when (_disposed) { throw; }
             catch (Exception ex) { Fail(frame, sb.ToString(), timeout, sw.Elapsed.TotalMilliseconds, ex); throw; }
         }
         private void Good(double ms)
@@ -193,6 +220,7 @@ public static class SerialTransportFactory
         }
         public async ValueTask DisposeAsync()
         {
+            _disposed = true;
             var p = _port; var t = Task.Run(() => { try { p.Dispose(); } catch { } });
             bool ok = await Task.WhenAny(t, Task.Delay(1500)).ConfigureAwait(false) == t; // never block the caller on a stuck driver
             SerialDiag.Log("TRANSPORT_DISPOSED", new Dictionary<string, object?> { ["closedInTime"] = ok, ["consecutiveFails"] = _fails });

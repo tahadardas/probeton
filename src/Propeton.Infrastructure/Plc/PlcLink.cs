@@ -47,7 +47,7 @@ public sealed class PlcLink : IAsyncDisposable
     {
         Serial = serial; _unit = unit; _timeout = timeout; WritesAllowed = allowWrites;
         IReadOnlySet<(int, ushort)> allowed = allowWrites ? AllowedWrites(registry, catalog) : new HashSet<(int, ushort)>();
-        _transport = (transportFactory ?? SerialTransportFactory.CreateLive)(serial, allowed);
+        _transport = new ReadRetryTransport((transportFactory ?? SerialTransportFactory.CreateLive)(serial, allowed));
         Reader = new HostLinkTagReader(_transport, catalog, unit, timeout);
         Executor = new HostLinkCommandExecutor(_transport, catalog, unit, timeout, allowWrites);
     }

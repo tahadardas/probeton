@@ -477,6 +477,13 @@ public partial class MainWindow : Window
         var ans = MessageBox.Show("سيتم تصفير الـPLC (إعادة البدء) وإلغاء الدورة/الطلبية الحالية في البرنامج.\nتأكد أن الخلاط والسير والأبواب متوقفة وآمنة.\n\nمتابعة؟",
             "إعادة البدء", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (ans != MessageBoxResult.Yes) return;
+        if (_monitor.CanConfirmDischarged)
+        {
+            var out_ = MessageBox.Show("وُزنت مواد هذا التشغيل كاملة، لكن الـPLC لم يرسل إشارة «انتهت».\n\nهل نزلت كلها من الخلاط؟\n\nنعم: تُسجَّل الخلطة مكتملة.\nلا: تُسجَّل غير مكتملة.\nإلغاء: لا تُصفّر الآن.",
+                "إعادة البدء", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
+            if (out_ == MessageBoxResult.Cancel) return;
+            _monitor.ConfirmDischarged(out_ == MessageBoxResult.Yes);
+        }
         var reset = await _monitor.SendAsync("FULL_RESET");
         if (reset is not null && reset.Outcome is CommandOutcome.Acknowledged or CommandOutcome.SentUnverified) _monitor.CancelOrder();
         else if (MessageBox.Show(_monitor.CommandMessage + "\n\nلم يتأكد تصفير الـPLC. هل تلغي الطلبية في البرنامج رغم ذلك؟", "إعادة البدء", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) _monitor.CancelOrder();
