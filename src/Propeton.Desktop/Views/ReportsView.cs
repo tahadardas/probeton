@@ -54,10 +54,19 @@ public sealed class ReportsView : UserControl
         Add("من", _from); Add("إلى", _to); Add("التجميع حسب", _by);
         Button B(string t, Action a) { var b = new Button { Content = t, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 8, 0) }; b.Click += (_, _) => a(); bar.Children.Add(b); return b; }
         B("تحديث", Refresh); B("تصدير CSV", () => { if (_table != null) ReportGrid.Export(_table, Plant, Period); }); B("طباعة / HTML", () => { if (_table != null) ReportGrid.Print(_table, Plant, Period); });
+        _compensations = B("التعويضات", ShowCompensations); _compensations.Visibility = Visibility.Collapsed;   // only when the period has any
         _grid.MouseDoubleClick += (_, _) => OpenSlip();
         var dock = new DockPanel { Margin = new Thickness(18) };
         var top = new StackPanel(); top.Children.Add(_title); top.Children.Add(bar); top.Children.Add(_msg); DockPanel.SetDock(top, Dock.Top); dock.Children.Add(top); dock.Children.Add(_grid);
         Content = dock;
+    }
+    private readonly Button _compensations;
+    private void ShowCompensations()
+    {
+        var f = new DateTimeOffset((_from.SelectedDate ?? DateTime.Today).Date); var t = new DateTimeOffset((_to.SelectedDate ?? DateTime.Today).Date.AddDays(1));
+        _records = Array.Empty<ConsumptionRecord>();   // no batch slip from these rows
+        _table = ReportService.Compensations(_store.Compensations(f.ToUniversalTime(), t.ToUniversalTime()), _store.LoadConsumption(f, t.AddDays(1)));
+        _title.Text = _table.Title; ReportGrid.Fill(_grid, _table); _msg.Text = "";
     }
     private string Plant => _settings.Get("general.plant_name");
     private string Period => $"من {_from.SelectedDate:yyyy-MM-dd} إلى {_to.SelectedDate:yyyy-MM-dd}";
@@ -87,6 +96,7 @@ public sealed class ReportsView : UserControl
             "mtotals" => ReportService.MaterialTotals(_records), _ => ReportService.Production(_records)
         };
         _title.Text = _table.Title; ReportGrid.Fill(_grid, _table);
+        _compensations.Visibility = _store.Compensations(new DateTimeOffset(f).ToUniversalTime(), new DateTimeOffset(t).ToUniversalTime()).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _msg.Text = _records.Count == 0 ? "لا توجد صبّات مسجلة في هذه الفترة. تُسجَّل الصبّة تلقائيًا عند اكتمال خلطاتها بقراءة أوزان الـPLC." : _records.Count + " صبّة (كل صبّة = الطلبية كاملة)" + (_id is "production" or "dispensed" ? " — انقر مرتين على صبّة لعرض إيصالها." : "");
     }
     private void OpenSlip()

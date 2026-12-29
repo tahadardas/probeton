@@ -115,6 +115,22 @@ public static class ReportService
             new[] { "المجموع", r.Sum(Batches).ToString(Inv), N(r.Sum(x => x.VolumeM3), 2), N(r.Sum(x => x.Actual("AGG"))), N(r.Sum(x => x.Actual("CEM"))), N(r.Sum(x => x.Actual("WAT"))), N(r.Sum(x => x.Actual("ADD"))), Dur(r.Sum(Seconds)) });
     }
 
+    /// <summary>Manual compensations. «المؤكد كتابته» is what the PLC gave back after the write; the effect is what the next batch was recorded to weigh.
+    /// <paramref name="batches"/> are the stored per-batch records, not merged pours.</summary>
+    public static ReportTable Compensations(IReadOnlyList<CompensationOp> ops, IReadOnlyList<ConsumptionRecord> batches)
+    {
+        string[] names = { "رمل", "مازار", "فولي", "عدسي" };
+        string State(string s) => s switch { "Verified" => "تأكدت الكتابة", "Unknown" => "نتيجة مجهولة — راجع", "Cancelled" => "لم يُرسل", "Rejected" => "رُفض", "Writing" => "قيد الكتابة", _ => "لم يُرسل بعد" };
+        string Effect(CompensationOp o)
+        {
+            var item = o.OrderId is { } id ? batches.LastOrDefault(b => b.LiveBatchId == id && b.BatchNo == o.BatchNo + 1)?.Items.FirstOrDefault(i => i.Material == "ركام " + o.Material) : null;
+            return item is null ? "—" : N(item.ActualKg) + (item.TargetKg is { } t ? " من " + N(t) : "");
+        }
+        var rows = ops.Select(o => new[] { Dt(o.CreatedUtc), o.OrderId?.ToString(Inv) ?? "—", o.BatchNo.ToString(Inv), o.Material is >= 1 and <= 4 ? names[o.Material - 1] : o.Material.ToString(Inv),
+            N(o.DetectedKg), N(o.RequestedKg), o.AppliedKg is { } a ? N(a) : "—", (o.BatchNo + 1).ToString(Inv), N(o.DetectedKg - (o.AppliedKg ?? 0)), o.Operator, State(o.Status), Effect(o) }).ToList();
+        return new("تعويضات زيادة الحصويات (كغ)", new[] { "التاريخ والوقت", "الطلبية", "خلطة الزيادة", "المادة", "الزيادة المكتشفة", "المطلوب تعويضه", "المؤكد كتابته", "خلطة التعويض", "المتبقي", "المشغل", "الحالة", "وزن المادة المسجل في خلطة التعويض" }, rows);
+    }
+
     public static bool IsComplete(ConsumptionRecord x) => x.Status.StartsWith("COMPLETE", StringComparison.Ordinal);
 
     /// <summary>Poured cubic metres per day / month / year. Only COMPLETE batches count towards m³; incomplete ones are shown separately.</summary>

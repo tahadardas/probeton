@@ -181,6 +181,111 @@ static class AggExcessSim
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var f in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(f); } catch { } }
     }
 
+    /// <summary>The compensation is a record of its own: it blocks a second send after a restart, waits for a real hold (whatever the automatic-hold
+    /// setting) and takes exactly the typed 200 kg of a 500 kg excess.</summary>
+    public static async Task RunDurableAsync(Action<bool, string> check, TagCatalog cat)
+    {
+        var db = Path.Combine(Path.GetTempPath(), "compdur-" + Guid.NewGuid().ToString("N") + ".sqlite");
+        var store = new SqlitePlantStore(db); store.Initialize();
+        var s = new SettingsService(store); s.Set("production.multi_cycle", "true", "sim"); s.Set("plc.gain_agg", "0.25", "sim"); s.Set("safety.agg_excess_hold", "false", "sim");
+        store.AuthorizeController("sim", new string('a', 64), "ref");
+        for (int i = 1; i <= 4; i++) store.SetSiloSelected(i, i == 4);
+        var fake = new FakeHostLinkPlc(); fake.Cio[64] = 0b11;
+        var vm = new MonitorViewModel(cat, store, s, (x, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true };
+        var raised = new List<AggExcessInfo>(); vm.AggExcessRaised += x => raised.Add(x);
+        await vm.ConnectAndVerifyAsync(); await vm.TickAsync();
+        int Word(string n) => cat.Get(n).Address.Word;
+        await vm.StartProductionAsync(new RecipeForm(0, 50, "300", "300", new decimal[] { 1500, 300, 525, 500 }, new decimal[] { 0, 0, 0, 260 }, 215, 1.5m, 0), new ProductionOrder(8m, "", "", "", "", ""));
+        fake.Dm[Word("ANAPER")] = 9; for (int k = 1; k <= 4; k++) fake.Dm[Word($"AG{k}IST")] = (ushort)(k == 1 ? 6000 : 1000);
+        async Task<AggExcessInfo> ExcessCycle(int n)
+        {
+            fake.Dm[577] = 0; fake.Dm[581] = 0; fake.Dm[Word("AGR1PER")] = (ushort)n; fake.Dm[Word("MXPER")] = (ushort)n; fake.Dm[Word("AGR1LCR")] = 0; fake.Dm[Word("AG1DARA")] = 0; fake.Dm[Word("AG1HATA")] = 0;
+            await vm.TickAsync();
+            for (int k = 1; k <= 4; k++) fake.Dm[Word($"AG{k}TOP")] = (ushort)(1000 * n);
+            fake.Dm[Word("AG1DARA")] = 4000; fake.Dm[Word("AGR1LCR")] = 4000; await vm.TickAsync(); await vm.TickAsync();
+            fake.Dm[Word("AGR1LCR")] = 6000; await vm.TickAsync(); await vm.TickAsync(); await vm.TickAsync();
+            return raised[^1];
+        }
+        ushort Hata() => fake.Dm[Word("AG1HATA")];
+        var all = (From: DateTimeOffset.UtcNow.AddHours(-1), To: DateTimeOffset.UtcNow.AddHours(1));
+        var first = await ExcessCycle(1);
+        var running = await vm.CompensateAggAsync(1, 200m, first.Id);
+        check(!running.Ok && Hata() == 0, "Comp durable: with the automatic hold off, nothing is written while the mixer is not held " + running.Detail);
+        fake.Dm[577] = 1; int bit = cat.Get("QAG11AC").Address.Bit, word = cat.Get("QAG11AC").Address.Word; fake.Cio[word] = (ushort)(fake.Cio.GetValueOrDefault(word) | (1 << bit));
+        var loading = await vm.CompensateAggAsync(1, 200m, first.Id);
+        check(!loading.Ok && Hata() == 0, "Comp durable: a loading output still on blocks it " + loading.Detail);
+        fake.Cio[word] = (ushort)(fake.Cio[word] & ~(1 << bit));
+        fake.WriteDelayMs = 300;
+        var pending = vm.CompensateAggAsync(1, 200m, first.Id);
+        var during = await vm.ContinueAfterExcessAsync();
+        var done = await pending; fake.WriteDelayMs = 0;
+        check(during.Contains("قيد التنفيذ"), "Comp durable: continue is refused while the compensation is being written " + during);
+        var op = store.Compensations(all.From, all.To).SingleOrDefault();
+        check(done.Ok && Hata() == 800 && op is { Status: "Verified", RequestedKg: 200, AppliedKg: 200, DetectedKg: 500, Material: 1, BatchNo: 1 },
+            $"Comp durable: 200 kg of a 500 kg excess comes off sand only (6000-800 = 1300 kg next), recorded and verified (HATA {Hata()}, {op?.Status})");
+
+        // as after a restart: a row caught while being written is unknown, and its batch is not compensated again
+        store.InsertCompensation(op! with { OperationId = "crashed", BatchNo = 2, AppliedKg = null, Status = "Writing" });
+        store.InsertCompensation(op with { OperationId = "unsent", BatchNo = 7, AppliedKg = null, Status = "Pending" });
+        store.SettleCompensations();
+        var settled = store.Compensations(all.From, all.To);
+        check(settled.Single(x => x.OperationId == "crashed").Status == "Unknown" && settled.Single(x => x.OperationId == "unsent").Status == "Cancelled", "Comp durable: after a restart, being-written becomes unknown and never-sent is cancelled");
+        var second = await ExcessCycle(2); fake.Dm[577] = 1;
+        var again = await vm.CompensateAggAsync(1, 200m, second.Id);
+        check(!again.Ok && Hata() == 0, "Comp durable: a batch with an unknown compensation is not sent another " + again.Detail);
+        vm.Disconnect();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var f in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(f); } catch { } }
+    }
+
+    /// <summary>A new tare with a new finished weight is read at once, and a real zero is still shown as zero.</summary>
+    public static async Task RunFreshTareAsync(Action<bool, string> check, TagCatalog cat)
+    {
+        var db = Path.Combine(Path.GetTempPath(), "tare-" + Guid.NewGuid().ToString("N") + ".sqlite");
+        var store = new SqlitePlantStore(db); store.Initialize(); var s = new SettingsService(store); s.Set("plc.gain_agg", "1", "sim");
+        store.AuthorizeController("sim", new string('a', 64), "ref");
+        var fake = new FakeHostLinkPlc(); fake.Cio[64] = 0b11; int Word(string n) => cat.Get(n).Address.Word;
+        var vm = new MonitorViewModel(cat, store, s, (x, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true };
+        await vm.ConnectAndVerifyAsync(); await vm.TickAsync();
+        fake.Dm[Word("AGR1LCR")] = 1200; fake.Dm[Word("AG1DARA")] = 200; await vm.FastTickAsync();
+        fake.Frames.Clear(); fake.Dm[Word("AG1OLC")] = 1000; fake.Dm[Word("AG1DARA")] = 1200; await vm.FastTickAsync();
+        int tare = Word("AG1DARA");
+        bool reread = fake.Frames.Any(f => f.Substring(3, 2) == "RD" && int.Parse(f.Substring(5, 4)) <= tare && tare < int.Parse(f.Substring(5, 4)) + int.Parse(f.Substring(9, 4)));
+        check(reread, "Scales: a finished weight makes the tare be read again at once");
+        fake.Dm[Word("AGR1LCR")] = 0; await vm.FastTickAsync();
+        check(vm.Snapshot!.AggregateKg == 0 && vm.StaleScales == "", "Scales: a zero that was read is shown as zero");
+        vm.Disconnect();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var f in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(f); } catch { } }
+    }
+
+    /// <summary>Batch 2 of 3 is refused by the database: the order is produced but not booked until that record is in, once, and the retry
+    /// leaves the checkpoint of a newer run alone.</summary>
+    public static async Task RunUnsavedMiddleAsync(Action<bool, string> check, TagCatalog cat)
+    {
+        var dir = Directory.CreateTempSubdirectory("unsaved-").FullName; var db = Path.Combine(dir, "p.sqlite");
+        var store = new SqlitePlantStore(db); store.Initialize(); var s = new SettingsService(store); s.Set("production.multi_cycle", "true", "sim");
+        store.AuthorizeController("sim", new string('a', 64), "ref");
+        for (int i = 1; i <= 4; i++) store.SetSiloSelected(i, i == 4);
+        void Sql(string text) { using var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = text; q.ExecuteNonQuery(); }
+        string Status() { using var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = "select status||' '||(select count(*) from batch_consumption) from live_batches"; return Convert.ToString(q.ExecuteScalar()) ?? ""; }
+        var fake = new FakeHostLinkPlc(); fake.Cio[64] = 0b11; int Word(string n) => cat.Get(n).Address.Word;
+        var vm = new MonitorViewModel(cat, store, s, (x, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true, Recovery = new Propeton.Infrastructure.Recovery.RecoveryFiles(dir) };
+        await vm.ConnectAndVerifyAsync(); await vm.TickAsync();
+        await vm.StartProductionAsync(new RecipeForm(0, 50, "300", "300", new decimal[] { 710, 300, 525, 500 }, new decimal[] { 0, 0, 0, 260 }, 215, 1.5m, 0), new ProductionOrder(6m, "", "", "", "", ""));
+        fake.Dm[Word("ANAPER")] = 3;
+        for (int n = 1; n <= 3; n++) { fake.Dm[Word("MXPER")] = (ushort)n; fake.Dm[Word("AG1TOP")] = (ushort)(1000 * n); await vm.TickAsync(); }
+        Sql("CREATE TRIGGER refuse2 BEFORE INSERT ON batch_consumption WHEN NEW.batch_no=2 BEGIN SELECT RAISE(ABORT,'sim disk error'); END;");
+        fake.Cio[59] = 0b10001; await vm.TickAsync(); await vm.TickAsync();
+        check(Status() == "COMPLETED_UNSAVED 2" && vm.HasUnsavedConsumption, "Unsaved batch 2 of 3: produced but not reported as booked (" + Status() + ")");
+        var newer = Path.Combine(dir, "recovery_inflight.json"); File.WriteAllText(newer, "newer run");
+        Sql("DROP TRIGGER refuse2;");
+        vm.RestoreRecoveryRetryOnly();
+        check(Status() == "COMPLETED 3" && !vm.HasUnsavedConsumption, "Unsaved batch: saved on retry, then the order is complete (" + Status() + ")");
+        vm.RestoreRecoveryRetryOnly();
+        check(Status() == "COMPLETED 3" && File.Exists(newer), "Unsaved batch: nothing is counted twice and a newer checkpoint stays");
+        vm.Disconnect();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); try { Directory.Delete(dir, true); } catch { }
+    }
+
     /// <summary>A lost link must not print zeros as if the scales were empty: the last read weights stay, marked as not live.</summary>
     public static async Task RunLostLinkAsync(Action<bool, string> check, TagCatalog cat)
     {

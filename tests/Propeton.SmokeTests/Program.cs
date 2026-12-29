@@ -108,7 +108,7 @@ Check(new[]{typeof(LadderSimulatedPlc),typeof(BatchSignalReader)}.SelectMany(t=>
 var f2=Path.Combine(Path.GetTempPath(),"propeton-mig-"+Guid.NewGuid().ToString("N")+".sqlite");
 try {
   var s2=new SqlitePlantStore(f2); var r1=s2.Initialize();
-  Check(s2.SchemaVersion()==SqliteMigrator.LatestVersion && r1.Applied.SequenceEqual(new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18}),"Migrations: fresh database reaches latest version");
+  Check(s2.SchemaVersion()==SqliteMigrator.LatestVersion && r1.Applied.SequenceEqual(new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19}),"Migrations: fresh database reaches latest version");
   var r2=s2.Initialize(); Check(r2.Applied.Count==0,"Migrations: second run applies nothing");
   Check(s2.ImportTagCatalog(cat,"CXT:PI150-04T")==2208 && s2.Count("plc_tags")==2208,"Import: 2208 tags stored");
   s2.ImportTagCatalog(cat,"CXT:PI150-04T"); Check(s2.Count("plc_tags")==2208,"Import: idempotent");
@@ -133,7 +133,7 @@ try {
     using var c1=old.CreateCommand(); c1.CommandText=sr.ReadToEnd()+"; INSERT INTO schema_migrations(version) VALUES(1); INSERT INTO recipes(code,name,aggregates_kg_m3,cement_kg_m3,water_kg_m3,additive_g_m3,is_demo,created_at) VALUES('OLD-1','old',1,1,1,0,0,CURRENT_TIMESTAMP); INSERT INTO production_batches(number,recipe_code,quantity_m3_milli,status,created_at,is_demo) VALUES('SIM-X','SIM-C25',1000,'SIMULATED',CURRENT_TIMESTAMP,1); INSERT INTO batch_phases(batch_id,phase,started_at,source) VALUES(1,'x',CURRENT_TIMESTAMP,'SIM');"; c1.ExecuteNonQuery(); }
   SqliteConnection.ClearAllPools();
   var s3=new SqlitePlantStore(f3); var up=s3.Initialize();
-  Check(up.Applied.SequenceEqual(new[]{2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18}) && up.BackupFile!=null && File.Exists(up.BackupFile),"Migrations: upgrade of existing database takes a backup first");
+  Check(up.Applied.SequenceEqual(new[]{2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19}) && up.BackupFile!=null && File.Exists(up.BackupFile),"Migrations: upgrade of existing database takes a backup first");
   Check(s3.GetRecipes().Any(r=>r.Code=="OLD-1") && !s3.GetRecipes().Any(r=>r.Code=="SIM-C25"),"Migrations: existing data preserved, demo recipe purged");
   if(up.BackupFile!=null) foreach(var x in new[]{up.BackupFile}){try{File.Delete(x);}catch{}}
 } finally { SqliteConnection.ClearAllPools(); foreach(var x in new[]{f3,f3+"-wal",f3+"-shm"}){try{File.Delete(x);}catch{}} }
@@ -151,7 +151,7 @@ INSERT INTO live_batches(id,batches_requested,batches_done) VALUES(1,3,2);
 INSERT INTO batch_consumption(live_batch_id,batch_no,status) VALUES(1,1,'COMPLETE');"; q.ExecuteNonQuery(); }
   SqliteConnection.ClearAllPools(); var s13=new SqlitePlantStore(f13); var m13=s13.Initialize();
   using var check13=new SqliteConnection("Data Source="+f13); check13.Open(); using var q13=check13.CreateCommand(); q13.CommandText="SELECT batches_started||','||batches_done FROM live_batches WHERE id=1";
-  Check(m13.Applied.SequenceEqual(new[]{13,14,15,16,17,18}) && Convert.ToString(q13.ExecuteScalar())=="2,1","Migrations: v13 preserves started=2 and rebuilds completed=1 from durable records");
+  Check(m13.Applied.SequenceEqual(new[]{13,14,15,16,17,18,19}) && Convert.ToString(q13.ExecuteScalar())=="2,1","Migrations: v13 preserves started=2 and rebuilds completed=1 from durable records");
 } finally { SqliteConnection.ClearAllPools(); foreach(var x in new[]{f13,f13+"-wal",f13+"-shm",f13+".pre-v13.bak"}){try{File.Delete(x);}catch{}} }
 
 // ---------- Settings & notifications ----------
@@ -755,6 +755,28 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   var log=File.Exists(SerialDiag.Path)?File.ReadAllText(SerialDiag.Path):"";
   Check(seen is ObjectDisposedException && !log.Contains("OPEN_FAIL") && !log.Contains("PORT_OPENED"), "Port: after disconnect a late read never opens the port again ("+seen?.GetType().Name+")");
   try{ File.Delete(SerialDiag.Path);}catch{} SerialDiag.Path=old;
+}
+{ // compensation report: only what was read back counts as applied
+  var at = DateTimeOffset.UtcNow;
+  var op = new CompensationOp("a","r",5,1,1,500m,200m,200m,0,800,"مشغل",at,at,"Verified");
+  var next = new ConsumptionRecord(0,5,2,at,at,"COMPLETE","R",1m,"","","","","",1,new List<ConsumptionItem>{ new("AGG","ركام 1",1500m,1302m) });
+  var t = ReportService.Compensations(new[]{ op, op with { OperationId="b", AppliedKg=null, Status="Unknown" } }, new[]{ next });
+  Check(t.Rows.Count==2 && t.Rows[0][6]=="200.0" && t.Rows[0][8]=="300.0" && t.Rows[0][11].Contains("1,302") && t.Rows[1][6]=="—" && t.Rows[1][10].Contains("مجهولة"), "Comp report: applied only when verified, remaining excess and next batch weight shown");
+}
+{ // one material at a time: an unread run total, an unread scale, and totals left by an earlier order
+  var t0 = DateTimeOffset.UtcNow;
+  var ctx = new BatchContext(7, 1, "R", 2m, "", "", "", "", "", new decimal[] { 300 }, new decimal[] { 100 }, null, null, 3);
+  Dictionary<string, TagValue> Live(DateTimeOffset at, params (string, int)[] v) => v.ToDictionary(x => x.Item1, x => new TagValue(x.Item1, x.Item2, SignalQuality.Fresh, at));
+  var rec = new ConsumptionRecorder(); var now = t0;
+  foreach (var (kg, i) in new[] { 310, 600, 900 }.Select((v, i) => (v, i + 1)))
+  { now = t0.AddSeconds(20 * i); rec.ObserveRun(BatchState.Running, Live(now, ("AG1TOP", kg), ("AG1OLC", i == 1 ? 310 : i == 2 ? 290 : 300), ("CM1OLC", 100), ("MXPER", i)), now, () => ctx, 1); }
+  var res = rec.ObserveRun(BatchState.Completed, Live(now, ("AG1TOP", 900), ("AG1OLC", 300), ("CM1OLC", 100), ("MXPER", 3)), now, () => ctx, 1);
+  decimal Sum(string g) => res.Sum(r => r.Items.Where(i => i.Group == g).Sum(i => i.ActualKg));
+  Check(Sum("AGG") == 900 && Sum("CEM") == 0, $"Material: per-batch weights add to the run total ({Sum("AGG")}); a never-read total is not filled with the biggest weight times three ({Sum("CEM")})");
+  Check(res.All(r => r.Status == ConsumptionRecorder.Unwatched), "Material: one unread material marks the batches though the others were read");
+  var left = new ConsumptionRecorder(); left.Prime(new Dictionary<string, long> { ["AG1TOP"] = 5000 });
+  left.ObserveRun(BatchState.Running, Live(t0, ("AG1TOP", 5300), ("CM1TOP", 100), ("MXPER", 1)), t0, () => ctx, 1);
+  Check(left.RunTotal("AG1TOP", 5300) == 300 && left.RunTotal("AG1TOP", 5600) == 600, "Material: the running total leaves out what an earlier order left in the PLC");
 }
 { // the program stopped reading during a run and the PLC cleared its totals before it came back (8 minutes, seen in the station's database)
   Dictionary<string, TagValue> Live(int agg, int cem, int wat, int mx, DateTimeOffset at) => new[] { ("AG1TOP", agg), ("CM1TOP", cem), ("SU1TOP", wat), ("MXPER", mx) }.ToDictionary(x => x.Item1, x => new TagValue(x.Item1, x.Item2, SignalQuality.Fresh, at));

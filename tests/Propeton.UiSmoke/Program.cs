@@ -588,6 +588,9 @@ finally { SqliteCleanup(); }
     await AggExcessSim.RunTotalAsync(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunSafetyAsync(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunLostLinkAsync(Check, TagCatalog.LoadEmbedded());
+    await AggExcessSim.RunDurableAsync(Check, TagCatalog.LoadEmbedded());
+    await AggExcessSim.RunFreshTareAsync(Check, TagCatalog.LoadEmbedded());
+    await AggExcessSim.RunUnsavedMiddleAsync(Check, TagCatalog.LoadEmbedded());
     AggExcessSim.CheckExcessSurvivesRestart(Check);
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, keep: false);   // the site's problem
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200);                // the program's fix

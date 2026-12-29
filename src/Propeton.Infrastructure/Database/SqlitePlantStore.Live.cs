@@ -70,6 +70,14 @@ public sealed partial class SqlitePlantStore
         if (q.ExecuteNonQuery() != 1) throw new InvalidOperationException("live batch not found: " + id);
     }
 
+    /// <summary>The last record that could not be saved is in: a fully produced order is now also fully booked.</summary>
+    public void CompleteSavedLiveBatch(int id)
+    {
+        using var c = OpenConnection(); using var q = c.CreateCommand();
+        q.CommandText = "UPDATE live_batches SET status='COMPLETED' WHERE id=$id AND status='COMPLETED_UNSAVED'"; q.Parameters.AddWithValue("$id", id);
+        q.ExecuteNonQuery();
+    }
+
     public void SetLiveBatchesDone(int id, int done)
     {
         using var c = OpenConnection(); using var q = c.CreateCommand();

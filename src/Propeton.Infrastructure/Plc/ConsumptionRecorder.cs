@@ -19,6 +19,9 @@ public sealed class ConsumptionRecorder
     private readonly List<DateTimeOffset> _cycleMarks = new();
     private int _lastMx;
     private DateTimeOffset _seenAt; private bool _blind;   // the weights were not read for a long stretch of this run
+    // the same per material the recipe asks for: one scale may go unread while the others answer
+    private readonly Dictionary<string, DateTimeOffset> _materialSeen = new(); private readonly HashSet<string> _blindMaterials = new();
+    private bool _lost;   // a material of a multi-cycle run whose run total was never read: its split per batch is unknown
     // Run totals as they stood just before START (normally zero: the ladder clears them when a run ends), and which totals have risen since we began reading.
     private readonly Dictionary<string, long> _prime = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _confirmed = new(StringComparer.OrdinalIgnoreCase);
@@ -33,6 +36,14 @@ public sealed class ConsumptionRecorder
     /// <summary>Per-scale word→kg gains; when null the legacy integer divisor is used.</summary>
     public WeightScale? Scale { get; set; }
 
+    /// <summary>What a run total stands at for this run: without what was on it before START, and never less than already counted.</summary>
+    public long RunTotal(string topTag, long current)
+    {
+        if (!_active) return Math.Max(0, current);
+        if (_topNow.TryGetValue(topTag, out var seen) && current < seen && _confirmed.Contains(topTag)) current = seen;
+        long start = _topBase.TryGetValue(topTag, out var b) ? b : _prime.GetValueOrDefault(topTag);
+        return Math.Max(0, current >= start ? current - start : current);
+    }
     /// <summary>Cycles of the run being tracked (1 for a normal batch).</summary>
     public int Cycles => Math.Max(1, _ctx?.Cycles ?? 1);
 
@@ -45,10 +56,12 @@ public sealed class ConsumptionRecorder
         if (!_active && _armed && state is BatchState.Started or BatchState.Running or BatchState.Waiting)
         {
             _active = true; _start = now; _peak.Clear(); _ctx = context(); _redirects.Clear();
-            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear(); OperatorConfirmed = false; _over.Clear(); _blind = false; _seenAt = now;
+            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear(); OperatorConfirmed = false; _over.Clear(); _blind = false; _seenAt = now; _materialSeen.Clear(); _blindMaterials.Clear(); _lost = false;
         }
         if (!_active) return None;
         if (StageMap.AllWeightTags.Concat(StageMap.AllTopTags).Any(n => live.TryGetValue(n, out var seen) && seen.Quality == SignalQuality.Fresh)) { NoteBlind(now); _seenAt = now; }
+        foreach (var m in Required())
+            if (m.Tags.Any(n => live.TryGetValue(n, out var x) && x.Quality == SignalQuality.Fresh)) { NoteUnread(m.Key, now); _materialSeen[m.Key] = now; }
         foreach (var n in StageMap.AllWeightTags)
             if (live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh)
             { int w = (short)(ushort)v.Value; if (!_peak.TryGetValue(n, out var p) || w > p) _peak[n] = w; }
@@ -58,16 +71,32 @@ public sealed class ConsumptionRecorder
     }
 
     public const string Unwatched = "COMPLETE_UNWATCHED";
+
+    /// <summary>Materials the recipe asks for: the words that show them (run totals for several cycles, else finished weights), the planned kg of the
+    /// run and the record items that hold them. The cement silos are one material: a silo change moves it between words.</summary>
+    private IEnumerable<(string Key, string[] Tags, decimal Planned, Func<ConsumptionItem, bool> Item)> Required()
+    {
+        if (_ctx is not { } c) yield break;
+        bool multi = Cycles > 1; var agg = multi ? StageMap.AggTops : StageMap.AggWeights;
+        for (int i = 0; i < agg.Length; i++)
+            if (c.AggTarget is { } a && i < a.Length && a[i] > 0)
+            { var name = "ركام " + (i + 1); yield return ("AGG" + i, new[] { agg[i] }, a[i] * Cycles, x => x.Material == name); }
+        if (c.CemTarget?.Sum() is > 0 and var cem) yield return ("CEM", multi ? StageMap.CemTops : StageMap.CemWeights, cem * Cycles, x => x.Group == "CEM");
+        if (c.WaterTarget is > 0 and var water) yield return ("WAT", multi ? StageMap.WatTops : StageMap.WatWeights, water * Cycles, x => x.Group == "WAT");
+    }
+    private void NoteUnread(string key, DateTimeOffset now) { if (now - _materialSeen.GetValueOrDefault(key, _start) > TimeSpan.FromSeconds(30)) _blindMaterials.Add(key); }
     private void NoteBlind(DateTimeOffset now) { if (now - _seenAt > TimeSpan.FromSeconds(30)) _blind = true; }
 
     /// <summary>A run the PLC finished while the program was not reading, whose weights add up to clearly less than the recipe: the PLC clears
     /// its totals at the end of a run, so what was weighed meanwhile is gone. The batches were made; their weights are not to be believed.</summary>
     private IReadOnlyList<ConsumptionRecord> MarkUnwatched(IReadOnlyList<ConsumptionRecord> recs)
     {
-        if (!_blind || _ctx is not { } c) return recs;
+        if (_ctx is not { } c) return recs;
         decimal planned = ((c.AggTarget?.Sum() ?? 0) + (c.CemTarget?.Sum() ?? 0) + (c.WaterTarget ?? 0)) * Cycles;
         decimal seen = recs.Sum(r => r.Items.Where(i => i.Group is "AGG" or "CEM" or "WAT").Sum(i => i.ActualKg));
-        if (planned <= 0 || seen >= planned * 0.9m) return recs;
+        bool shortRun = _blind && planned > 0 && seen < planned * 0.9m;
+        bool shortMaterial = Required().Any(m => _blindMaterials.Contains(m.Key) && recs.Sum(r => r.Items.Where(m.Item).Sum(i => i.ActualKg)) < m.Planned * 0.9m);
+        if (!shortRun && !shortMaterial && !_lost) return recs;
         return recs.Select(r => r.Status.StartsWith("COMPLETE", StringComparison.Ordinal) && !r.Status.EndsWith("_PANEL", StringComparison.Ordinal) ? r with { Status = Unwatched } : r).ToList();
     }
 
@@ -130,9 +159,9 @@ public sealed class ConsumptionRecorder
 
     /// <summary>Everything needed to go on tracking a run after the program restarts.</summary>
     public sealed record Saved(DateTimeOffset Start, BatchContext? Context, Dictionary<string, int> Peak, Dictionary<string, long> TopNow, Dictionary<string, long> TopBase,
-        Dictionary<string, List<long>> TopDeltas, List<DateTimeOffset> CycleMarks, int LastMx, List<int[]> Redirects, Dictionary<int, decimal>? Over = null);   // Over: null in files written by older versions
+        Dictionary<string, List<long>> TopDeltas, List<DateTimeOffset> CycleMarks, int LastMx, List<int[]> Redirects, Dictionary<int, decimal>? Over = null, List<string>? Blind = null);   // Over: null in files written by older versions
     public Saved? Export() => !_active ? null : new(_start, _ctx, new(_peak), new(_topNow), new(_topBase), _topDeltas.ToDictionary(x => x.Key, x => x.Value.ToList()), _cycleMarks.ToList(), _lastMx,
-        _redirects.Select(x => new[] { x.Silo, x.Raw, x.Cycle }).ToList(), new(_over));
+        _redirects.Select(x => new[] { x.Silo, x.Raw, x.Cycle }).ToList(), new(_over), _blindMaterials.ToList());
     public void Import(Saved s)
     {
         _active = true; _armed = true; _start = s.Start; _ctx = s.Context; _lastMx = s.LastMx;
@@ -144,6 +173,7 @@ public sealed class ConsumptionRecorder
         _confirmed.Clear(); foreach (var k in _topDeltas.Keys) _confirmed.Add(k);
         _redirects.Clear(); _redirects.AddRange(s.Redirects.Select(x => (x[0], x[1], x[2])));
         _over.Clear(); foreach (var p in s.Over ?? new()) _over[p.Key] = p.Value;
+        _materialSeen.Clear(); _blindMaterials.Clear(); _blindMaterials.UnionWith(s.Blind ?? new()); _lost = false;
     }
 
     // «Change silo» during a run: which screw actually delivered the cement. KgBefore = weight in the cement scale when the screw changed.
@@ -195,7 +225,7 @@ public sealed class ConsumptionRecorder
 
     private IReadOnlyList<ConsumptionRecord> Finish(DateTimeOffset now, string status, int divisor)
     {
-        NoteBlind(now);
+        NoteBlind(now); foreach (var m in Required().ToList()) NoteUnread(m.Key, now);
         _active = false;
         var recs = Cycles == 1 ? (Build(now, status, divisor) is { } r ? new[] { r } : None) : BuildCycles(now, status, divisor);
         if (_redirects.Count > 0) recs = recs.Select((x, i) => BookRedirects(x, i)).ToArray();
@@ -241,8 +271,9 @@ public sealed class ConsumptionRecorder
             decimal total = _topNow[topTag] - _topBase[topTag];                                                 // missed/duplicate rise: share the exact total equally
             return KgOf(topTag, total / cycles);
         }
-        // run totals were never readable: fall back to the biggest single weight seen (approximation, only for a finished run)
-        return complete && _peak.TryGetValue(outTag, out var p) ? KgOf(outTag, p) : (i == 0 && _peak.TryGetValue(outTag, out var p0) ? KgOf(outTag, p0) : 0);
+        // The run total was never read. The biggest single weight seen is one batch's, not every batch's: a finished run books nothing and says so.
+        if (complete) { if (_peak.GetValueOrDefault(outTag) > 0) _lost = true; return 0; }
+        return i == 0 && _peak.TryGetValue(outTag, out var p) ? KgOf(outTag, p) : 0;
     }
 
     /// <summary>A single rise of a run total that holds more than one and a half batches means the program did not watch every weighing:
