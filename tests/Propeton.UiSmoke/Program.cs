@@ -589,6 +589,8 @@ finally { SqliteCleanup(); }
     await AggExcessSim.RunSafetyAsync(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunLostLinkAsync(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunDurableAsync(Check, TagCatalog.LoadEmbedded());
+    await AggExcessSim.RunResumeAsync(Check, TagCatalog.LoadEmbedded());
+    await AggExcessSim.RunTuneAsync(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunFreshTareAsync(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunUnsavedMiddleAsync(Check, TagCatalog.LoadEmbedded());
     AggExcessSim.CheckExcessSurvivesRestart(Check);

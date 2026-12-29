@@ -218,6 +218,8 @@ static class AggExcessSim
         fake.WriteDelayMs = 300;
         var pending = vm.CompensateAggAsync(1, 200m, first.Id);
         var during = await vm.ContinueAfterExcessAsync();
+        var space = await vm.ResumeAsync();   // the space bar, the resume button and the resume window all come here
+        check(space.Contains("قيد التنفيذ") && fake.Frames.All(f => !(f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0581")), "Resume: no other way releases the hold while the write is going on " + space);
         var done = await pending; fake.WriteDelayMs = 0;
         check(during.Contains("قيد التنفيذ"), "Comp durable: continue is refused while the compensation is being written " + during);
         var op = store.Compensations(all.From, all.To).SingleOrDefault();
@@ -225,8 +227,8 @@ static class AggExcessSim
             $"Comp durable: 200 kg of a 500 kg excess comes off sand only (6000-800 = 1300 kg next), recorded and verified (HATA {Hata()}, {op?.Status})");
 
         // as after a restart: a row caught while being written is unknown, and its batch is not compensated again
-        store.InsertCompensation(op! with { OperationId = "crashed", BatchNo = 2, AppliedKg = null, Status = "Writing" });
-        store.InsertCompensation(op with { OperationId = "unsent", BatchNo = 7, AppliedKg = null, Status = "Pending" });
+        store.InsertCompensation(op! with { OperationId = "crashed", BatchNo = 2, Cycle = 2, AppliedKg = null, Status = "Writing" });
+        store.InsertCompensation(op with { OperationId = "unsent", BatchNo = 7, Cycle = 7, AppliedKg = null, Status = "Pending" });
         store.SettleCompensations();
         var settled = store.Compensations(all.From, all.To);
         check(settled.Single(x => x.OperationId == "crashed").Status == "Unknown" && settled.Single(x => x.OperationId == "unsent").Status == "Cancelled", "Comp durable: after a restart, being-written becomes unknown and never-sent is cancelled");
@@ -284,6 +286,81 @@ static class AggExcessSim
         check(Status() == "COMPLETED 3" && File.Exists(newer), "Unsaved batch: nothing is counted twice and a newer checkpoint stays");
         vm.Disconnect();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); try { Directory.Delete(dir, true); } catch { }
+    }
+
+    /// <summary>The ways back to work: none releases during a write, after an unknown result the first request only warns, and only a reading taken
+    /// after the request says the hold is gone. Also identity: a day-old row of this run blocks, another run's does not.</summary>
+    public static async Task RunResumeAsync(Action<bool, string> check, TagCatalog cat)
+    {
+        var db = Path.Combine(Path.GetTempPath(), "resume-" + Guid.NewGuid().ToString("N") + ".sqlite");
+        var store = new SqlitePlantStore(db); store.Initialize(); var s = new SettingsService(store);
+        store.AuthorizeController("sim", new string('a', 64), "ref");
+        var fake = new FakeHostLinkPlc(); fake.Cio[64] = 0b11; int Word(string n) => cat.Get(n).Address.Word;
+        var vm = new MonitorViewModel(cat, store, s, (x, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true };
+        await vm.ConnectAndVerifyAsync(); await vm.TickAsync();
+        fake.Cio[59] = 0b0110; fake.Dm[577] = 1; await vm.TickAsync();
+        int Releases() => fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0581");
+        fake.Cio[59] = 0b1110;   // the PLC keeps its wait bit
+        var stuck = await vm.ResumeAsync();
+        check(stuck.Contains("ما زال") && vm.IsHeld && Releases() == 1, "Resume: a release the PLC does not show is not reported as done, nor re-sent " + stuck);
+        fake.Cio[59] = 0b0110; fake.Dm[577] = 0; var free = await vm.ResumeAsync();
+        check(!vm.IsHeld && free.Contains("عاد"), "Resume: confirmed by a reading after the request " + free);
+
+        fake.Cio[59] = 0b1110; fake.Dm[577] = 1; await vm.TickAsync();   // somebody else's hold
+        int sent = Releases(); var other = await vm.ContinueAfterExcessAsync();
+        check(Releases() == sent && other.Contains("بأمر آخر"), "Resume: the excess window does not release a hold it did not ask for " + other);
+        fake.Cio[59] = 0b0110; fake.Dm[577] = 0; await vm.TickAsync();
+
+        var at = DateTimeOffset.UtcNow.AddHours(-24);
+        CompensationOp Op(string id, string run, int? order) => new(id, run, order, 1, 1, 500, 200, null, 0, 800, "x", at, at, "Unknown", 1);
+        check(store.TryReserveCompensation(Op("a", "run-A", null)) && !store.TryReserveCompensation(Op("b", "run-A", null) with { Material = 2, CreatedUtc = DateTimeOffset.UtcNow }),
+            "Identity: a day later the same run and cycle is refused, also from the panel and for another material");
+        check(store.TryReserveCompensation(Op("c", "run-B", null)), "Identity: another run with the same batch number is allowed");
+        store.SetCompensationStatus("c", "Cancelled");
+        check(store.TryReserveCompensation(Op("d", "run-B", null)), "Identity: one that was certainly not sent may be tried again");
+        var both = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(() => store.TryReserveCompensation(Op("p" + i, "run-C", 7)))));
+        check(both.Count(x => x) == 1, "Identity: of several at once exactly one reserves");
+        vm.Disconnect();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var f in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(f); } catch { } }
+    }
+
+    /// <summary>Fine-weigh tuning learns from confirmed weights only, and not from a batch a compensation shortened.</summary>
+    public static async Task RunTuneAsync(Action<bool, string> check, TagCatalog cat)
+    {
+        async Task<(int Before, int After, string Status)> Run(bool multi, bool compensated)
+        {
+            var db = Path.Combine(Path.GetTempPath(), "tune-" + Guid.NewGuid().ToString("N") + ".sqlite");
+            var store = new SqlitePlantStore(db); store.Initialize(); var s = new SettingsService(store);
+            s.Set("weighing.auto_fine_tune", "true", "sim"); if (multi) s.Set("production.multi_cycle", "true", "sim");
+            store.AuthorizeController("sim", new string('a', 64), "ref");
+            for (int i = 1; i <= 4; i++) store.SetSiloSelected(i, i == 4);
+            var fake = new FakeHostLinkPlc(); fake.Cio[64] = 0b11; int Word(string n) => cat.Get(n).Address.Word;
+            var vm = new MonitorViewModel(cat, store, s, (x, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true };
+            await vm.ConnectAndVerifyAsync(); await vm.TickAsync();
+            int before = s.GetInt("recipe.fine_kg.ag1");
+            await vm.StartProductionAsync(new RecipeForm(0, 50, "300", "300", new decimal[] { 710, 0, 0, 0 }, new decimal[] { 0, 0, 0, 260 }, 215, 0m, 0), new ProductionOrder(multi ? 6m : 2m, "", "", "", "", ""));
+            fake.Dm[Word("ANAPER")] = (ushort)(multi ? 3 : 1);
+            if (compensated)
+            {
+                using var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = "select id from live_batches"; int id = Convert.ToInt32(q.ExecuteScalar());
+                store.InsertCompensation(new CompensationOp("t", "r", id, 0, 1, 500, 200, 200, 0, 800, "x", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "Verified", 1));
+            }
+            await vm.TickAsync();
+            // one batch well over its sand target; several batches reported by a single jump of the run totals (their split is a guess)
+            fake.Dm[Word("AG1OLC")] = 5400; fake.Dm[Word("AG1TOP")] = 16200; fake.Dm[Word("CM4TOP")] = 4000; fake.Dm[Word("SU1TOP")] = 4000;
+            await vm.TickAsync(); fake.Cio[59] = 0b10001; await vm.TickAsync(); await vm.TickAsync();
+            var status = string.Join(",", store.LoadConsumption(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1)).Select(r => r.Status).Distinct());
+            int after = s.GetInt("recipe.fine_kg.ag1");
+            vm.Disconnect();
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var f in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(f); } catch { } }
+            return (before, after, status);
+        }
+        var sure = await Run(false, false);
+        check(sure.Status == "COMPLETE" && sure.After != sure.Before, $"Tuning: a confirmed batch is learnt from ({sure.Before} -> {sure.After}, {sure.Status})");
+        var guess = await Run(true, false);
+        check(guess.Status != "COMPLETE" && guess.After == guess.Before, $"Tuning: estimated weights change nothing ({guess.Before} -> {guess.After}, {guess.Status})");
+        var cut = await Run(false, true);
+        check(cut.Status == "COMPLETE" && cut.After == cut.Before, $"Tuning: a batch shortened by a compensation teaches nothing ({cut.Before} -> {cut.After})");
     }
 
     /// <summary>A lost link must not print zeros as if the scales were empty: the last read weights stay, marked as not live.</summary>

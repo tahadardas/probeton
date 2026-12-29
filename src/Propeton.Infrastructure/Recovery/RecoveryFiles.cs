@@ -25,7 +25,14 @@ public sealed class RecoveryFiles
     public ConsumptionRecord? Load(string path)
     {
         try { return File.Exists(path) ? JsonSerializer.Deserialize<ConsumptionRecord>(File.ReadAllText(path)) : null; }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
+        catch (JsonException) { KeepDamaged(path); return null; }   // moved aside: the next save must not write over it
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+    /// <summary>A file that cannot be read is set aside under a name of its own, for review.</summary>
+    public void KeepDamaged(string path)
+    {
+        try { if (File.Exists(path)) File.Move(path, $"{path}.damaged-{DateTime.UtcNow:yyyyMMddHHmmssfff}"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
     /// <summary>Records the database refused: kept one file each until they are saved.</summary>
     public string UnsavedPath(ConsumptionRecord r) => Path.Combine(_dir, $"unsaved_{r.StartedUtc.UtcTicks}_{r.LiveBatchId ?? 0}_{r.BatchNo}.json");

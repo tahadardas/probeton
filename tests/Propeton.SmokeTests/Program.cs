@@ -108,7 +108,7 @@ Check(new[]{typeof(LadderSimulatedPlc),typeof(BatchSignalReader)}.SelectMany(t=>
 var f2=Path.Combine(Path.GetTempPath(),"propeton-mig-"+Guid.NewGuid().ToString("N")+".sqlite");
 try {
   var s2=new SqlitePlantStore(f2); var r1=s2.Initialize();
-  Check(s2.SchemaVersion()==SqliteMigrator.LatestVersion && r1.Applied.SequenceEqual(new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19}),"Migrations: fresh database reaches latest version");
+  Check(s2.SchemaVersion()==SqliteMigrator.LatestVersion && r1.Applied.SequenceEqual(new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20}),"Migrations: fresh database reaches latest version");
   var r2=s2.Initialize(); Check(r2.Applied.Count==0,"Migrations: second run applies nothing");
   Check(s2.ImportTagCatalog(cat,"CXT:PI150-04T")==2208 && s2.Count("plc_tags")==2208,"Import: 2208 tags stored");
   s2.ImportTagCatalog(cat,"CXT:PI150-04T"); Check(s2.Count("plc_tags")==2208,"Import: idempotent");
@@ -133,7 +133,7 @@ try {
     using var c1=old.CreateCommand(); c1.CommandText=sr.ReadToEnd()+"; INSERT INTO schema_migrations(version) VALUES(1); INSERT INTO recipes(code,name,aggregates_kg_m3,cement_kg_m3,water_kg_m3,additive_g_m3,is_demo,created_at) VALUES('OLD-1','old',1,1,1,0,0,CURRENT_TIMESTAMP); INSERT INTO production_batches(number,recipe_code,quantity_m3_milli,status,created_at,is_demo) VALUES('SIM-X','SIM-C25',1000,'SIMULATED',CURRENT_TIMESTAMP,1); INSERT INTO batch_phases(batch_id,phase,started_at,source) VALUES(1,'x',CURRENT_TIMESTAMP,'SIM');"; c1.ExecuteNonQuery(); }
   SqliteConnection.ClearAllPools();
   var s3=new SqlitePlantStore(f3); var up=s3.Initialize();
-  Check(up.Applied.SequenceEqual(new[]{2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19}) && up.BackupFile!=null && File.Exists(up.BackupFile),"Migrations: upgrade of existing database takes a backup first");
+  Check(up.Applied.SequenceEqual(new[]{2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20}) && up.BackupFile!=null && File.Exists(up.BackupFile),"Migrations: upgrade of existing database takes a backup first");
   Check(s3.GetRecipes().Any(r=>r.Code=="OLD-1") && !s3.GetRecipes().Any(r=>r.Code=="SIM-C25"),"Migrations: existing data preserved, demo recipe purged");
   if(up.BackupFile!=null) foreach(var x in new[]{up.BackupFile}){try{File.Delete(x);}catch{}}
 } finally { SqliteConnection.ClearAllPools(); foreach(var x in new[]{f3,f3+"-wal",f3+"-shm"}){try{File.Delete(x);}catch{}} }
@@ -151,7 +151,7 @@ INSERT INTO live_batches(id,batches_requested,batches_done) VALUES(1,3,2);
 INSERT INTO batch_consumption(live_batch_id,batch_no,status) VALUES(1,1,'COMPLETE');"; q.ExecuteNonQuery(); }
   SqliteConnection.ClearAllPools(); var s13=new SqlitePlantStore(f13); var m13=s13.Initialize();
   using var check13=new SqliteConnection("Data Source="+f13); check13.Open(); using var q13=check13.CreateCommand(); q13.CommandText="SELECT batches_started||','||batches_done FROM live_batches WHERE id=1";
-  Check(m13.Applied.SequenceEqual(new[]{13,14,15,16,17,18,19}) && Convert.ToString(q13.ExecuteScalar())=="2,1","Migrations: v13 preserves started=2 and rebuilds completed=1 from durable records");
+  Check(m13.Applied.SequenceEqual(new[]{13,14,15,16,17,18,19,20}) && Convert.ToString(q13.ExecuteScalar())=="2,1","Migrations: v13 preserves started=2 and rebuilds completed=1 from durable records");
 } finally { SqliteConnection.ClearAllPools(); foreach(var x in new[]{f13,f13+"-wal",f13+"-shm",f13+".pre-v13.bak"}){try{File.Delete(x);}catch{}} }
 
 // ---------- Settings & notifications ----------
@@ -761,7 +761,7 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   var op = new CompensationOp("a","r",5,1,1,500m,200m,200m,0,800,"مشغل",at,at,"Verified");
   var next = new ConsumptionRecord(0,5,2,at,at,"COMPLETE","R",1m,"","","","","",1,new List<ConsumptionItem>{ new("AGG","ركام 1",1500m,1302m) });
   var t = ReportService.Compensations(new[]{ op, op with { OperationId="b", AppliedKg=null, Status="Unknown" } }, new[]{ next });
-  Check(t.Rows.Count==2 && t.Rows[0][6]=="200.0" && t.Rows[0][8]=="300.0" && t.Rows[0][11].Contains("1,302") && t.Rows[1][6]=="—" && t.Rows[1][10].Contains("مجهولة"), "Comp report: applied only when verified, remaining excess and next batch weight shown");
+  Check(t.Rows.Count==2 && t.Rows[0][6]=="200.0" && t.Rows[0][8]=="300.0" && t.Rows[0][11].Contains("1,302") && t.Rows[1][6]=="—" && t.Rows[1][8]=="غير مؤكد" && t.Rows[1][10].Contains("مجهولة") && t.Rows[0][12]=="مكتملة", "Comp report: applied only when verified, remaining excess and next batch weight shown");
 }
 { // one material at a time: an unread run total, an unread scale, and totals left by an earlier order
   var t0 = DateTimeOffset.UtcNow;
@@ -777,6 +777,66 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   var left = new ConsumptionRecorder(); left.Prime(new Dictionary<string, long> { ["AG1TOP"] = 5000 });
   left.ObserveRun(BatchState.Running, Live(t0, ("AG1TOP", 5300), ("CM1TOP", 100), ("MXPER", 1)), t0, () => ctx, 1);
   Check(left.RunTotal("AG1TOP", 5300) == 300 && left.RunTotal("AG1TOP", 5600) == 600, "Material: the running total leaves out what an earlier order left in the PLC");
+}
+{ // the record and the order change together or not at all
+  var db = Path.Combine(Path.GetTempPath(), "atomic-" + Guid.NewGuid().ToString("N") + ".sqlite"); var st = new SqlitePlantStore(db); st.Initialize();
+  int id = st.CreateLiveBatch(new RecipeForm(0, 1, "R", "R", new decimal[] { 1, 0, 0, 0 }, new decimal[] { 1, 0, 0, 0 }, 1, 0, 0), 2, "e"); st.SetLiveBatchesStarted(id, 2);
+  void Sql(string x) { using var c = new SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = x; q.ExecuteNonQuery(); }
+  string State() { using var c = new SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = "select status||' '||batches_done||' '||(select count(*) from batch_consumption) from live_batches"; return Convert.ToString(q.ExecuteScalar()) ?? ""; }
+  var at = DateTimeOffset.UtcNow; ConsumptionRecord R(int n) => new(0, id, n, at.AddMinutes(n), at.AddMinutes(n + 1), "COMPLETE", "R", 1m, "", "", "", "", "", 1, new List<ConsumptionItem> { new("AGG", "ركام 1", 1m, 1m) });
+  Sql("CREATE TRIGGER nope BEFORE UPDATE ON live_batches BEGIN SELECT RAISE(ABORT,'disk full'); END;");
+  bool threw = false; try { st.SaveBatch(R(1), out _); } catch (SqliteException) { threw = true; }
+  Check(threw && State().EndsWith(" 0 0"), "Atomic: when the order cannot be updated the record is not kept either (" + State() + ")");
+  Sql("DROP TRIGGER nope;");
+  st.SaveBatch(R(2), out var first); var afterSecond = State();
+  st.SaveBatch(R(2), out var again);
+  Check(first && !again && afterSecond == "COMPLETED_UNSAVED 2 1" && State() == afterSecond, "Atomic: last batch without the one before is not booked, and a retry counts nothing twice (" + State() + ")");
+  st.SaveBatch(R(1), out _);
+  Check(State() == "COMPLETED 2 2", "Atomic: the missing record completes the order, from the database alone (" + State() + ")");
+  st.UpdateLiveBatch(id, "OPERATOR_CANCELLED", null, null, null); st.SaveBatch(R(3), out _);
+  Check(State().StartsWith("OPERATOR_CANCELLED"), "Atomic: a late record does not reopen a cancelled order (" + State() + ")");
+  SqliteConnection.ClearAllPools(); foreach (var z in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(z); } catch { } }
+}
+{ // the operator's limit: 149 kg is left to the PLC, 150 and 151 ask (0.25 kg per unit)
+  foreach (var kg in new[] { 5, 20, 50, 125, 149, 150, 151 })
+  {
+    var w = new AggExcessWatch(); var zero = new long[] { 0 }; var done = new long[] { 4000 }; int[] target = { 4000 }, hata = { 0 };
+    w.Observe(1, zero, target, 4000, 4000, false, 600, hata); w.Observe(1, zero, target, 4000, 4000, false, 600, hata);
+    AggExcess? got = null; for (int i = 0; i < 3; i++) got ??= w.Observe(1, done, target, 8000, 8000 + kg * 4, false, 600, hata);
+    Check((got is not null) == (kg >= 150), $"Excess limit: {kg} kg " + (kg >= 150 ? "asks" : "is left to the PLC"));
+  }
+}
+{ // additives and the silo in use are watched by their own words; a restart keeps what was not watched
+  var t0 = DateTimeOffset.UtcNow;
+  Dictionary<string, TagValue> Live(DateTimeOffset at, params (string, int)[] v) => v.ToDictionary(x => x.Item1, x => new TagValue(x.Item1, x.Item2, SignalQuality.Fresh, at));
+  IReadOnlyList<ConsumptionRecord> Run(decimal? additive, decimal[] cement)
+  {
+    var ctx = new BatchContext(7, 1, "R", 1m, "", "", "", "", "", new decimal[] { 300 }, cement, null, additive, 1);
+    var first = new ConsumptionRecorder(); first.ObserveRun(BatchState.Running, Live(t0, ("AG1OLC", 300), ("CM1OLC", 0)), t0, () => ctx, 1);
+    var second = new ConsumptionRecorder(); second.Import(System.Text.Json.JsonSerializer.Deserialize<ConsumptionRecorder.Saved>(System.Text.Json.JsonSerializer.Serialize(first.Export()))!);
+    var at = t0.AddMinutes(5);   // closed for five minutes
+    return second.ObserveRun(BatchState.Completed, Live(at, ("AG1OLC", 300), ("CM1OLC", 0)), at, () => ctx, 1);
+  }
+  Check(Run(2m, Array.Empty<decimal>()).Single().Status == ConsumptionRecorder.Unwatched, "Watch: an additive the recipe asks for and nobody read marks the batch");
+  Check(Run(null, Array.Empty<decimal>()).Single().Status == "COMPLETE", "Watch: no additive in the recipe, no warning");
+  Check(Run(null, new decimal[] { 0, 100 }).Single().Status == ConsumptionRecorder.Unwatched, "Watch: silo 1 answering says nothing about silo 2 in use, across a restart too");
+}
+{ // a 0.10.52 database (compensations without a cycle) upgrades with every row kept, conflicting ones included
+  var db = Path.Combine(Path.GetTempPath(), "v19-" + Guid.NewGuid().ToString("N") + ".sqlite"); var st = new SqlitePlantStore(db); st.Initialize();
+  using (var c = new SqliteConnection("Data Source=" + db))
+  {
+    c.Open(); using var q = c.CreateCommand();
+    q.CommandText = @"DROP INDEX ux_compensation_event; ALTER TABLE compensation_operations DROP COLUMN cycle; DELETE FROM schema_migrations WHERE version=20;
+      INSERT INTO compensation_operations VALUES('x','r',3,2,1,500,200,200,0,800,'o','2026-12-01T00:00:00+00:00','2026-12-01T00:00:00+00:00','Verified');
+      INSERT INTO compensation_operations VALUES('y','r',3,2,1,500,200,NULL,0,800,'o','2026-12-01T00:00:00+00:00','2026-12-01T00:00:00+00:00','Unknown');";
+    q.ExecuteNonQuery();
+  }
+  SqliteConnection.ClearAllPools(); var up = new SqlitePlantStore(db); var m19 = up.Initialize();
+  var kept = up.Compensations(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+  var at = DateTimeOffset.UtcNow;
+  Check(m19.Applied.SequenceEqual(new[] { 20 }) && m19.BackupFile is not null && File.Exists(m19.BackupFile) && kept.Count == 2, "Migration 20: backup first, both old rows kept");
+  Check(!up.TryReserveCompensation(new CompensationOp("z", "new-run", 3, 2, 1, 500, 200, null, 0, 800, "o", at, at, "Pending", 1)), "Migration 20: a batch compensated by the old version is still refused");
+  SqliteConnection.ClearAllPools(); foreach (var z in new[] { db, db + "-wal", db + "-shm", m19.BackupFile ?? db }) { try { File.Delete(z); } catch { } }
 }
 { // the program stopped reading during a run and the PLC cleared its totals before it came back (8 minutes, seen in the station's database)
   Dictionary<string, TagValue> Live(int agg, int cem, int wat, int mx, DateTimeOffset at) => new[] { ("AG1TOP", agg), ("CM1TOP", cem), ("SU1TOP", wat), ("MXPER", mx) }.ToDictionary(x => x.Item1, x => new TagValue(x.Item1, x.Item2, SignalQuality.Fresh, at));

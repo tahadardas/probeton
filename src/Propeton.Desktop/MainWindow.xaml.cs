@@ -488,7 +488,7 @@ public partial class MainWindow : Window
             deciding = on;
             bool sent = _monitor?.ExcessCompensationSent == true;
             close.IsEnabled = !on; buttons.IsEnabled = !on && !sent; quantity.IsEnabled = !on && !sent;
-            if (sent && x.Holding) close.Content = "أكمل";
+            if (sent && x.Holding) close.Content = "راجعتُ — أكمل";
         }
         if (x.Holding) _ = WarnIfNotHeldAsync();
         async Task WarnIfNotHeldAsync()

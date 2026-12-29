@@ -298,7 +298,8 @@ public partial class ProductionView : UserControl
         int d = c.Decimals;
         decimal agg = p.AggregateKg, cem = p.CementKg, wat = p.WaterKg, add = p.AdditiveGrams / 1000m;
         // No live link => show a dash, never a misleading 0.
-        BigAgg.Text = p.Connected ? F(agg, d) : "—"; BigCem.Text = p.Connected ? F(cem, d) : "—"; BigWat.Text = p.Connected ? F(wat, d) : "—"; BigAdd.Text = p.Connected ? F(add, 1) : "—";
+        bool Has(int k) => p.Connected && (p.Unavailable & (1 << k)) == 0;
+        BigAgg.Text = Has(0) ? F(agg, d) : "—"; BigCem.Text = Has(1) ? F(cem, d) : "—"; BigWat.Text = Has(2) ? F(wat, d) : "—"; BigAdd.Text = Has(3) ? F(add, 1) : "—";
         decimal Req(params int[] ix) => t is null ? 0 : ix.Sum(i => t.Rows[i].Required);
         Cue(0, BigAgg, agg, p.Connected, Req(0, 1, 2, 3)); Cue(1, BigCem, cem, p.Connected, Req(4, 5, 6, 7)); Cue(2, BigWat, wat, p.Connected, Req(8)); Cue(3, BigAdd, add, p.Connected, Req(9));
         if (t is not null)
@@ -312,7 +313,7 @@ public partial class ProductionView : UserControl
             {
                 var r = t.Rows[i]; bool hide = i is >= 4 and <= 7 && i - 4 >= c.SiloCount;
                 if (hide) { ClearRow(i); _total[i].Text = _unit[i].Text = ""; continue; }
-                Set(i, r.Required, r.Measured, d); if (t.BatchRequired == 0) _rows[i].Diff.Text = ""; _total[i].Text = F(r.Total, i == 9 ? Math.Max(d, 1) : d); _unit[i].Text = F(r.PerUnit, i == 9 ? 1 : 0);
+                Set(i, r.Required, r.Measured, d); if (t.Unavailable.Contains(r.Key)) { _rows[i].Meas.Text = "—"; _rows[i].Diff.Text = ""; } if (t.BatchRequired == 0) _rows[i].Diff.Text = ""; _total[i].Text = F(r.Total, i == 9 ? Math.Max(d, 1) : d); _unit[i].Text = F(r.PerUnit, i == 9 ? 1 : 0);
             }
             TotReq.Text = F(t.BatchRequired, d); _totBatch.Text = F(t.BatchMeasured, d); TotMeas.Text = F(t.TotalMeasured, d); TotDiff.Text = t.BatchRequired > 0 ? F(t.BatchDiff, d) : "";
             UpdateComp(t.Comp); UpdateTimes(t);

@@ -44,18 +44,32 @@ public sealed partial class MonitorViewModel
     {
         if (_compensating) return "التعويض قيد التنفيذ؛ انتظر نتيجته قبل المتابعة.";
         await ExcessHold;
-        if (!_excessHeld) return "";
-        var result = await ResumeAsync();
-        if (_connected && !_held) { _excessHeld = false; ExcessHoldState = HoldState.None; }
-        return result;
+        if (!_excessHeld) return _held ? "المجبل في وضع الانتظار بأمر آخر؛ استعمل زر المتابعة عندما تريد." : "";
+        return await ResumeAsync();
     }
 
     private IEnumerable<string> ExcessTags() => _sm.State != BatchState.Idle && _settings.GetInt(ExcessKey) > 0 ? ExcessReadTags : Array.Empty<string>();
 
     private int _excessLastCycle; private int[] _excessTargets = new int[4];
 
+    /// <summary>Identity of the PLC run going on: made once, kept on disk until the PLC is seen finished or idle, or the program starts another run,
+    /// so a restart in the middle of a run finds the same one.</summary>
+    private string? _runId;
+    private string? RunIdPath => Recovery is null ? null : Path.Combine(Path.GetDirectoryName(Recovery.RunStatePath)!, "run_id.txt");
+    private string RunId()
+    {
+        if (_runId is not null) return _runId;
+        if (RunIdPath is { } p && Recovery!.ReadText(p) is { Length: > 0 } kept) return _runId = kept.Trim();
+        _runId = Guid.NewGuid().ToString("N");
+        if (RunIdPath is { } path) try { Recovery!.WriteText(path, _runId); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ApplicationFailureLog.Write("RUN_ID", ex); }
+        return _runId;
+    }
+    private void ForgetRunId() { _runId = null; if (RunIdPath is { } p) Recovery!.Delete(p); }
+
     private void ObserveExcess(IReadOnlyDictionary<string, TagValue> live)
     {
+        if (_connected && _sm.State is BatchState.Idle or BatchState.Completed) ForgetRunId();   // the run is over
         if (!_connected || _sm.State == BatchState.Idle) { _excess.Reset(); _excessCycle = 0; _excessId++; return; }
         if (!ExcessReadTags.All(t => live.TryGetValue(t, out var v) && v.Quality == SignalQuality.Fresh)) return;
         int V(string t) => (short)(ushort)live[t].Value;
@@ -97,6 +111,7 @@ public sealed partial class MonitorViewModel
     public async Task<(bool Ok, string Detail)> CompensateAggAsync(int material, decimal? kg = null, int? id = null)
     {
         if (_compensating) return (false, "طلب تعويض قيد التنفيذ؛ لم يُرسل طلب ثانٍ.");
+        if (_releasing) return (false, "طلب المتابعة قيد التنفيذ؛ لم يُرسل تعويض.");
         _compensating = true;
         try { return await CompensateOnceAsync(material, kg, id); }
         finally { _compensating = false; }
@@ -132,12 +147,11 @@ public sealed partial class MonitorViewModel
             int? order = PanelRun ? null : Order?.RowId;
             int batch = (order is null ? 1 : Order!.CurrentNo) + over.Cycle - 1;
             var at = DateTimeOffset.UtcNow;
-            // also after a restart: a batch is compensated once, whatever became of that write
-            if (_store.Compensations(at.AddHours(-2), at.AddMinutes(5)).Any(x => x.OrderId == order && x.BatchNo == batch && x.Status is "Pending" or "Writing" or "Verified" or "Unknown"))
-                return (false, "سبق إرسال تعويض لهذه الخلطة (راجع تقرير التعويضات)؛ لم يُرسل شيء.");
             operation = Guid.NewGuid().ToString("N");
-            _store.InsertCompensation(new CompensationOp(operation, _recorder.StartedAt?.UtcTicks.ToString() ?? "", order, batch, material, ExcessKg(over.Raw), kg ?? ExcessKg(over.Raw), null,
-                hata, value, LoginName ?? "", at, at, "Pending"));   // on disk before the PLC: a power cut leaves a trace
+            // on disk before the PLC, and one per run and cycle whatever the time passed or the restarts in between
+            if (!_store.TryReserveCompensation(new CompensationOp(operation, RunId(), order, batch, material, ExcessKg(over.Raw), kg ?? ExcessKg(over.Raw), null,
+                hata, value, LoginName ?? "", at, at, "Pending", over.Cycle)))
+            { operation = ""; return (false, "سبق إرسال تعويض لهذه الزيادة (راجع تقرير التعويضات)؛ لم يُرسل شيء."); }
             _store.RecordConnectionEvent("AGG_COMP_PENDING", Event("سيُرسل"));
             // the awaits above took time: the alarm, the run, the weighing and the link must still be the same ones
             if (!_connected || _sm.State == BatchState.Idle || (id is { } w2 && w2 != _excessId) || _excess.Current is not { } still || still.Cycle != over.Cycle
@@ -165,6 +179,7 @@ public sealed partial class MonitorViewModel
 
         (bool, string) Unknown()
         {
+            _reviewNeeded = true;
             try { _store.SetCompensationStatus(operation, "Unknown"); _store.RecordConnectionEvent("AGG_COMP_UNKNOWN", Event("نتيجة مجهولة")); }
             catch (Exception ex) { ApplicationFailureLog.Write("COMPENSATION", ex); }
             return (false, "⚠ نتيجة التعويض مجهولة: أُرسل ولم يتأكد. لن يعيد البرنامج إرساله. راقب وزن المادة في الخلطة التالية.");

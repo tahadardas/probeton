@@ -81,7 +81,14 @@ public sealed class ConsumptionRecorder
         for (int i = 0; i < agg.Length; i++)
             if (c.AggTarget is { } a && i < a.Length && a[i] > 0)
             { var name = "ركام " + (i + 1); yield return ("AGG" + i, new[] { agg[i] }, a[i] * Cycles, x => x.Material == name); }
-        if (c.CemTarget?.Sum() is > 0 and var cem) yield return ("CEM", multi ? StageMap.CemTops : StageMap.CemWeights, cem * Cycles, x => x.Group == "CEM");
+        if (c.CemTarget?.Sum() is > 0 and var cem)
+        {   // another silo answering says nothing about the one in use (recipe silos and those switched to)
+            var tags = multi ? StageMap.CemTops : StageMap.CemWeights;
+            for (int i = 0; i < tags.Length; i++)
+                if ((c.CemTarget is { } t && i < t.Length && t[i] > 0) || _redirects.Any(r => r.Silo == i + 1))
+                    yield return ("CEM" + i, new[] { tags[i] }, cem * Cycles, x => x.Group == "CEM");
+        }
+        if (c.AdditiveTarget is > 0 and var add) yield return ("ADD", multi ? StageMap.AddTops : StageMap.AddWeights, add * Cycles, x => x.Group == "ADD");
         if (c.WaterTarget is > 0 and var water) yield return ("WAT", multi ? StageMap.WatTops : StageMap.WatWeights, water * Cycles, x => x.Group == "WAT");
     }
     private void NoteUnread(string key, DateTimeOffset now) { if (now - _materialSeen.GetValueOrDefault(key, _start) > TimeSpan.FromSeconds(30)) _blindMaterials.Add(key); }
@@ -159,9 +166,11 @@ public sealed class ConsumptionRecorder
 
     /// <summary>Everything needed to go on tracking a run after the program restarts.</summary>
     public sealed record Saved(DateTimeOffset Start, BatchContext? Context, Dictionary<string, int> Peak, Dictionary<string, long> TopNow, Dictionary<string, long> TopBase,
-        Dictionary<string, List<long>> TopDeltas, List<DateTimeOffset> CycleMarks, int LastMx, List<int[]> Redirects, Dictionary<int, decimal>? Over = null, List<string>? Blind = null);   // Over: null in files written by older versions
+        Dictionary<string, List<long>> TopDeltas, List<DateTimeOffset> CycleMarks, int LastMx, List<int[]> Redirects, Dictionary<int, decimal>? Over = null, List<string>? Blind = null,
+        DateTimeOffset? SeenAt = null, Dictionary<string, DateTimeOffset>? MaterialSeen = null, List<string>? Confirmed = null, bool WatchLost = false, bool Lost = false);   // Over: null in files written by older versions
     public Saved? Export() => !_active ? null : new(_start, _ctx, new(_peak), new(_topNow), new(_topBase), _topDeltas.ToDictionary(x => x.Key, x => x.Value.ToList()), _cycleMarks.ToList(), _lastMx,
-        _redirects.Select(x => new[] { x.Silo, x.Raw, x.Cycle }).ToList(), new(_over), _blindMaterials.ToList());
+        _redirects.Select(x => new[] { x.Silo, x.Raw, x.Cycle }).ToList(), new(_over), _blindMaterials.ToList(),
+        _seenAt, new(_materialSeen), _confirmed.ToList(), _blind, _lost);
     public void Import(Saved s)
     {
         _active = true; _armed = true; _start = s.Start; _ctx = s.Context; _lastMx = s.LastMx;
@@ -170,10 +179,15 @@ public sealed class ConsumptionRecorder
         _topBase.Clear(); foreach (var p in s.TopBase) _topBase[p.Key] = p.Value;
         _topDeltas.Clear(); foreach (var p in s.TopDeltas) _topDeltas[p.Key] = p.Value.ToList();
         _cycleMarks.Clear(); _cycleMarks.AddRange(s.CycleMarks);
-        _confirmed.Clear(); foreach (var k in _topDeltas.Keys) _confirmed.Add(k);
+        // files of older versions have no list: a rise seen is then taken as confirmed, as before
+        _confirmed.Clear(); foreach (var k in s.Confirmed ?? _topDeltas.Keys.ToList()) _confirmed.Add(k);
+        _prime.Clear(); OperatorConfirmed = false;   // nothing that allows an action comes back from a file
+        // the time the program was closed counts as not watched: the last reading is the one from before
+        _seenAt = s.SeenAt ?? s.Start; _blind = s.WatchLost; _lost = s.Lost;
+        _materialSeen.Clear(); foreach (var p in s.MaterialSeen ?? new()) _materialSeen[p.Key] = p.Value;
         _redirects.Clear(); _redirects.AddRange(s.Redirects.Select(x => (x[0], x[1], x[2])));
         _over.Clear(); foreach (var p in s.Over ?? new()) _over[p.Key] = p.Value;
-        _materialSeen.Clear(); _blindMaterials.Clear(); _blindMaterials.UnionWith(s.Blind ?? new()); _lost = false;
+        _blindMaterials.Clear(); _blindMaterials.UnionWith(s.Blind ?? new());
     }
 
     // «Change silo» during a run: which screw actually delivered the cement. KgBefore = weight in the cement scale when the screw changed.

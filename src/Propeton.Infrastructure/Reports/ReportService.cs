@@ -121,14 +121,18 @@ public static class ReportService
     {
         string[] names = { "رمل", "مازار", "فولي", "عدسي" };
         string State(string s) => s switch { "Verified" => "تأكدت الكتابة", "Unknown" => "نتيجة مجهولة — راجع", "Cancelled" => "لم يُرسل", "Rejected" => "رُفض", "Writing" => "قيد الكتابة", _ => "لم يُرسل بعد" };
-        string Effect(CompensationOp o)
+        // the next batch of the same order, recorded after the compensation; panel runs have nothing to match by
+        ConsumptionRecord? Next(CompensationOp o) => o.OrderId is { } id ? batches.LastOrDefault(b => b.LiveBatchId == id && b.BatchNo == o.BatchNo + 1 && b.EndedUtc >= o.CreatedUtc) : null;
+        string Weight(CompensationOp o) => Next(o)?.Items.FirstOrDefault(i => i.Material == "ركام " + o.Material) is { } item ? N(item.ActualKg) + (item.TargetKg is { } t ? " من " + N(t) : "") : "—";
+        // what was not confirmed either way is not a zero
+        string Left(CompensationOp o) => o.Status switch
         {
-            var item = o.OrderId is { } id ? batches.LastOrDefault(b => b.LiveBatchId == id && b.BatchNo == o.BatchNo + 1)?.Items.FirstOrDefault(i => i.Material == "ركام " + o.Material) : null;
-            return item is null ? "—" : N(item.ActualKg) + (item.TargetKg is { } t ? " من " + N(t) : "");
-        }
+            "Verified" => o.AppliedKg is { } a ? N(o.DetectedKg - a) : "غير مؤكد", "Cancelled" or "Rejected" => N(o.DetectedKg),
+            "Writing" => "قيد التحقق", "Pending" => "بانتظار التنفيذ", _ => "غير مؤكد"
+        };
         var rows = ops.Select(o => new[] { Dt(o.CreatedUtc), o.OrderId?.ToString(Inv) ?? "—", o.BatchNo.ToString(Inv), o.Material is >= 1 and <= 4 ? names[o.Material - 1] : o.Material.ToString(Inv),
-            N(o.DetectedKg), N(o.RequestedKg), o.AppliedKg is { } a ? N(a) : "—", (o.BatchNo + 1).ToString(Inv), N(o.DetectedKg - (o.AppliedKg ?? 0)), o.Operator, State(o.Status), Effect(o) }).ToList();
-        return new("تعويضات زيادة الحصويات (كغ)", new[] { "التاريخ والوقت", "الطلبية", "خلطة الزيادة", "المادة", "الزيادة المكتشفة", "المطلوب تعويضه", "المؤكد كتابته", "خلطة التعويض", "المتبقي", "المشغل", "الحالة", "وزن المادة المسجل في خلطة التعويض" }, rows);
+            N(o.DetectedKg), N(o.RequestedKg), o.Status == "Verified" && o.AppliedKg is { } a ? N(a) : "—", (o.BatchNo + 1).ToString(Inv), Left(o), o.Operator, State(o.Status), Weight(o), Next(o) is { } n ? StatusAr(n.Status) : "—" }).ToList();
+        return new("تعويضات زيادة الحصويات (كغ) — «المتبقي» حسابي من الكمية المؤكد كتابتها، لا من الميزان", new[] { "التاريخ والوقت", "الطلبية", "خلطة الزيادة", "المادة", "الزيادة المكتشفة", "المطلوب تعويضه", "المؤكد كتابته", "خلطة التعويض", "المتبقي الحسابي", "المشغل", "الحالة", "وزن المادة المسجل في خلطة التعويض", "جودة ذلك الوزن" }, rows);
     }
 
     public static bool IsComplete(ConsumptionRecord x) => x.Status.StartsWith("COMPLETE", StringComparison.Ordinal);

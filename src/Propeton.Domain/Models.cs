@@ -18,7 +18,11 @@ public sealed record PlantSnapshot(
     decimal ProgressPercent,
     string Message,
     IReadOnlyDictionary<string, StageState>? Stages = null,
-    IReadOnlySet<string>? LitOutputs = null);
+    IReadOnlySet<string>? LitOutputs = null)
+{
+    /// <summary>Bit 0..3 (aggregates, cement, water, additive): the scale was not read and no reading of the same batch exists. Its number means nothing.</summary>
+    public int Unavailable { get; init; }
+}
 
 public sealed record Recipe(int Id, string Code, string Name, int AggregatesKgPerM3, int CementKgPerM3,
     int WaterKgPerM3, int AdditiveGramsPerM3, bool IsDemo);

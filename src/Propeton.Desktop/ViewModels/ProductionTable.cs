@@ -26,6 +26,8 @@ public sealed record CompInfo(IReadOnlyList<CompRow> Rows, string Params);
 public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, int BatchCount, decimal BatchM3, decimal OrderM3,
     decimal TotalRequired, decimal TotalMeasured, decimal M3PerHour, bool HasOrder)
 {
+    /// <summary>Rows whose live weight could not be read and has no earlier reading of the same batch: shown as a dash, not as zero.</summary>
+    public IReadOnlySet<string> Unavailable { get; init; } = new HashSet<string>();
     // Footer of the table: each column is the sum of the rows above it.
     public decimal BatchRequired => Rows.Sum(r => r.Required);
     public decimal BatchMeasured => Rows.Sum(r => r.Measured);

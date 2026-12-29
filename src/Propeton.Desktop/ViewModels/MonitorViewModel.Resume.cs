@@ -36,7 +36,7 @@ public sealed partial class MonitorViewModel
         if (!ResumeEnabled || Recovery!.ReadText(Recovery.RunStatePath) is not { } text) return;
         RunState? s;
         try { s = JsonSerializer.Deserialize<RunState>(text); }
-        catch (JsonException ex) { Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("RUN_STATE", ex); return; }
+        catch (JsonException ex) { Recovery.KeepDamaged(Recovery.RunStatePath); Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("RUN_STATE", ex); return; }
         if (s is null) return;
         _redirectSet = s.Redirected;   // a silo change left in the PLC must still be cleared before the next start
         if (s.Order is { } x)

@@ -10,13 +10,46 @@ public sealed partial class SqlitePlantStore
     public int SaveConsumption(ConsumptionRecord r)
     {
         using var c = OpenConnection(); using var tx = c.BeginTransaction();
+        int id = InsertConsumption(c, tx, r, out _); tx.Commit(); return id;
+    }
+
+    /// <summary>One transaction: the batch's record with its items, and what the order now stands at. The produced count goes up with a finished
+    /// batch; the order is booked (COMPLETED) only when every one of its batch numbers has a record, else it stays COMPLETED_UNSAVED.
+    /// <paramref name="inserted"/> is false when this record was already there (a retry): nothing is counted again.</summary>
+    public int SaveBatch(ConsumptionRecord r, out bool inserted)
+    {
+        using var c = OpenConnection(); using var tx = c.BeginTransaction();
+        int id = InsertConsumption(c, tx, r, out inserted);
+        if (r.LiveBatchId is { } order)
+        {
+            using var q = c.CreateCommand(); q.Transaction = tx;
+            if (r.EndedUtc is not null && r.Status.StartsWith("COMPLETE", StringComparison.Ordinal))
+            {
+                q.CommandText = @"UPDATE live_batches SET batches_done=MIN(batches_started, MAX(batches_done, $bn)) WHERE id=$id;
+UPDATE live_batches SET status=CASE WHEN batches_done<batches_requested THEN 'BATCH_COMPLETED'
+      WHEN (SELECT COUNT(DISTINCT batch_no) FROM batch_consumption WHERE live_batch_id=$id AND batch_no BETWEEN 1 AND batches_requested)>=batches_requested THEN 'COMPLETED'
+      ELSE 'COMPLETED_UNSAVED' END,
+    notes='completed '||batches_done||'/'||batches_requested WHERE id=$id AND status<>'OPERATOR_CANCELLED';";
+                q.Parameters.AddWithValue("$bn", r.BatchNo);
+            }
+            else   // a late record of a stopped batch can be the last one missing
+                q.CommandText = @"UPDATE live_batches SET status='COMPLETED' WHERE id=$id AND status='COMPLETED_UNSAVED'
+  AND (SELECT COUNT(DISTINCT batch_no) FROM batch_consumption WHERE live_batch_id=$id AND batch_no BETWEEN 1 AND batches_requested)>=batches_requested";
+            q.Parameters.AddWithValue("$id", order); q.ExecuteNonQuery();
+        }
+        tx.Commit(); return id;
+    }
+
+    private int InsertConsumption(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx, ConsumptionRecord r, out bool inserted)
+    {
+        inserted = false;
         if (r.LiveBatchId is not null && r.BatchNo > 0)
         {
             using var existing = c.CreateCommand(); existing.Transaction = tx;
             existing.CommandText = "SELECT id FROM batch_consumption WHERE live_batch_id=$lb AND batch_no=$bn AND started_at=$s0";
             existing.Parameters.AddWithValue("$s0", Iso(r.StartedUtc));
             existing.Parameters.AddWithValue("$lb", r.LiveBatchId.Value); existing.Parameters.AddWithValue("$bn", r.BatchNo);
-            if (existing.ExecuteScalar() is long existingId) { tx.Commit(); return checked((int)existingId); }
+            if (existing.ExecuteScalar() is long existingId) return checked((int)existingId);
         }
         using var q = c.CreateCommand(); q.Transaction = tx;
         q.CommandText = @"INSERT INTO batch_consumption(live_batch_id,batch_no,started_at,ended_at,status,recipe_code,recipe_name,volume_m3_milli,customer,site,truck,driver,order_no,weight_divisor)
@@ -36,8 +69,8 @@ public sealed partial class SqlitePlantStore
         }
         using var a = c.CreateCommand(); a.Transaction = tx;
         a.CommandText = "INSERT INTO audit_events(event_type,entity_type,entity_id,details,created_at) VALUES('BATCH_CONSUMPTION','batch_consumption',$id,$d,$t)";
-        a.Parameters.AddWithValue("$id", id); a.Parameters.AddWithValue("$d", r.Status + " batch " + r.BatchNo); a.Parameters.AddWithValue("$t", Iso(DateTimeOffset.UtcNow)); a.ExecuteNonQuery();
-        tx.Commit(); return id;
+        a.Parameters.AddWithValue("$id", id); a.Parameters.AddWithValue("$d", r.Status + " batch " + r.BatchNo); inserted = true; a.Parameters.AddWithValue("$t", Iso(DateTimeOffset.UtcNow)); a.ExecuteNonQuery();
+        a.ExecuteNonQuery(); return id;
     }
 
     /// <summary>Records whose start lies in [fromUtc, toUtc).</summary>
