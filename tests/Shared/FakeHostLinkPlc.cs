@@ -11,6 +11,7 @@ public sealed class FakeHostLinkPlc : ISerialTransport
     public readonly Dictionary<int, ushort> Cio = new();
     public readonly List<string> Frames = new();
     public bool Silent, TimeoutOnWrite, AckStart = true;
+    public bool LoseWriteReply;   // the PLC takes the value, the answer never arrives
     /// <summary>Emulates the ladder reset (MAIN#47): D578=1 (MURTRES) clears 59.00-59.04.</summary>
     public bool ResetClears;
     public string WriteEndCode = "00";
@@ -41,6 +42,7 @@ public sealed class FakeHostLinkPlc : ISerialTransport
             if (WriteEndCode == "00")
             {
                 ushort val = ushort.Parse(frame.AsSpan(9, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture); Dm[start] = val;
+                if (LoseWriteReply) throw new TimeoutException("fake PLC: written, reply lost");
                 if (start == 578 && val == 1 && ResetClears) Cio[59] = (ushort)(Cio.GetValueOrDefault(59) & ~0b11111);
                 if (start == 576 && val == 1 && AckStart) Cio[59] = (ushort)(Cio.GetValueOrDefault(59) | 0b0110); // MSTART (59.01) + MPLCBAS (59.02)
             }

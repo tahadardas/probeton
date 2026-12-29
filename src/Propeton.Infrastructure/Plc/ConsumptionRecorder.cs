@@ -114,9 +114,9 @@ public sealed class ConsumptionRecorder
 
     /// <summary>Everything needed to go on tracking a run after the program restarts.</summary>
     public sealed record Saved(DateTimeOffset Start, BatchContext? Context, Dictionary<string, int> Peak, Dictionary<string, long> TopNow, Dictionary<string, long> TopBase,
-        Dictionary<string, List<long>> TopDeltas, List<DateTimeOffset> CycleMarks, int LastMx, List<int[]> Redirects);
+        Dictionary<string, List<long>> TopDeltas, List<DateTimeOffset> CycleMarks, int LastMx, List<int[]> Redirects, Dictionary<int, decimal>? Over = null);   // Over: null in files written by older versions
     public Saved? Export() => !_active ? null : new(_start, _ctx, new(_peak), new(_topNow), new(_topBase), _topDeltas.ToDictionary(x => x.Key, x => x.Value.ToList()), _cycleMarks.ToList(), _lastMx,
-        _redirects.Select(x => new[] { x.Silo, x.Raw, x.Cycle }).ToList());
+        _redirects.Select(x => new[] { x.Silo, x.Raw, x.Cycle }).ToList(), new(_over));
     public void Import(Saved s)
     {
         _active = true; _armed = true; _start = s.Start; _ctx = s.Context; _lastMx = s.LastMx;
@@ -127,6 +127,7 @@ public sealed class ConsumptionRecorder
         _cycleMarks.Clear(); _cycleMarks.AddRange(s.CycleMarks);
         _confirmed.Clear(); foreach (var k in _topDeltas.Keys) _confirmed.Add(k);
         _redirects.Clear(); _redirects.AddRange(s.Redirects.Select(x => (x[0], x[1], x[2])));
+        _over.Clear(); foreach (var p in s.Over ?? new()) _over[p.Key] = p.Value;
     }
 
     // «Change silo» during a run: which screw actually delivered the cement. KgBefore = weight in the cement scale when the screw changed.

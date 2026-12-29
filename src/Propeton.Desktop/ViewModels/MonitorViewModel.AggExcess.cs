@@ -7,7 +7,7 @@ using Propeton.Infrastructure.Plc;
 namespace Propeton.Desktop.ViewModels;
 
 /// <summary>What to tell the operator about material that fell into the aggregate scale after the weighing.</summary>
-public sealed record AggExcessInfo(decimal Kg, bool CanCompensate, bool Holding, IReadOnlyList<(int Number, string Name)> Materials, bool Uncounted = true);
+public sealed record AggExcessInfo(decimal Kg, bool CanCompensate, bool Holding, IReadOnlyList<(int Number, string Name)> Materials, bool Uncounted = true, int Id = 0);
 
 public sealed partial class MonitorViewModel
 {
@@ -17,7 +17,8 @@ public sealed partial class MonitorViewModel
     private static readonly string[] ExcessReadTags = Enumerable.Range(1, 4).SelectMany(k => new[] { $"AG{k}TOP", $"AG{k}IST", $"AG{k}HATA" })
         .Concat(new[] { "AGR1PER", "ANAPER", "AG1DARA", "AGR1LCR", "MBBAC" }).ToArray();
     private readonly AggExcessWatch _excess = new();
-    private bool _excessCompensated;
+    private bool _excessCompensated, _compensating, _excessWantsHold;
+    private int _excessId;   // which alarm a window belongs to
     private int _excessCycle;
     public event Action<AggExcessInfo>? AggExcessRaised;
     public Task ExcessHold { get; private set; } = Task.CompletedTask;
@@ -44,12 +45,12 @@ public sealed partial class MonitorViewModel
 
     private void ObserveExcess(IReadOnlyDictionary<string, TagValue> live)
     {
-        if (!_connected || _sm.State == BatchState.Idle) { _excess.Reset(); _excessCycle = 0; return; }
+        if (!_connected || _sm.State == BatchState.Idle) { _excess.Reset(); _excessCycle = 0; _excessId++; return; }
         if (!ExcessReadTags.All(t => live.TryGetValue(t, out var v) && v.Quality == SignalQuality.Fresh)) return;
         int V(string t) => (short)(ushort)live[t].Value;
         int[] Four(string suffix) => Enumerable.Range(1, 4).Select(k => V($"AG{k}{suffix}")).ToArray();
         int cycle = V("AGR1PER");
-        if (cycle != _excessCycle) { _excessCycle = cycle; _excessCompensated = false; _excessHeld = false; }
+        if (cycle != _excessCycle) { _excessCycle = cycle; _excessCompensated = false; _excessHeld = false; _excessWantsHold = false; _excessId++; }
         _excessLastCycle = V("ANAPER"); _excessTargets = Four("IST");
         int threshold = (int)(_settings.Read().ToUnits(WeightKind.Aggregate, _settings.GetInt(ExcessKey)) ?? _settings.GetInt(ExcessKey) * Math.Max(1, _settings.GetInt("plc.weight_divisor")));
         var first = _excess.Observe(cycle, Enumerable.Range(1, 4).Select(k => live[$"AG{k}TOP"].Value).ToArray(), _excessTargets,
@@ -71,42 +72,71 @@ public sealed partial class MonitorViewModel
         bool writes = _link?.WritesAllowed == true;
         bool canCompensate = first.Uncounted && first.Cycle < _excessLastCycle && writes;
         bool hold = writes && _settings.GetBool("safety.agg_excess_hold");
+        _excessWantsHold = hold;
         if (hold && ExcessHold.IsCompleted) ExcessHold = HoldForExcessAsync();
         AggExcessRaised?.Invoke(new(ExcessKg(first.Raw), canCompensate, hold,
-            Enumerable.Range(1, 4).Where(k => _excessTargets[k - 1] > 0).Select(k => (k, AggNames[k - 1])).ToList(), first.Uncounted));
+            Enumerable.Range(1, 4).Where(k => _excessTargets[k - 1] > 0).Select(k => (k, AggNames[k - 1])).ToList(), first.Uncounted, _excessId));
     }
 
     private decimal ExcessKg(int raw) => Math.Round(_settings.Read().ToKg(WeightKind.Aggregate, raw), 0, MidpointRounding.AwayFromZero);
 
-    /// <summary>On the operator's word that <paramref name="material"/> leaked: adds the excess to the ladder's own correction word of that material
-    /// (AG*HATA, the next batch is cut off at target minus HATA). Only while the next weighing has not started; never above 90% of the target.</summary>
-    public async Task<(bool Ok, string Detail)> CompensateAggAsync(int material, decimal? kg = null)
+    /// <summary>On the operator's word that <paramref name="material"/> leaked: adds the quantity to the ladder's own correction word of that material
+    /// (AG*HATA, the next batch is cut off at target minus HATA). Only while the next weighing has not started, never above 90% of the target,
+    /// never less than asked without saying so, and ONE write per excess: a write whose result is unknown is not sent again.</summary>
+    public async Task<(bool Ok, string Detail)> CompensateAggAsync(int material, decimal? kg = null, int? id = null)
+    {
+        if (_compensating) return (false, "طلب تعويض قيد التنفيذ؛ لم يُرسل طلب ثانٍ.");
+        _compensating = true;
+        try { return await CompensateOnceAsync(material, kg, id); }
+        finally { _compensating = false; }
+    }
+
+    private async Task<(bool Ok, string Detail)> CompensateOnceAsync(int material, decimal? kg, int? id)
     {
         if (_link is not { WritesAllowed: true } link || !_connected || material is < 1 or > 4) return (false, "لا يمكن الكتابة في الـPLC الآن؛ لم يُرسل شيء.");
+        if (id is { } window && window != _excessId) return (false, "هذه نافذة زيادة سابقة (انتقل التشغيل إلى خلطة أخرى)؛ لم يُرسل شيء.");
         if (_excess.Current is not { } over || _sm.State == BatchState.Idle) return (false, "لا توجد زيادة حالية لتعويضها؛ لم يُرسل شيء.");
-        if (_excessCompensated) return (false, "عُوِّضت هذه الزيادة سابقاً.");
+        if (_excessCompensated) return (false, "أُرسل تعويض لهذه الزيادة سابقاً؛ لا يُرسل مرة ثانية.");
         // the operator may put only part of it on this material, never more than the scale read
         if (kg is { } asked && (asked <= 0 || asked > ExcessKg(over.Raw))) return (false, $"اكتب رقماً بين 1 و{ExcessKg(over.Raw):0} كغ (الزيادة المقروءة). لم يُرسل شيء.");
         int raw = kg is not { } part ? over.Raw : Math.Min(over.Raw, (int)(_settings.Read().ToUnits(WeightKind.Aggregate, part) ?? part * Math.Max(1, _settings.GetInt("plc.weight_divisor"))));
+        if (raw <= 0) return (false, "الكمية أصغر من دقة الميزان؛ لم يُرسل شيء.");
         if (!await AuthorizedAsync()) return (false, "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُرسل شيء.");
+        if (_excessWantsHold)
+        {
+            await ExcessHold;
+            if (!_held || _lastLit.Any(IsLoadingOutput)) return (false, "لم يتأكد وقوف المجبل (الانتظار)؛ لم يُرسل شيء. أوقفه وتأكد ثم أعد المحاولة.");
+        }
+        bool sent = false; int word = 0, hata = 0, value = 0;
+        string Event(string result) => $"{result}: {AggNames[material - 1]} — خلطة {over.Cycle}، طلبية {Order?.RowId.ToString() ?? "-"}، زيادة {ExcessKg(over.Raw):0} كغ، المطلوب {(kg ?? ExcessKg(over.Raw)):0.#} كغ، D{word}: {hata} → {value} — {LoginName}";
         try
         {
             int now = await link.ReadWordAsync(_catalog.Get("AGR1PER").Address.Word), last = await link.ReadWordAsync(_catalog.Get("ANAPER").Address.Word);
             if (now != over.Cycle) return (false, "فات الوقت: بدأ وزن الخلطة التالية. لم يُرسل شيء.");
             if (over.Cycle >= last) return (false, "هذه آخر خلطة في التشغيل؛ لا توجد خلطة تالية لتعويضها.");
-            int word = _catalog.Get($"AG{material}HATA").Address.Word;
-            int hata = unchecked((short)await link.ReadWordAsync(word)), target = unchecked((short)await link.ReadWordAsync(_catalog.Get($"AG{material}IST").Address.Word));
-            int value = Math.Min(hata + raw, target * 9 / 10);
-            if (value <= hata) return (false, "لا يمكن إنقاص هذه المادة أكثر؛ لم يُرسل شيء.");
+            word = _catalog.Get($"AG{material}HATA").Address.Word;
+            hata = unchecked((short)await link.ReadWordAsync(word));
+            int target = unchecked((short)await link.ReadWordAsync(_catalog.Get($"AG{material}IST").Address.Word));
+            int room = target * 9 / 10 - hata;
+            if (room <= 0) return (false, "لا يمكن إنقاص هذه المادة أكثر؛ لم يُرسل شيء.");
+            if (raw > room) return (false, $"أقصى ما يمكن إنقاصه من {AggNames[material - 1]} هو {ExcessKg(room):0} كغ (90% من وزنه). اكتب {ExcessKg(room):0} أو أقل؛ لم يُرسل شيء.");
+            value = hata + raw;
+            _store.RecordConnectionEvent("AGG_COMP_PENDING", Event("سيُرسل"));   // on disk before the PLC: a power cut leaves a trace
+            _excessCompensated = sent = true;
             await link.WriteWordAsync(word, unchecked((ushort)value));
-            if (unchecked((short)await link.ReadWordAsync(word)) != value) return (false, "القراءة لا تطابق المكتوب؛ تحقق من الوزن في الخلطة التالية.");
-            _excessCompensated = true;
-            var text = $"{AggNames[material - 1]}: ستنقص الخلطة التالية {ExcessKg(value - hata):0} كغ (من زيادة {ExcessKg(over.Raw):0} كغ) — {LoginName}";
+            if (unchecked((short)await link.ReadWordAsync(word)) != value) return Unknown();
             SerialDiag.Log("AGG_COMP", new Dictionary<string, object?> { ["word"] = word, ["from"] = hata, ["to"] = value, ["excessRaw"] = over.Raw });
-            try { _store.RecordConnectionEvent("AGG_COMP", text); } catch { }
-            return (true, text);
+            try { _store.RecordConnectionEvent("AGG_COMP", Event("نُفّذ وتأكد")); } catch { }
+            var later = _excess.Current is { } more && more.Raw > over.Raw ? $" (الميزان يقرأ الآن زيادة {ExcessKg(more.Raw):0} كغ)" : "";
+            return (true, $"{AggNames[material - 1]}: ستنقص الخلطة التالية {ExcessKg(raw):0} كغ (من زيادة {ExcessKg(over.Raw):0} كغ){later} — {LoginName}");
         }
-        catch (Exception ex) when (ex is HostLinkException or TimeoutException or IOException or InvalidOperationException)
-        { return (false, "تعذّر التعويض: " + PlcErrorTranslator.Short(ex.Message)); }
+        catch (Exception ex) when (ex is HostLinkException or TimeoutException or IOException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        { return sent ? Unknown() : (false, "تعذّر التعويض، لم يُرسل شيء: " + PlcErrorTranslator.Short(ex.Message)); }
+
+        (bool, string) Unknown()
+        {
+            try { _store.RecordConnectionEvent("AGG_COMP_UNKNOWN", Event("نتيجة مجهولة")); } catch { }
+            return (false, "⚠ نتيجة التعويض مجهولة: أُرسل ولم يتأكد. لن يعيد البرنامج إرساله. راقب وزن المادة في الخلطة التالية.");
+        }
     }
 }

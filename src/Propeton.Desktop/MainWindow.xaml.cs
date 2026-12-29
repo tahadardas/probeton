@@ -429,8 +429,8 @@ public partial class MainWindow : Window
         var panel = new StackPanel { Margin = new Thickness(20) };
         var win = new Window { Title = "زيادة في ميزان الحصى", Content = panel, Owner = this, Topmost = true, SizeToContent = SizeToContent.WidthAndHeight,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, FlowDirection = FlowDirection.RightToLeft, ResizeMode = ResizeMode.NoResize };
-        var message = new TextBlock { Text = text + (x.CanCompensate ? (x.Holding ? "\n\nالمجبل في وضع الانتظار حتى تقرّر." : "") + "\n\nأي مادة تسرّبت؟ ستنقص من الخلطة التالية." + (x.Holding ? "" : " أجب قبل أن يبدأ وزنها.") 
-                : (x.Holding ? "\n\nالمجبل في وضع الانتظار حتى تقرّر." : "") + (x.Uncounted ? "\n\nلا توجد خلطة تالية لتعويضها. سُجّلت الزيادة في التقرير."
+        var message = new TextBlock { Text = text + (x.CanCompensate ? (x.Holding ? "\n\nأُرسل طلب الانتظار؛ المجبل ينتظر قرارك." : "") + "\n\nأي مادة تسرّبت؟ ستنقص من الخلطة التالية." + (x.Holding ? "" : " أجب قبل أن يبدأ وزنها.") 
+                : (x.Holding ? "\n\nأُرسل طلب الانتظار؛ المجبل ينتظر قرارك." : "") + (x.Uncounted ? "\n\nلا توجد خلطة تالية لتعويضها. سُجّلت الزيادة في التقرير."
                     : "\n\nما يحسبه الـPLC من هذه الزيادة يعوّضه تلقائياً. وإن نزل شيء بعد انتهاء الوزن سيظهر سؤال التعويض.")),
             FontSize = 18, MaxWidth = 520, TextWrapping = TextWrapping.Wrap };
         panel.Children.Add(message);
@@ -451,22 +451,17 @@ public partial class MainWindow : Window
                 var b = new Button { Content = name, FontSize = 18, MinWidth = 100, Margin = new Thickness(4), Padding = new Thickness(12, 6, 12, 6) };
                 b.Click += async (_, _) =>
                 {
-                    // left as shown: all of what the scale has read by now (it may still have grown)
                     var typed = new string(quantity.Text.Trim().Select(c => c is >= '٠' and <= '٩' ? (char)('0' + (c - '٠')) : c is ',' or '٫' ? '.' : c).ToArray());
-                    decimal? kg = null;
-                    if (typed != shown)
-                    {
-                        if (!decimal.TryParse(typed, NumberStyles.Number, CultureInfo.InvariantCulture, out var v)) { message.Text = "اكتب الكمية رقماً. لم يُرسل شيء."; return; }
-                        kg = v;
-                    }
+                    // exactly the number on the screen, even if the scale has read more since
+                    if (!decimal.TryParse(typed, NumberStyles.Number, CultureInfo.InvariantCulture, out var kg)) { message.Text = "اكتب الكمية رقماً. لم يُرسل شيء."; return; }
                     buttons.IsEnabled = false;
-                    var (ok, detail) = await _monitor!.CompensateAggAsync(number, kg);
+                    var (ok, detail) = await _monitor!.CompensateAggAsync(number, kg, x.Id);
                     message.Text = detail; buttons.IsEnabled = !ok;
                     if (ok && x.Holding) message.Text = detail + "\n\n" + await _monitor.ContinueAfterExcessAsync();
                 };
                 buttons.Children.Add(b);
             }
-        var close = new Button { Content = x.Holding ? (x.CanCompensate ? "أكمل بدون تعويض" : "أكمل") : x.CanCompensate ? "لا تعوّض" : "حسناً", FontSize = 18, MinWidth = 100, Margin = new Thickness(4), Padding = new Thickness(12, 6, 12, 6), IsCancel = true };
+        var close = new Button { Content = x.Holding ? (x.CanCompensate ? "أكمل بدون تعويض" : "أكمل") : x.CanCompensate ? "لا تعوّض" : "حسناً", FontSize = 18, MinWidth = 100, Margin = new Thickness(4), Padding = new Thickness(12, 6, 12, 6) };   // not IsCancel: Escape must not continue the mixer
         // Only this button or a material continues a held mixer; closing with X leaves it waiting (space bar or «متابعة» resume it).
         close.Click += async (_, _) =>
         {
@@ -817,7 +812,7 @@ public partial class MainWindow : Window
             _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor?.Table); _production.SetHeld(_monitor?.IsHeld == true); _production.SetDischargeReady(_monitor?.DischargeReady == true); _production.SetStartBlock(_monitor?.StartBlockReason ?? "", _monitor?.PlcPrereqBlock is { Length: > 0 }); _production.SetRecoveryPending(_monitor?.PendingRecovery is not null); _production.SetCuttable(_monitor?.CuttableRows().Keys.ToList() ?? new List<string>());
             if (_monitor?.PendingRecovery is { } pr && !ReferenceEquals(pr, _recoveryOffered) && p.Connected) { _recoveryOffered = pr; _ = Dispatcher.BeginInvoke(ShowRecovery); }
             ClockText.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            ModeText.Text = _settings.Get("plc.mode").ToUpperInvariant(); PlcStatusText.Text = "   |   PLC: " + (p.Connected ? "متصل" : "لا يردّ / غير متصل"); PortText.Text = _monitor?.ConnectionText ?? "—";
+            ModeText.Text = _settings.Get("plc.mode").ToUpperInvariant(); PlcStatusText.Text = "   |   PLC: " + (p.Connected ? "متصل" : "لا يردّ / غير متصل" + (_weightsAt == 0 ? "" : $" — الأوزان المعروضة قديمة (منذ {(Environment.TickCount64 - _weightsAt) / 1000} ث)")); PortText.Text = _monitor?.ConnectionText ?? "—";
             if (++_tick % 4 == 0) SyncAlarms();
             ReopenUnacknowledgedOverweight();
             if (_tick % 40 == 0) ScheduledBackupCheck();

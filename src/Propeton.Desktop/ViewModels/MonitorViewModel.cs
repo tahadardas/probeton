@@ -1136,7 +1136,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
         _scaleCyc = _connected && StageMap.ScaleCycleTags.All(t => live.TryGetValue(t, out var cv) && cv.Quality == SignalQuality.Fresh) ? StageMap.ScaleCycleTags.Select(t => (int)live[t].Value).ToArray() : null;
         if (_connected && WantHealth) Health = _health.Evaluate(live, DiagnosticsActive ? await ReadAnalogAsync() : null, DateTimeOffset.UtcNow);
         else if (!_connected) Health = null;
-        Table = BuildTable(live, div); _lastLit = lit;
+        if (_connected || Table is null) Table = BuildTable(live, div);   // a failed read is not an empty scale: keep the last weights
+        _lastLit = lit;
         if (_connected && StageMap.AllBits.Where(IsLoadingOutput).All(n => live.TryGetValue(n, out var q) && q.Quality == SignalQuality.Fresh)) _outputReads++;
         if (_connected && Table is { } tb) EvaluateGuard(tb, lit, WeightsFresh(live));
         if (_connected) WatchCement(lit, ComputeWeights(live, div).Cem);
@@ -1150,7 +1151,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
             try { if (_recorder.Checkpoint(_lastCheckpoint, div) is { } cp) Recovery.Save(Recovery.InflightPath, cp); } catch (IOException) { }
         }
         // Live gross scale word (the number the PLC panel/HMI shows) divided by its own divisor; follows the PLC every poll (rises and falls with the scale).
-        var w = ComputeWeights(live, div);
+        var w = _connected || Snapshot is not { } last ? ComputeWeights(live, div) : (Agg: last.AggregateKg, Cem: last.CementKg, Wat: last.WaterKg, AddG: last.AdditiveGrams);
         return new PlantSnapshot(DateTimeOffset.UtcNow, _connected, "LIVE", phase, w.Agg, w.Cem, w.Wat, w.AddG, 0, progress,
             Arabic(_sm.State), new Dictionary<string, StageState>(_stages), lit);
     }
@@ -1295,7 +1296,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         try
         {
             var live = await ReadScaleAsync();
-            if (!_connected || live.Count == 0 || !live.Values.Any(v => v.Quality == SignalQuality.Fresh)) return false;
+            if (!_connected || live.Count == 0 || !StageMap.LiveScale.All(n => live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh)) return false;
             ApplyWeights(live);
             return true;
         }
