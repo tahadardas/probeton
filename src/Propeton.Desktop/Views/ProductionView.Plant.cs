@@ -85,17 +85,17 @@ public partial class ProductionView
         _noLink = Txt("⚠ لا يوجد اتصال حي بالـPLC — الرسم لا يعكس المعمل", 14, 90, 12, "#B71C1C", true, 330);
 
         // ---- aggregate bins + gates ----
-        Txt("حاويات الركام", BinX(0), 108, 11, "#41505B", true, 4 * 66 - 8, TextAlignment.Center);
+        Txt("حاويات الركام", BinX(3), 108, 11, "#41505B", true, 4 * 66 - 8, TextAlignment.Center);
         for (int i = 0; i < 4; i++)
         {
             int k = i + 1; double x = BinX(i), cx = BinCx(i);
-            var body = new Border { Width = BinW, Height = BinBody, CornerRadius = new CornerRadius(4, 4, 0, 0), Background = Grad("#6C8DB5", "#34567F", 0), BorderBrush = Br("#243B5A"), BorderThickness = new Thickness(1.2), ToolTip = $"بنكر الركام {k}" };
+            var body = new Border { Width = BinW, Height = BinBody, CornerRadius = new CornerRadius(4, 4, 0, 0), Background = Grad("#6C8DB5", "#34567F", 0), BorderBrush = Br("#243B5A"), BorderThickness = new Thickness(1.2), ToolTip = AggregateBins.Bin(i) };
             var inner = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             _binName[i] = new TextBlock { Text = _names[i], Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, FlowDirection = FlowDirection.RightToLeft };
             _binLbl[i] = new TextBlock { Text = "", Foreground = Br("#EAF2FB"), FontSize = 11, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, FlowDirection = FlowDirection.RightToLeft, Margin = new Thickness(0, 4, 0, 0) };
             inner.Children.Add(_binName[i]); inner.Children.Add(_binLbl[i]); body.Child = inner; _binBody[i] = body;
             Canvas.SetLeft(body, x); Canvas.SetTop(body, BinTop); Panel.SetZIndex(body, 4); Plant.Children.Add(body);
-            var funnel = Poly(Grad("#5A7BA3", "#2E4E78", 0), Br("#243B5A"), 1.2, 4, (x, BinTop + BinBody), (x + BinW, BinTop + BinBody), (cx + 7, OutletY), (cx - 7, OutletY)); funnel.ToolTip = $"بنكر الركام {k}";
+            var funnel = Poly(Grad("#5A7BA3", "#2E4E78", 0), Br("#243B5A"), 1.2, 4, (x, BinTop + BinBody), (x + BinW, BinTop + BinBody), (cx + 7, OutletY), (cx - 7, OutletY)); funnel.ToolTip = AggregateBins.Bin(i);
             var gate = Rect(cx - 10, OutletY, 20, GateH, Br("#8A98A5"), Br("#5C6B78"), 1, 1.5, 5); var gfx = Fx("#F2A900"); gate.Effect = gfx;
             var bits = new[] { $"QAG{k}1AC", $"QAG{k}2AC" }; var bd = body;
             Reg(bits, on => { gate.Fill = on ? Br("#F2A900") : Br("#8A98A5"); gfx.Opacity = on ? 1 : 0; bd.BorderBrush = on ? Br("#F2A900") : Br("#243B5A"); bd.BorderThickness = new Thickness(on ? 2.4 : 1.2); gate.ToolTip = $"بوابة الركام {k} — " + (on ? "مفتوحة" : "مغلقة"); });

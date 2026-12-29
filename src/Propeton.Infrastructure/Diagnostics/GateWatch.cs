@@ -55,7 +55,7 @@ public sealed class GateWatch
                 if (wanted && !b.Rising && !b.Reported && (now - b.T0).TotalSeconds >= StuckSeconds)
                 {
                     b.Reported = true;
-                    var a = new DesiredAlarm("PLC_GATE_STUCK_CLOSED_" + (i + 1), Severity.Critical, $"بوابة الركام {i + 1} لا تُنزل مادة (معلّقة/مغلقة؟)",
+                    var a = new DesiredAlarm("PLC_GATE_STUCK_CLOSED_" + (i + 1), Severity.Critical, $"{AggregateBins.Bin(i)} معلّق: البوابة لا تُنزل مادة",
                         $"أُمر بفتحها منذ {StuckSeconds:0} ثوانٍ ولم يزد الميزان {MinRiseKg:0.#} كغ (آخر زيادة {(w - b.W0):0.#} كغ). افحص ضغط الهواء وصمام البوابة والبنكر (فارغ/انسداد) وهزّازه. يمكن أن يوقف البرنامج الصبّة مؤقتاً تلقائياً.");
                     _latched[a.Code] = (a, now); fresh.Add(a);
                 }
@@ -74,7 +74,7 @@ public sealed class GateWatch
             else
             {
                 _leakChecked = true; _suspect = null;
-                var a = new DesiredAlarm("PLC_GATE_STUCK_OPEN_" + (_lastOpen + 1), Severity.Critical, $"بوابة الركام {_lastOpen + 1} عالقة مفتوحة (المادة تتدفق بعد الإغلاق)",
+                var a = new DesiredAlarm("PLC_GATE_STUCK_OPEN_" + (_lastOpen + 1), Severity.Critical, $"{AggregateBins.Bin(_lastOpen)} مفتوح: المادة تتدفق بعد الإغلاق",
                     $"أُغلقت البوابة لكن الميزان ارتفع {(w - _wClosed):0.#} كغ بعد الإغلاق. افحص البوابة الهوائية الآن؛ الوزن النهائي سيكون زائداً عن الوصفة.");
                 _latched[a.Code] = (a, now); fresh.Add(a);
             }

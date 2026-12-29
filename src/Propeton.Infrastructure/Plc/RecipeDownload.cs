@@ -38,8 +38,9 @@ public static class RecipeDownloadPlan
     /// <summary>Everything a control session may write besides registered commands: recipe words, and the four silo-redirect words as 0/1 only.</summary>
     public static IReadOnlyDictionary<int, (ushort Min, ushort Max)> GuardRanges { get; } = WordRanges
         .Concat(Enumerable.Range(CementRedirect.FirstWord, 4).Select(w => KeyValuePair.Create(w, ((ushort)0, (ushort)1))))
-        // cut one material (GateCut): SKIP only 1, HATA only cleared, INC restored to the value read before the cut
-        .Concat(GateCut.All.SelectMany(c => new[] { KeyValuePair.Create(c.Skip, ((ushort)1, (ushort)1)), KeyValuePair.Create(c.Hata, ((ushort)0, (ushort)0)), KeyValuePair.Create(c.Inc, ((ushort)0, ushort.MaxValue)) }))
+        // cut one material (GateCut): SKIP only 1, HATA only cleared, INC restored to the value read before the cut.
+        // The aggregates' HATA (D678..D681, signed) may also take a value: compensation of an excess, only on the operator's word, read back.
+        .Concat(GateCut.All.SelectMany(c => new[] { KeyValuePair.Create(c.Skip, ((ushort)1, (ushort)1)), KeyValuePair.Create(c.Hata, ((ushort)0, c.Hata is >= 678 and <= 681 ? ushort.MaxValue : (ushort)0)), KeyValuePair.Create(c.Inc, ((ushort)0, ushort.MaxValue)) }))
         .ToDictionary(x => x.Key, x => x.Value);
     private static Dictionary<int, (ushort, ushort)> BuildRanges()
     {

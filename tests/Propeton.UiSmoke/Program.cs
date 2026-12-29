@@ -42,6 +42,7 @@ try
     navigationThread.SetApartmentState(ApartmentState.STA); navigationThread.Start(); navigationThread.Join();
     Check(navigationFailure is null, "UI: revisiting report/master pages reuses the logical parent and cannot crash WPF (" + navigationFailure?.Message + ")");
     // ---- the real settings page is built in an STA thread: sections, search, old category links ----
+    string connWindowError = "not run";
     Exception? settingsFailure = null; int svTotal = 0, svFirst = 0, svSearch = 0, svBackup = 0; bool pvOk = false; string pvInfo = ""; bool bellOk = false, muteOk = false; bool basisOk = false, plainOk = false, pinkOk = false; string basisInfo = "", plainInfo = "";
     bool cutOk = false, spaceOk = false; string cutInfo = "";
     var settingsThread = new Thread(() =>
@@ -140,6 +141,7 @@ try
                 }
             }
             catch (Exception ex) { pvInfo = ex.GetType().Name + ": " + ex.Message; }
+            connWindowError = AggExcessSim.CloseWhileConnecting(cat);
         }
         catch (Exception ex) { settingsFailure = ex; }
     });
@@ -152,6 +154,7 @@ try
     Check(plainOk, "UI design: the no-link message is plain Arabic and readable (" + plainInfo + ")");
     Check(bellOk, "UI: the top bell is always a bell and carries the unread count");
     Check(muteOk, "UI: the mute button glyph uses the icon font");
+    Check(connWindowError == "", "UI: closing the connection window while it connects raises no error " + connWindowError);
     Check(pvOk, "UI: start form in the left panel restores the saved order, saves edits, stays grey while disconnected and submits the saved recipe (" + pvInfo + ")");
     string failureLog = Path.Combine(Path.GetTempPath(), "propeton-failure-" + Guid.NewGuid().ToString("N") + ".jsonl");
     ApplicationFailureLog.Write("UI_SMOKE", new InvalidOperationException("اختبار عربي"), failureLog);
@@ -581,6 +584,8 @@ finally { SqliteCleanup(); }
     await ResetSpeedSim.RunAsync(Check, TagCatalog.LoadEmbedded());
     await ResetConfirmSim.RunAsync(Check, TagCatalog.LoadEmbedded());
     PollTickerSim.Run(Check);
+    await AggExcessSim.RunAsync(Check, TagCatalog.LoadEmbedded());
+    await AggExcessSim.RunTotalAsync(Check, TagCatalog.LoadEmbedded());
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, keep: false);   // the site's problem
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200);                // the program's fix
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, flight: 2000);  // the safety ceiling

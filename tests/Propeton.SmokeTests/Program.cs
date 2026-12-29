@@ -685,8 +685,8 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   fake.Dm[38]=500; fake.Dm[681]=65436; fake.Dm[371]=65000;   // the ladder stored the weight: error -100 and a new correction
   var done=await GateCut.SettleAsync(link,pending!);
   Check(done is { Ok: true } && fake.Dm[681]==0 && fake.Dm[371]==7, "Cut: the shortfall is not carried into the next batch (HATA 0, correction as before)");
-  var refused=0; foreach(var (w,v) in new[]{(681,100),(640,0),(641,1)}) try { await link.WriteWordAsync(w,(ushort)v); } catch(InvalidOperationException) { refused++; }
-  Check(refused==3, "Cut: the write guard allows nothing else in these words");
+  var refused=0; foreach(var (w,v) in new[]{(1057,100),(640,0),(641,1)}/* aggregate HATA 678-681 may take a value: excess compensation */) try { await link.WriteWordAsync(w,(ushort)v); } catch(InvalidOperationException) { refused++; }
+  Check(refused==3, "Cut: the write guard allows nothing else in these words ("+refused+")");
   var ro=new PlcLink(new SerialSettings("COM1",19200,'E',7,2),0,TimeSpan.FromSeconds(1),cat3,CommandRegistry.Build(cat3),false,(_,a)=>SerialTransportFactory.Wrap(fake,a));
   var before=fake.WriteCount; var r=await GateCut.PressAsync(ro,GateCut.For("AGG1")!);
   Check(!r.Ok && fake.WriteCount==before, "Cut: nothing is written in read-only mode");

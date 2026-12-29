@@ -25,6 +25,8 @@ public sealed class ConsumptionRecorder
     public bool Active => _active;
     /// <summary>The operator says the run was emptied although the PLC never ended it: the reset that follows records it as complete.</summary>
     public bool OperatorConfirmed { get; set; }
+    private readonly Dictionary<int, decimal> _over = new();   // cycle of the run (1-based) -> kg that fell in after its weighing
+    public void NoteExcess(int cycle, decimal kg) { if (_active && cycle > 0 && kg > 0) _over[cycle] = Math.Max(kg, _over.GetValueOrDefault(cycle)); }
     /// <summary>When the running batch/run was first seen started (null when idle).</summary>
     public DateTimeOffset? StartedAt => _active ? _start : null;
     /// <summary>Per-scale word→kg gains; when null the legacy integer divisor is used.</summary>
@@ -42,7 +44,7 @@ public sealed class ConsumptionRecorder
         if (!_active && _armed && state is BatchState.Started or BatchState.Running or BatchState.Waiting)
         {
             _active = true; _start = now; _peak.Clear(); _ctx = context(); _redirects.Clear();
-            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear(); OperatorConfirmed = false;
+            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear(); OperatorConfirmed = false; _over.Clear();
         }
         if (!_active) return None;
         foreach (var n in StageMap.AllWeightTags)
@@ -179,9 +181,12 @@ public sealed class ConsumptionRecorder
         _active = false;
         var recs = Cycles == 1 ? (Build(now, status, divisor) is { } r ? new[] { r } : None) : BuildCycles(now, status, divisor);
         if (_redirects.Count > 0) recs = recs.Select((x, i) => BookRedirects(x, i)).ToArray();
+        if (_over.Count > 0) recs = recs.Select(x => _over.TryGetValue(x.BatchNo - (recs[0].BatchNo - 1), out var kg)
+            ? x with { Items = x.Items.Append(new ConsumptionItem("AGG", ExcessItem, null, kg)).ToList() } : x).ToArray();
         _ctx = null; _prime.Clear(); OperatorConfirmed = false; return recs;
     }
 
+    public const string ExcessItem = "زيادة بعد الوزن";
     private int _div = 1;
     private decimal KgOf(string tag, decimal raw) => Scale is { } sc ? sc.ToKg(WeightScale.KindOf(tag), Math.Max(0, raw)) : Math.Max(0, raw) / _div;
 

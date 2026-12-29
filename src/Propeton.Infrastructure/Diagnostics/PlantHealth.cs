@@ -78,8 +78,8 @@ public static class PlantLayout
             Notes = new[] { "مقطع «TRANSFER BANTI KAYDI» (انزلاق السير) معطّل بـP_Off: لن يُنبّه السلم عن الانزلاق." } });
         // ---- aggregate bins ----
         for (int i = 1; i <= 4; i++)
-            l.Add(new($"agg{i}", $"بنكر ركام {i}", "الركام", new[] { $"QAG{i}1AC", $"QAG{i}2AC" }) { Col = i - 1, Row = 2, Progress = "AGR1LCR", ProgressAr = $"لا يزداد وزن الركام {i} رغم فتح البوابة (البنكر فارغ/معلّق/السير متوقف)",
-                Flags = F(($"GAG{i}TOL", $"سماح وزن الركام {i}", N)), Info = I(($"IAG{i}VST", "هزّاز البنكر")),
+            l.Add(new($"agg{i}", AggregateBins.Bin(i - 1), "الركام", new[] { $"QAG{i}1AC", $"QAG{i}2AC" }) { Col = i - 1, Row = 2, Progress = "AGR1LCR", ProgressAr = $"لا يزداد وزن الركام {i} رغم فتح البوابة (البنكر فارغ/معلّق/السير متوقف)",
+                Flags = F(($"GAG{i}TOL", "سماح وزن " + AggregateBins.Names[i - 1], N)), Info = I(($"IAG{i}VST", "هزّاز البنكر")),
                 Notes = new[] { $"السلم لا يرفع GAG{i}TOL أبداً؛ الكشف هنا يعتمد على عدم تغيّر الوزن." } });
         l.Add(new("bb", "غطاء بنكر التجميع", "الركام", new[] { "QBBAC" }) { Col = 0, Row = 3, FbOn = "IBBON", FbOnAr = "الغطاء لا يصل لحد الفتح (IBBON)", ClosedFb = "IBBOF", ClosedAr = "الغطاء لا يرجع لحد الإغلاق (IBBOF)",
             Flags = F(("GBBOARZ", "عطل فتح الغطاء", N), ("GBBCARZ", "عطل إغلاق الغطاء", N)), Info = I(("IBBVST", "هزّاز مشترك"), ("IBBAC", "زر فتح بوابة التجميع (لوحة يدوية)")) });

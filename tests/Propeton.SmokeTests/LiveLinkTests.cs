@@ -66,7 +66,7 @@ public static class LiveLinkTests
             // stuck closed: gate 2 opens, scale flat
             gw.Update(t0.AddSeconds(9), GG(1), 80m, true, out none); gw.Update(t0.AddSeconds(12), GG(1), 80.5m, true, out none);
             var st = gw.Update(t0.AddSeconds(15), GG(1), 81m, true, out none);
-            check(none.Count == 1 && none[0].Severity == Severity.Critical && none[0].Code == "PLC_GATE_STUCK_CLOSED_2" && st.Count == 1, "GateWatch: gate open 5 s with no weight gain -> critical alarm naming bunker 2");
+            check(none.Count == 1 && none[0].Severity == Severity.Critical && none[0].Code == "PLC_GATE_STUCK_CLOSED_2" && none[0].Title.Contains("بنكر المازار") && st.Count == 1, "GateWatch: gate open 5 s with no weight gain -> critical alarm naming bunker 2");
             check(gw.Update(t0.AddSeconds(17), GG(1), 81m, true, out none).Count == 1 && none.Count == 0, "GateWatch: alarm stays latched but is not raised twice");
             // stuck open: all outputs off, scale keeps rising
             var g2 = new Propeton.Infrastructure.Diagnostics.GateWatch(); var u = t0.AddMinutes(1);
@@ -74,7 +74,7 @@ public static class LiveLinkTests
             var lk = g2.Update(u.AddSeconds(5), GG(-1), 60m, true, out none);
             check(lk.Count == 0, "GateWatch: one higher reading is not yet proof of a leak");
             lk = g2.Update(u.AddSeconds(5.5), GG(-1), 75m, true, out none);
-            check(none.Count == 1 && none[0].Code == "PLC_GATE_STUCK_OPEN_3", "GateWatch: weight keeps rising after closing -> stuck-open alarm");
+            check(none.Count == 1 && none[0].Code == "PLC_GATE_STUCK_OPEN_3" && none[0].Title.Contains("بنكر الفولي"), "GateWatch: weight keeps rising after closing -> stuck-open alarm");
             g2.Update(u.AddSeconds(6), GG(-1), 90m, true, out none);
             check(none.Count == 0, "GateWatch: a confirmed leak is raised once");
             // seen on site: the next gate opened and closed between two polls, so the scale jumped once and then stood still

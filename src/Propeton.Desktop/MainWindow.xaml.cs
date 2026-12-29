@@ -100,6 +100,7 @@ public partial class MainWindow : Window
             NavigateFirstAllowed();
             _monitor.ConnectRequested += () => _ = ConnectWithProgressAsync();
             _monitor.OverweightRaised += st => Dispatcher.BeginInvoke(() => ShowOverweight(st));
+            _monitor.AggExcessRaised += x => Dispatcher.BeginInvoke(() => ShowAggExcess(x));
             _monitor.OperatorAlarmsChanged += () => Dispatcher.BeginInvoke(SyncAlarms);
             _monitor.Recovered += text => Dispatcher.BeginInvoke(() => PublishOperational(new DesiredAlarm($"RECOVERY_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}", Severity.Warning, "مصالحة تلقائية مع الـPLC", text)));
             _monitor.CementStalled += st => Dispatcher.BeginInvoke(() => ShowCementStall(st));
@@ -415,6 +416,58 @@ public partial class MainWindow : Window
             _openOver.Clear(); SyncAlarms();
         };
         _alarmWin = win; win.Show();
+    }
+    private Window? _excessWin;
+    /// <summary>Material fell into the aggregate scale after the weighing. Not modal: the plant and the screen go on while the operator answers.</summary>
+    private void ShowAggExcess(ViewModels.AggExcessInfo x)
+    {
+        var text = (x.Uncounted ? $"ميزان الحصى زاد {x.Kg:0} كغ بعد انتهاء الوزن." : $"مجموع الحصويات في الميزان تخطّى المطلوب بـ {x.Kg:0} كغ.")
+            + "\nافحص بوابة الركام العالقة (حجر عالق؟) الآن.";
+        PublishOperational(new DesiredAlarm($"AGG_EXCESS_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", Severity.Critical, "زيادة في ميزان الحصى", text));
+        System.Media.SystemSounds.Exclamation.Play();
+        _excessWin?.Close();
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        var win = new Window { Title = "زيادة في ميزان الحصى", Content = panel, Owner = this, Topmost = true, SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, FlowDirection = FlowDirection.RightToLeft, ResizeMode = ResizeMode.NoResize };
+        var message = new TextBlock { Text = text + (x.CanCompensate ? (x.Holding ? "\n\nالمجبل في وضع الانتظار حتى تقرّر." : "") + "\n\nأي مادة تسرّبت؟ ستنقص من الخلطة التالية." + (x.Holding ? "" : " أجب قبل أن يبدأ وزنها.") 
+                : (x.Holding ? "\n\nالمجبل في وضع الانتظار حتى تقرّر." : "") + (x.Uncounted ? "\n\nلا توجد خلطة تالية لتعويضها. سُجّلت الزيادة في التقرير."
+                    : "\n\nما يحسبه الـPLC من هذه الزيادة يعوّضه تلقائياً. وإن نزل شيء بعد انتهاء الوزن سيظهر سؤال التعويض.")),
+            FontSize = 18, MaxWidth = 520, TextWrapping = TextWrapping.Wrap };
+        panel.Children.Add(message);
+        var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
+        if (x.CanCompensate)
+            foreach (var (number, name) in x.Materials)
+            {
+                var b = new Button { Content = name, FontSize = 18, MinWidth = 100, Margin = new Thickness(4), Padding = new Thickness(12, 6, 12, 6) };
+                b.Click += async (_, _) =>
+                {
+                    buttons.IsEnabled = false;
+                    var (ok, detail) = await _monitor!.CompensateAggAsync(number);
+                    message.Text = detail; buttons.IsEnabled = !ok;
+                    if (ok && x.Holding) message.Text = detail + "\n\n" + await _monitor.ContinueAfterExcessAsync();
+                };
+                buttons.Children.Add(b);
+            }
+        var close = new Button { Content = x.Holding ? (x.CanCompensate ? "أكمل بدون تعويض" : "أكمل") : x.CanCompensate ? "لا تعوّض" : "حسناً", FontSize = 18, MinWidth = 100, Margin = new Thickness(4), Padding = new Thickness(12, 6, 12, 6), IsCancel = true };
+        // Only this button or a material continues a held mixer; closing with X leaves it waiting (space bar or «متابعة» resume it).
+        close.Click += async (_, _) =>
+        {
+            if (!x.Holding) { win.Close(); return; }
+            close.IsEnabled = false;
+            var result = await _monitor!.ContinueAfterExcessAsync();
+            if (_monitor.IsHeld) { message.Text = result; close.IsEnabled = true; } else win.Close();
+        };
+        if (x.Holding) _ = WarnIfNotHeldAsync();
+        async Task WarnIfNotHeldAsync()
+        {
+            await _monitor!.ExcessHold;
+            if (!_monitor.IsHeld) message.Text = "⚠ لم يتأكد إيقاف المجبل — راقبه واستعمل زر الإيقاف.\n\n" + message.Text;
+        }
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
+        buttons.Margin = new Thickness(0); row.Children.Add(buttons); row.Children.Add(close);
+        panel.Children.Add(row);
+        win.Closed += (_, _) => { if (ReferenceEquals(_excessWin, win)) _excessWin = null; };
+        _excessWin = win; win.Show();
     }
     private void ReopenUnacknowledgedOverweight()
     {

@@ -22,7 +22,7 @@ public sealed class ConnectionSetupWindow : Window
     private readonly CheckBox _ask = new() { Content = "إظهار هذه الشاشة عند كل تشغيل", Margin = new Thickness(0, 12, 0, 0) };
     private readonly ProgressBar _bar = new() { IsIndeterminate = true, Height = 6, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
     private Button _connect = null!, _scan = null!, _refresh = null!;
-    private bool _busy;
+    private bool _busy, _closed;
 
     public ConnectionSetupWindow(SettingsService s, MonitorViewModel? monitor = null)
     {
@@ -54,6 +54,7 @@ public sealed class ConnectionSetupWindow : Window
         Content = p;
 
         RefreshPorts(); ShowInitialStatus();
+        Closed += (_, _) => _closed = true;
         Loaded += (_, _) => { if (_port.Text.Length == 0 && PortScanner.ListPorts().Count > 0) _ = ScanAsync(); };
     }
 
@@ -121,7 +122,7 @@ public sealed class ConnectionSetupWindow : Window
         {
             SetStatus("⌛", Brushes.Gray, "جارٍ الاتصال …", $"{_port.Text.Trim().ToUpperInvariant()} — قراءة D576 للتحقق من أن الـPLC يردّ.");
             var r = await _monitor.ConnectAndVerifyAsync();
-            if (r.Ok) { SetStatus("●", Green, "متصل بالـPLC", r.Detail); await Task.Delay(700); DialogResult = true; }
+            if (r.Ok) { SetStatus("●", Green, "متصل بالـPLC", r.Detail); await Task.Delay(700); if (!_closed) DialogResult = true; }   // the person may have closed the window while we were connecting
             else SetStatus("✘", Red, "تعذر الاتصال بالـPLC", r.Detail + "\n\nجرّب «بحث تلقائي» للعثور على المنفذ الصحيح.");
         }
         finally { SetBusy(false); }

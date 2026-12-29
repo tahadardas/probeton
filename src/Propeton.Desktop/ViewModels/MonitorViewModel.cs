@@ -1126,7 +1126,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         decimal progress = _sm.State switch { BatchState.StartRequested => 5, BatchState.Started => 10, BatchState.Running or BatchState.Waiting => 50, BatchState.Discharged => 85, BatchState.Ended or BatchState.Completed => 100, _ => 0 };
         // Live outputs + measured weights in one read (guard + serialised link; read-only).
         IReadOnlyDictionary<string, TagValue> live = _connected
-            ? await ReadStatusAsync(StageMap.AllBits.Concat(PanelTags()).Concat(ResumeTags()).Concat(StageMap.AllWeightTags).Concat(WantHealth ? PlantLayout.Tags : Array.Empty<string>()).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(CementStock.LevelTags).Concat(StageMap.AllBits).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).Concat(SonagTags).Distinct().ToArray())
+            ? await ReadStatusAsync(StageMap.AllBits.Concat(PanelTags()).Concat(ResumeTags()).Concat(StageMap.AllWeightTags).Concat(WantHealth ? PlantLayout.Tags : Array.Empty<string>()).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(CementStock.LevelTags).Concat(StageMap.AllBits).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).Concat(SonagTags).Concat(ExcessTags()).Distinct().ToArray())
             : new Dictionary<string, TagValue>();
         var lit = _connected ? UpdateStages(live) : new HashSet<string>();
         EvaluatePrereq(live); EvaluateOperatorNotices(live); EvaluateDischarge(live); EvaluateFaults(live, lit);
@@ -1142,6 +1142,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         if (_connected) WatchCement(lit, ComputeWeights(live, div).Cem);
         VerifyResumedRun(live, div);
         if (_connected) PersistRun(_recorder.ObserveRun(_sm.State, live, DateTimeOffset.UtcNow, CurrentContext, div));
+        ObserveExcess(live);
         SaveRunState();
         if (_connected && Recovery is not null && _recorder.Active && (DateTimeOffset.UtcNow - _lastCheckpoint).TotalSeconds >= 3)
         {
@@ -1230,6 +1231,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
 
     private void ApplyWeights(IReadOnlyDictionary<string, TagValue> live)
     {
+        ObserveExcessReading(live);
         int div = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
         var w = ComputeWeights(live, div); var lit = FastLit(live);
         Table = BuildTable(live, div); EvaluateGuard(Table, lit, WeightsFresh(live), true); WatchCement(lit, w.Cem);
@@ -1255,7 +1257,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
     private readonly Dictionary<string, TagValue> _slow = new(StringComparer.OrdinalIgnoreCase); private int _pass;
     private async Task<IReadOnlyDictionary<string, TagValue>> ReadStatusAsync(string[] names)
     {
-        var fast = StageMap.AllBits.Concat(StageMap.AllWeightTags).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(PanelTags()).Concat(ResumeTags()).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var fast = StageMap.AllBits.Concat(StageMap.AllWeightTags).Concat(PrereqTags).Concat(DischargeTags).Concat(PlcFaultRules.Tags).Concat(StageMap.LiveTags).Concat(PanelTags()).Concat(ResumeTags()).Concat(MultiRunTags()).Concat(StageMap.CompTags).Concat(StageMap.ScaleCycleTags).Concat(DoneTags).Concat(ExcessTags()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var slow = names.Where(n => !fast.Contains(n)).ToArray();
         bool all = DiagnosticsActive || _pass++ % 3 == 0 || !slow.All(_slow.ContainsKey);
         var read = await ReadWithFreshWeightsAsync(all ? names : names.Where(fast.Contains).ToArray());

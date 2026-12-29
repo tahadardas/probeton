@@ -5,7 +5,7 @@ namespace Propeton.Desktop.Views;
 /// <summary>
 /// One geometry for the production-screen plant drawing (canvas 760 x 520). The drawing and the moving-material animation both read
 /// these numbers, so material can only travel inside the pictured bins, belts, pipes, hoppers and silos.
-/// Flow = aggregate bins 1-4 -> weigh belt -> incline belt -> aggregate hopper -> mixer; cement silos 1-4 -> screw collector -> cement hopper -> mixer;
+/// Flow = aggregate bins 4-1 (left to right) -> weigh belt -> incline belt -> aggregate hopper -> mixer; cement silos 1-4 -> screw collector -> cement hopper -> mixer;
 /// water hopper, additive tank -> mixer; mixer door -> truck.
 /// </summary>
 public static class PlantGeom
@@ -14,7 +14,8 @@ public static class PlantGeom
 
     // aggregate bins (البنكرات): body, funnel, gate, then the weigh belt right under the gates
     public const double BinW = 58, BinTop = 130, BinBody = 84, OutletY = 268, GateH = 6, BeltY = 288, BeltThick = 12, BeltX1 = 14, BeltX2 = 296;
-    public static double BinX(int i) => 20 + i * 66;
+    /// <summary>Bin i (0 = AG1) as the plant stands: from the right رمل، مازار، فولي، عدسي. Everything of a bin (name, weight, gate) is placed by this one number.</summary>
+    public static double BinX(int i) => 20 + (3 - i) * 66;
     public static double BinCx(int i) => BinX(i) + BinW / 2;
     public static readonly Point InclStart = new(BeltX2, BeltY), InclEnd = new(372, 242);
 
