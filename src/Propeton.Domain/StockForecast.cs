@@ -12,7 +12,7 @@ public static class StockForecast
     /// <summary>Average cement poured from each silo per batch that used it, over the most recent completed batches (newest first is not required).</summary>
     public static decimal[] AveragePerBatch(IEnumerable<ConsumptionRecord> records)
     {
-        var recent = records.Where(r => r.EndedUtc is not null && r.Status.StartsWith("COMPLETE", StringComparison.Ordinal)).OrderByDescending(r => r.StartedUtc).Take(RecentBatches).ToList();
+        var recent = records.Where(r => r.EndedUtc is not null && r.Status.StartsWith("COMPLETE", StringComparison.Ordinal) && r.Status != "COMPLETE_UNWATCHED").OrderByDescending(r => r.StartedUtc).Take(RecentBatches).ToList();
         var sum = new decimal[CementStock.SiloCount]; var n = new int[CementStock.SiloCount];
         foreach (var rec in recent)
         {

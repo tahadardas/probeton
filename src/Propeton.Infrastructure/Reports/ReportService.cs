@@ -28,7 +28,7 @@ public static class ReportService
     private static decimal Poured(ConsumptionRecord x) => x.DoneBatches is null && !Done(x) ? 0 : x.VolumeM3;
     public static string StatusAr(string s) => s switch
     {
-        "COMPLETE" => "مكتملة", "COMPLETE_ESTIMATED" => "مكتملة (توزيع الأوزان على الخلطات تقديري)", "INCOMPLETE" => "غير مكتملة", "COMPLETE_PANEL" => "مكتملة (من لوحة PLC)", "INCOMPLETE_PANEL" => "غير مكتملة (من لوحة PLC)",
+        "COMPLETE" => "مكتملة", "COMPLETE_UNWATCHED" => "مكتملة، لكن الأوزان المسجلة ناقصة (البرنامج لم يقرأ الميزان أثناء جزء من التشغيل)", "COMPLETE_ESTIMATED" => "مكتملة (توزيع الأوزان على الخلطات تقديري)", "INCOMPLETE" => "غير مكتملة", "COMPLETE_PANEL" => "مكتملة (من لوحة PLC)", "INCOMPLETE_PANEL" => "غير مكتملة (من لوحة PLC)",
         "INCOMPLETE_MULTI" or "INCOMPLETE_CRASH_MULTI" => "غير مكتملة (دورات متتالية)", _ => s
     };
     private static string Pct(decimal? target, decimal actual) => target is { } t && t > 0 ? N((actual - t) / t * 100m, 1) + "%" : "—";
@@ -62,7 +62,7 @@ public static class ReportService
             string Pick(Func<ConsumptionRecord, string> f) => segs.Select(f).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? "";
             res.Add(first with
             {
-                BatchNo = batches.Count, EndedUtc = segs.Max(x => x.EndedUtc), Status = allComplete ? segs.Any(x => x.Status == "COMPLETE_ESTIMATED") ? "COMPLETE_ESTIMATED" : "COMPLETE" : "INCOMPLETE", VolumeM3 = vol,
+                BatchNo = batches.Count, EndedUtc = segs.Max(x => x.EndedUtc), Status = allComplete ? segs.Any(x => x.Status == "COMPLETE_UNWATCHED") ? "COMPLETE_UNWATCHED" : segs.Any(x => x.Status == "COMPLETE_ESTIMATED") ? "COMPLETE_ESTIMATED" : "COMPLETE" : "INCOMPLETE", VolumeM3 = vol,
                 Recipe = Pick(x => x.Recipe), Customer = Pick(x => x.Customer), Site = Pick(x => x.Site), Truck = Pick(x => x.Truck), Driver = Pick(x => x.Driver), OrderNo = Pick(x => x.OrderNo),
                 Items = order.Select(k => new ConsumptionItem(k.Item1, k.Item2, items[k].T, items[k].A)).ToList(),
                 DoneBatches = finished.Count,

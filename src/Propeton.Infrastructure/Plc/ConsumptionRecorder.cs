@@ -18,6 +18,7 @@ public sealed class ConsumptionRecorder
     private readonly Dictionary<string, List<long>> _topDeltas = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<DateTimeOffset> _cycleMarks = new();
     private int _lastMx;
+    private DateTimeOffset _seenAt; private bool _blind;   // the weights were not read for a long stretch of this run
     // Run totals as they stood just before START (normally zero: the ladder clears them when a run ends), and which totals have risen since we began reading.
     private readonly Dictionary<string, long> _prime = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _confirmed = new(StringComparer.OrdinalIgnoreCase);
@@ -44,15 +45,30 @@ public sealed class ConsumptionRecorder
         if (!_active && _armed && state is BatchState.Started or BatchState.Running or BatchState.Waiting)
         {
             _active = true; _start = now; _peak.Clear(); _ctx = context(); _redirects.Clear();
-            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear(); OperatorConfirmed = false; _over.Clear();
+            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear(); OperatorConfirmed = false; _over.Clear(); _blind = false; _seenAt = now;
         }
         if (!_active) return None;
+        if (StageMap.AllWeightTags.Concat(StageMap.AllTopTags).Any(n => live.TryGetValue(n, out var seen) && seen.Quality == SignalQuality.Fresh)) { NoteBlind(now); _seenAt = now; }
         foreach (var n in StageMap.AllWeightTags)
             if (live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh)
             { int w = (short)(ushort)v.Value; if (!_peak.TryGetValue(n, out var p) || w > p) _peak[n] = w; }
         if (Cycles > 1) TrackCycles(live, now);
         if (state is BatchState.Discharged or BatchState.Ended or BatchState.Completed) { _armed = false; return Finish(now, "COMPLETE", divisor); }
         return None;
+    }
+
+    public const string Unwatched = "COMPLETE_UNWATCHED";
+    private void NoteBlind(DateTimeOffset now) { if (now - _seenAt > TimeSpan.FromSeconds(30)) _blind = true; }
+
+    /// <summary>A run the PLC finished while the program was not reading, whose weights add up to clearly less than the recipe: the PLC clears
+    /// its totals at the end of a run, so what was weighed meanwhile is gone. The batches were made; their weights are not to be believed.</summary>
+    private IReadOnlyList<ConsumptionRecord> MarkUnwatched(IReadOnlyList<ConsumptionRecord> recs)
+    {
+        if (!_blind || _ctx is not { } c) return recs;
+        decimal planned = ((c.AggTarget?.Sum() ?? 0) + (c.CemTarget?.Sum() ?? 0) + (c.WaterTarget ?? 0)) * Cycles;
+        decimal seen = recs.Sum(r => r.Items.Where(i => i.Group is "AGG" or "CEM" or "WAT").Sum(i => i.ActualKg));
+        if (planned <= 0 || seen >= planned * 0.9m) return recs;
+        return recs.Select(r => r.Status.StartsWith("COMPLETE", StringComparison.Ordinal) && !r.Status.EndsWith("_PANEL", StringComparison.Ordinal) ? r with { Status = Unwatched } : r).ToList();
     }
 
     private static readonly IReadOnlyList<ConsumptionRecord> None = Array.Empty<ConsumptionRecord>();
@@ -109,7 +125,7 @@ public sealed class ConsumptionRecorder
         var first = list[0]; var items = new List<ConsumptionItem>();
         foreach (var g in list.SelectMany(r => r.Items).GroupBy(i => (i.Group, i.Material)))
             items.Add(new ConsumptionItem(g.Key.Group, g.Key.Material, g.Any(x => x.TargetKg is not null) ? g.Sum(x => x.TargetKg ?? 0) : null, g.Sum(x => x.ActualKg)));
-        return first with { EndedUtc = list.Max(r => r.EndedUtc), VolumeM3 = list.Sum(r => r.VolumeM3), Status = status ?? (list.All(r => r.Status.StartsWith("COMPLETE", StringComparison.Ordinal)) ? list.Any(r => r.Status == "COMPLETE_ESTIMATED") ? "COMPLETE_ESTIMATED" : "COMPLETE" : list[^1].Status), Items = items };
+        return first with { EndedUtc = list.Max(r => r.EndedUtc), VolumeM3 = list.Sum(r => r.VolumeM3), Status = status ?? (list.All(r => r.Status.StartsWith("COMPLETE", StringComparison.Ordinal)) ? list.Any(r => r.Status == Unwatched) ? Unwatched : list.Any(r => r.Status == "COMPLETE_ESTIMATED") ? "COMPLETE_ESTIMATED" : "COMPLETE" : list[^1].Status), Items = items };
     }
 
     /// <summary>Everything needed to go on tracking a run after the program restarts.</summary>
@@ -179,11 +195,13 @@ public sealed class ConsumptionRecorder
 
     private IReadOnlyList<ConsumptionRecord> Finish(DateTimeOffset now, string status, int divisor)
     {
+        NoteBlind(now);
         _active = false;
         var recs = Cycles == 1 ? (Build(now, status, divisor) is { } r ? new[] { r } : None) : BuildCycles(now, status, divisor);
         if (_redirects.Count > 0) recs = recs.Select((x, i) => BookRedirects(x, i)).ToArray();
         if (_over.Count > 0) recs = recs.Select(x => _over.TryGetValue(x.BatchNo - (recs[0].BatchNo - 1), out var kg)
             ? x with { Items = x.Items.Append(new ConsumptionItem("AGG", ExcessItem, null, kg)).ToList() } : x).ToArray();
+        recs = MarkUnwatched(recs);
         _ctx = null; _prime.Clear(); OperatorConfirmed = false; return recs;
     }
 

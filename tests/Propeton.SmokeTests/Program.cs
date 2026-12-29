@@ -756,6 +756,19 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   Check(seen is ObjectDisposedException && !log.Contains("OPEN_FAIL") && !log.Contains("PORT_OPENED"), "Port: after disconnect a late read never opens the port again ("+seen?.GetType().Name+")");
   try{ File.Delete(SerialDiag.Path);}catch{} SerialDiag.Path=old;
 }
+{ // the program stopped reading during a run and the PLC cleared its totals before it came back (8 minutes, seen in the station's database)
+  Dictionary<string, TagValue> Live(int agg, int cem, int wat, int mx, DateTimeOffset at) => new[] { ("AG1TOP", agg), ("CM1TOP", cem), ("SU1TOP", wat), ("MXPER", mx) }.ToDictionary(x => x.Item1, x => new TagValue(x.Item1, x.Item2, SignalQuality.Fresh, at));
+  var ctx = new BatchContext(7, 1, "R", 2m, "", "", "", "", "", new decimal[] { 1000 }, new decimal[] { 100 }, 80m, null, 5);
+  var rec = new ConsumptionRecorder(); var now = DateTimeOffset.UtcNow;
+  rec.ObserveRun(BatchState.Running, Live(1000, 0, 0, 1, now), now, () => ctx, 1);
+  var res = rec.ObserveRun(BatchState.Completed, Live(0, 0, 0, 0, now.AddMinutes(8)), now.AddMinutes(8), () => ctx, 1);
+  Check(res.Count == 5 && res.All(r => r.Status == "COMPLETE_UNWATCHED"), "Unwatched run: missing weights are marked as not seen, not as a complete record ("+string.Join(",",res.Select(r=>r.Status))+")");
+  Check(ReportService.StatusAr("COMPLETE_UNWATCHED").Contains("ناقصة") && ReportService.MergeByPour(res).Single().Status == "COMPLETE_UNWATCHED", "Unwatched run: the report says the weights are short");
+  var seen = new ConsumptionRecorder();
+  for (int i = 1; i <= 5; i++) seen.ObserveRun(BatchState.Running, Live(1000 * i, 100 * i, 80 * i, i, now.AddSeconds(20 * i)), now.AddSeconds(20 * i), () => ctx, 1);
+  var ok = seen.ObserveRun(BatchState.Completed, Live(5000, 500, 400, 5, now.AddSeconds(110)), now.AddSeconds(110), () => ctx, 1);
+  Check(ok.Count == 5 && ok.All(r => r.Status == "COMPLETE"), "Unwatched run: a run watched throughout stays complete");
+}
 { // multi-cycle run the program did not watch: one jump in the run totals holds several batches and must not be booked to one of them
   foreach (var (done, finish) in new[] { (5, BatchState.Idle), (3, BatchState.Idle), (5, BatchState.Completed) })
   {

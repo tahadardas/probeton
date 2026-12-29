@@ -916,10 +916,11 @@ public sealed partial class MonitorViewModel : ViewModelBase
                     o.Completed = Math.Max(o.Completed, rec.BatchNo); _store.SetLiveBatchesDone(o.RowId, o.Completed);
                     _store.UpdateLiveBatch(o.RowId, o.Completed == o.Split.Count ? "COMPLETED" : "BATCH_COMPLETED", null, null,
                         $"completed {o.Completed}/{o.Split.Count}");
-                    AutoTuneFine(rec);
+                    if (rec.Status != ConsumptionRecorder.Unwatched) AutoTuneFine(rec);
 
                 }
             }
+            if (rec.Status == ConsumptionRecorder.Unwatched) CommandMessage = "⚠ لم يقرأ البرنامج الميزان أثناء جزء من التشغيل: كميات هذه الخلطات المسجلة أقل من الحقيقة. راجع المخزون يدوياً.";
             if (announce) BatchRecorded?.Invoke(LastConsumption);
             if (rec.Status.StartsWith("COMPLETE", StringComparison.Ordinal)) Recovery?.Delete(Recovery.InflightPath);
             if (BatchRecovery.IsInterrupted(rec))
