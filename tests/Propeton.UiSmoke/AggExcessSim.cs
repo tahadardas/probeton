@@ -56,6 +56,12 @@ static class AggExcessSim
         await vm.ContinueAfterExcessAsync();
         check(raised.Count == 2 && fake.Dm.GetValueOrDefault(581) == 1 && fake.Dm[Word("AG2HATA")] == before, $"Excess: «continue without compensation» resumes and writes no correction ({raised.Count} alarms)");
         fake.Dm[577] = 0; fake.Dm[581] = 0; await vm.TickAsync();
+        // the operator says how much of it was this material (200 kg read, at most that)
+        fake.Dm[Word("AG2HATA")] = 0;
+        var tooMuch = await vm.CompensateAggAsync(2, 300m);
+        check(!tooMuch.Ok && fake.Dm[Word("AG2HATA")] == 0, "Excess: a quantity above the excess read is refused " + tooMuch.Detail);
+        var part = await vm.CompensateAggAsync(2, 100m);
+        check(part.Ok && fake.Dm[Word("AG2HATA")] == 400, $"Excess: the quantity the operator typed is what comes off the next batch (AG2HATA {fake.Dm[Word("AG2HATA")]}) {part.Detail}");
         // a hold the operator pressed himself is never released by this window
         await vm.PauseAsync("test"); await vm.TickAsync(); fake.Dm[581] = 0; await vm.ContinueAfterExcessAsync();
         check(fake.Dm.GetValueOrDefault(581) == 0, "Excess: a hold the operator put himself is not released by the excess window");

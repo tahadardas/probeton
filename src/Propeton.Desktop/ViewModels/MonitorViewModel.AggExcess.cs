@@ -80,11 +80,14 @@ public sealed partial class MonitorViewModel
 
     /// <summary>On the operator's word that <paramref name="material"/> leaked: adds the excess to the ladder's own correction word of that material
     /// (AG*HATA, the next batch is cut off at target minus HATA). Only while the next weighing has not started; never above 90% of the target.</summary>
-    public async Task<(bool Ok, string Detail)> CompensateAggAsync(int material)
+    public async Task<(bool Ok, string Detail)> CompensateAggAsync(int material, decimal? kg = null)
     {
         if (_link is not { WritesAllowed: true } link || !_connected || material is < 1 or > 4) return (false, "لا يمكن الكتابة في الـPLC الآن؛ لم يُرسل شيء.");
         if (_excess.Current is not { } over || _sm.State == BatchState.Idle) return (false, "لا توجد زيادة حالية لتعويضها؛ لم يُرسل شيء.");
         if (_excessCompensated) return (false, "عُوِّضت هذه الزيادة سابقاً.");
+        // the operator may put only part of it on this material, never more than the scale read
+        if (kg is { } asked && (asked <= 0 || asked > ExcessKg(over.Raw))) return (false, $"اكتب رقماً بين 1 و{ExcessKg(over.Raw):0} كغ (الزيادة المقروءة). لم يُرسل شيء.");
+        int raw = kg is not { } part ? over.Raw : Math.Min(over.Raw, (int)(_settings.Read().ToUnits(WeightKind.Aggregate, part) ?? part * Math.Max(1, _settings.GetInt("plc.weight_divisor"))));
         if (!await AuthorizedAsync()) return (false, "لم يُعتمد التحكم الفعلي من المهندس؛ لم يُرسل شيء.");
         try
         {
@@ -93,7 +96,7 @@ public sealed partial class MonitorViewModel
             if (over.Cycle >= last) return (false, "هذه آخر خلطة في التشغيل؛ لا توجد خلطة تالية لتعويضها.");
             int word = _catalog.Get($"AG{material}HATA").Address.Word;
             int hata = unchecked((short)await link.ReadWordAsync(word)), target = unchecked((short)await link.ReadWordAsync(_catalog.Get($"AG{material}IST").Address.Word));
-            int value = Math.Min(hata + over.Raw, target * 9 / 10);
+            int value = Math.Min(hata + raw, target * 9 / 10);
             if (value <= hata) return (false, "لا يمكن إنقاص هذه المادة أكثر؛ لم يُرسل شيء.");
             await link.WriteWordAsync(word, unchecked((ushort)value));
             if (unchecked((short)await link.ReadWordAsync(word)) != value) return (false, "القراءة لا تطابق المكتوب؛ تحقق من الوزن في الخلطة التالية.");

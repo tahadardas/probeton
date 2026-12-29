@@ -434,6 +434,16 @@ public partial class MainWindow : Window
                     : "\n\nما يحسبه الـPLC من هذه الزيادة يعوّضه تلقائياً. وإن نزل شيء بعد انتهاء الوزن سيظهر سؤال التعويض.")),
             FontSize = 18, MaxWidth = 520, TextWrapping = TextWrapping.Wrap };
         panel.Children.Add(message);
+        var shown = x.Kg.ToString("0", CultureInfo.InvariantCulture);
+        var quantity = new TextBox { Text = shown, FontSize = 22, Width = 120, TextAlignment = TextAlignment.Center, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(8, 0, 8, 0) };
+        if (x.CanCompensate)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            line.Children.Add(new TextBlock { Text = "الكمية المراد إنقاصها:", FontSize = 18, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(quantity);
+            line.Children.Add(new TextBlock { Text = "كغ (ثم اضغط اسم المادة)", FontSize = 18, VerticalAlignment = VerticalAlignment.Center });
+            panel.Children.Add(line);
+        }
         var buttons = new WrapPanel { Margin = new Thickness(0, 16, 0, 0) };
         if (x.CanCompensate)
             foreach (var (number, name) in x.Materials)
@@ -441,8 +451,16 @@ public partial class MainWindow : Window
                 var b = new Button { Content = name, FontSize = 18, MinWidth = 100, Margin = new Thickness(4), Padding = new Thickness(12, 6, 12, 6) };
                 b.Click += async (_, _) =>
                 {
+                    // left as shown: all of what the scale has read by now (it may still have grown)
+                    var typed = new string(quantity.Text.Trim().Select(c => c is >= '٠' and <= '٩' ? (char)('0' + (c - '٠')) : c is ',' or '٫' ? '.' : c).ToArray());
+                    decimal? kg = null;
+                    if (typed != shown)
+                    {
+                        if (!decimal.TryParse(typed, NumberStyles.Number, CultureInfo.InvariantCulture, out var v)) { message.Text = "اكتب الكمية رقماً. لم يُرسل شيء."; return; }
+                        kg = v;
+                    }
                     buttons.IsEnabled = false;
-                    var (ok, detail) = await _monitor!.CompensateAggAsync(number);
+                    var (ok, detail) = await _monitor!.CompensateAggAsync(number, kg);
                     message.Text = detail; buttons.IsEnabled = !ok;
                     if (ok && x.Holding) message.Text = detail + "\n\n" + await _monitor.ContinueAfterExcessAsync();
                 };
