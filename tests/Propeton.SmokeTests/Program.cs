@@ -756,6 +756,21 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   Check(seen is ObjectDisposedException && !log.Contains("OPEN_FAIL") && !log.Contains("PORT_OPENED"), "Port: after disconnect a late read never opens the port again ("+seen?.GetType().Name+")");
   try{ File.Delete(SerialDiag.Path);}catch{} SerialDiag.Path=old;
 }
+{ // multi-cycle run the program did not watch: one jump in the run totals holds several batches and must not be booked to one of them
+  foreach (var (done, finish) in new[] { (5, BatchState.Idle), (3, BatchState.Idle), (5, BatchState.Completed) })
+  {
+    var rec = new ConsumptionRecorder(); var now = DateTimeOffset.UtcNow;
+    var ctx = new BatchContext(7, 1, "R", 2m, "", "", "", "", "", new decimal[] { 1000 }, new decimal[] { 100 }, 80m, null, 5);
+    Dictionary<string, TagValue> Live(int agg, int cem, int wat, int mx) => new[] { ("AG1TOP", agg), ("CM1TOP", cem), ("SU1TOP", wat), ("MXPER", mx) }.ToDictionary(x => x.Item1, x => new TagValue(x.Item1, x.Item2, SignalQuality.Fresh, now));
+    rec.ObserveRun(BatchState.Running, Live(0, 0, 0, 1), now, () => ctx, 1);
+    var last = Live(1000 * done, 100 * done, 80 * done, done + 1);   // nothing was read in between
+    var res = rec.ObserveRun(BatchState.Running, last, now.AddMinutes(6), () => ctx, 1).ToList();
+    res.AddRange(rec.ObserveRun(finish, finish == BatchState.Idle ? new Dictionary<string, TagValue>() : last, now.AddMinutes(7), () => ctx, 1));
+    decimal Kg(ConsumptionRecord r, string g) => r.Items.Where(i => i.Group == g).Sum(i => i.ActualKg);
+    Check(res.Count == done && res.All(r => Kg(r, "AGG") == 1000 && Kg(r, "CEM") == 100 && Kg(r, "WAT") == 80) && res.All(r => r.Status == (finish == BatchState.Completed ? "COMPLETE_ESTIMATED" : "INCOMPLETE_MULTI")),
+      $"Multi-cycle blind {done}/5 {finish}: {res.Count} batches of " + string.Join("/", res.Select(r => Kg(r, "AGG").ToString("0"))));
+  }
+}
 { // pop-ups: reminders and start-up backlog stay on the bell; only urgent or live events open a window
   DesiredAlarm A(string code, Severity sev) => new(code, sev, "t", "m");
   var early = TimeSpan.FromSeconds(3); var later = TimeSpan.FromMinutes(5);

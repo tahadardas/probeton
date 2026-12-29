@@ -207,10 +207,11 @@ public sealed class ConsumptionRecorder
     }
 
     /// <summary>Weight (kg) of one item in cycle <paramref name="i"/> of the run.</summary>
-    private decimal CycleKg(string outTag, string topTag, int i, int cycles, bool complete)
+    private decimal CycleKg(string outTag, string topTag, int i, int cycles, bool complete, int shareOver)
     {
         if (_topNow.ContainsKey(topTag))
         {
+            if (shareOver > 0) return i < shareOver ? KgOf(topTag, (decimal)(_topNow[topTag] - _topBase[topTag]) / shareOver) : 0;
             var deltas = _topDeltas.TryGetValue(topTag, out var l) ? l : new List<long>();
             if (deltas.Count == cycles || !complete) return i < deltas.Count ? KgOf(topTag, deltas[i]) : 0;   // exact: k-th rise of the total = cycle k
             decimal total = _topNow[topTag] - _topBase[topTag];                                                 // missed/duplicate rise: share the exact total equally
@@ -220,6 +221,23 @@ public sealed class ConsumptionRecorder
         return complete && _peak.TryGetValue(outTag, out var p) ? KgOf(outTag, p) : (i == 0 && _peak.TryGetValue(outTag, out var p0) ? KgOf(outTag, p0) : 0);
     }
 
+    /// <summary>A single rise of a run total that holds more than one and a half batches means the program did not watch every weighing:
+    /// which batch got what is unknown. Returns the number of batches to share the exact totals between, or 0 when the rises can be trusted.</summary>
+    private int UnwatchedShare(int cycles, bool complete)
+    {
+        if (_ctx is not { } c) return 0;
+        var groups = new List<(string[] Tops, decimal Target)>();
+        for (int i = 0; i < StageMap.AggTops.Length; i++) if (c.AggTarget is { } a && i < a.Length) groups.Add((new[] { StageMap.AggTops[i] }, a[i]));
+        for (int i = 0; i < StageMap.CemTops.Length; i++) if (c.CemTarget is { } m && i < m.Length) groups.Add((new[] { StageMap.CemTops[i] }, m[i]));
+        groups.Add((StageMap.WatTops, c.WaterTarget ?? 0));
+        groups.RemoveAll(g => g.Target <= 0);
+        bool merged = groups.Any(g => g.Tops.Any(t => _topDeltas.TryGetValue(t, out var l) && l.Count < cycles && l.Any(x => KgOf(t, x) > g.Target * 1.5m)));
+        if (!merged) return 0;
+        if (complete) return cycles;
+        var batches = groups.Select(g => (int)Math.Round(g.Tops.Where(_topNow.ContainsKey).Sum(t => KgOf(t, _topNow[t] - _topBase[t])) / g.Target, MidpointRounding.AwayFromZero)).DefaultIfEmpty(1).Max();
+        return Math.Clamp(batches, 1, cycles);
+    }
+
     private IReadOnlyList<ConsumptionRecord> BuildCycles(DateTimeOffset now, string status, int divisor)
     {
         int cycles = Cycles, d = Math.Max(1, divisor); _div = d; bool complete = status == "COMPLETE";
@@ -227,12 +245,13 @@ public sealed class ConsumptionRecorder
         var tops = StageMap.AggWeights.Zip(StageMap.AggTops).Concat(StageMap.CemWeights.Zip(StageMap.CemTops)).Concat(StageMap.WatWeights.Zip(StageMap.WatTops)).Concat(StageMap.AddWeights.Zip(StageMap.AddTops))
             .ToDictionary(x => x.First, x => x.Second, StringComparer.OrdinalIgnoreCase);
         var res = new List<ConsumptionRecord>();
+        int shareOver = UnwatchedShare(cycles, complete);
         // A total that did not rise once per cycle is still exact for the run, but its split between the cycles is only an even share: say so.
-        bool estimated = complete && _topNow.Any(t => t.Value > _topBase[t.Key] && (_topDeltas.TryGetValue(t.Key, out var rises) ? rises.Count : 0) != cycles);
+        bool estimated = complete && (shareOver > 0 || _topNow.Any(t => t.Value > _topBase[t.Key] && (_topDeltas.TryGetValue(t.Key, out var rises) ? rises.Count : 0) != cycles));
         for (int i = 0; i < cycles; i++)
         {
             int ii = i;
-            decimal K(string outTag) => CycleKg(outTag, tops[outTag], ii, cycles, complete);
+            decimal K(string outTag) => CycleKg(outTag, tops[outTag], ii, cycles, complete, shareOver);
             var s = i == 0 ? _start : i - 1 < _cycleMarks.Count ? _cycleMarks[i - 1] : _start + (now - _start) * i / cycles;
             var e = i == cycles - 1 ? now : i < _cycleMarks.Count ? _cycleMarks[i] : _start + (now - _start) * (i + 1) / cycles;
             if (e < s) e = s;

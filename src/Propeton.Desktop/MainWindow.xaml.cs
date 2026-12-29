@@ -19,8 +19,8 @@ public partial class MainWindow : Window
 {
     private readonly SqlitePlantStore _store;
     private RecipeForm? _activeRecipe; private ReportsView _reports = null!; private CementStockView _cementStock = null!; private CementPurchasesView _cementBuy = null!;
-    private readonly DispatcherTimer _timer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(750) };
-    private readonly DispatcherTimer _fast = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(30) };
+    private readonly PollTicker _timer = new(System.Windows.Threading.Dispatcher.CurrentDispatcher) { Interval = TimeSpan.FromMilliseconds(750) };
+    private readonly PollTicker _fast = new(System.Windows.Threading.Dispatcher.CurrentDispatcher) { Interval = TimeSpan.FromMilliseconds(30) };
     private bool _busy; private int _tick;
     private MonitorViewModel? _monitor; private TagBrowserViewModel? _tags;
     private SettingsService _settings = null!; private SettingsView _settingsView = null!; private NotificationsView _notifView = null!; private RecipeFormView _recipeView = null!; private SiloSelectView _siloView = null!; private readonly Dictionary<string, MasterDataView> _masterViews = new();
@@ -695,7 +695,7 @@ public partial class MainWindow : Window
     // ---------- fast weights tick (read-only) ----------
     private bool _fastBusy;
     // ---------- freeze log: says whether the screen itself stopped or the PLC stopped answering ----------
-    private System.Threading.Timer? _watchdog; private int _pinging; private long _weightsAt;
+    private System.Threading.Timer? _watchdog; private int _pinging; private long _weightsAt, _busyAt; private bool _stuckLogged;
     private void StartFreezeLog() => _watchdog = new(_ =>
     {
         if (System.Threading.Interlocked.CompareExchange(ref _pinging, 1, 0) != 0) return;   // the previous ping is still waiting for the screen
@@ -704,6 +704,11 @@ public partial class MainWindow : Window
         {
             long ms = Environment.TickCount64 - sent;
             if (ms > 1500) Propeton.Infrastructure.Plc.SerialDiag.Log("UI_STALL", new Dictionary<string, object?> { ["ms"] = ms, ["windowActive"] = IsActive });
+            if (_busy && !_stuckLogged && Environment.TickCount64 - _busyAt > 10000)
+            {
+                _stuckLogged = true;
+                Propeton.Infrastructure.Plc.SerialDiag.Log("TICK_STUCK", new Dictionary<string, object?> { ["ms"] = Environment.TickCount64 - _busyAt, ["windowActive"] = IsActive, ["sinceWeights"] = Environment.TickCount64 - _weightsAt });
+            }
             System.Threading.Interlocked.Exchange(ref _pinging, 0);
         });
     }, null, 1000, 500);
@@ -731,7 +736,7 @@ public partial class MainWindow : Window
     // ---------- tick ----------
     private async Task TickSafe()
     {
-        if (_busy) return; _busy = true;
+        if (_busy) return; _busy = true; _busyAt = Environment.TickCount64; _stuckLogged = false;
         try
         {
             var previous = _last;

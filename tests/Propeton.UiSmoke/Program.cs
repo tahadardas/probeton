@@ -580,6 +580,7 @@ finally { SqliteCleanup(); }
     await StartAbortSim.RunAsync(Check, TagCatalog.LoadEmbedded());
     await ResetSpeedSim.RunAsync(Check, TagCatalog.LoadEmbedded());
     await ResetConfirmSim.RunAsync(Check, TagCatalog.LoadEmbedded());
+    PollTickerSim.Run(Check);
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, keep: false);   // the site's problem
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200);                // the program's fix
     await PourSim.RunAsync(Check, TagCatalog.LoadEmbedded(), 200, flight: 2000);  // the safety ceiling
