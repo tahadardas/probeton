@@ -1,1 +1,1 @@
-5cebb838b7f228b46eefc8cebc9659507fa22c392d5e3924409ba4803a5c635f *PropetonNext-Setup-0.10.59.exe
+3a203a71a3bee42929fd9b63e131af23ab06ce8488a326e478415dbb9f1f4b78 *PropetonNext-Setup-0.10.59.exe
