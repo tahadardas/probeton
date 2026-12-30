@@ -157,15 +157,19 @@ UPDATE live_batches SET status=CASE WHEN batches_done<batches_requested THEN 'BA
     /// <summary>For reports over time: the records starting in [fromInclusive, toExclusive) and every other segment of the same batches,
     /// however long before or after. A batch is (order, batch number); a record without both stands alone.</summary>
     public IReadOnlyList<ConsumptionRecord> LoadConsumptionForPeriodWithRelatedSegments(DateTimeOffset fromInclusive, DateTimeOffset toExclusive) =>
-        Load(fromInclusive, toExclusive, null, @"WITH inside AS (SELECT id,live_batch_id,batch_no FROM batch_consumption WHERE started_at>=$f AND started_at<$t),
+        Load(fromInclusive, toExclusive, null, RelatedSegmentsSql);
+    /// <summary>The conditions of the partial index ux_consumption_live_batch_segment are repeated on the joined side, or SQLite scans it.</summary>
+    public const string RelatedSegmentsSql = @"WITH inside AS (SELECT id,live_batch_id,batch_no FROM batch_consumption WHERE started_at>=$f AND started_at<$t),
  wanted AS (SELECT id FROM inside UNION SELECT b.id FROM (SELECT DISTINCT live_batch_id,batch_no FROM inside WHERE live_batch_id IS NOT NULL AND batch_no>0) k
- JOIN batch_consumption b ON b.live_batch_id=k.live_batch_id AND b.batch_no=k.batch_no) ");
+ JOIN batch_consumption b ON b.live_batch_id=k.live_batch_id AND b.batch_no=k.batch_no
+ AND b.live_batch_id IS NOT NULL AND b.batch_no>0) ";
 
     private IReadOnlyList<ConsumptionRecord> Load(DateTimeOffset fromUtc, DateTimeOffset toUtc, int? order, string? wanted = null)
     {
         const string Range = "b.started_at>=$f AND b.started_at<$t AND ($o IS NULL OR b.live_batch_id=$o)";
         string where = wanted is null ? Range : "b.id IN (SELECT id FROM wanted)";
         using var c = OpenConnection(); var list = new List<ConsumptionRecord>();
+        using var snapshot = c.BeginTransaction(deferred: true);   // headers and items from one read, also while production is saving
         using (var q = c.CreateCommand())
         {
             q.CommandText = wanted + @"SELECT id,live_batch_id,batch_no,started_at,ended_at,status,COALESCE(recipe_name,''),COALESCE(volume_m3_milli,0),COALESCE(customer,''),COALESCE(site,''),COALESCE(truck,''),COALESCE(driver,''),COALESCE(order_no,''),weight_divisor,run_key

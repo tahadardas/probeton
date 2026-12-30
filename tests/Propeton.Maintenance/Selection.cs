@@ -6,7 +6,7 @@ static class Selection
     {
         ["consumption-reconcile"] = Range(1, 3), ["consumption-conflict"] = Range(4, 7), ["scale-freshness"] = Range(8, 10),
         ["materials-staleness"] = Range(11, 12), ["serial-timing"] = Range(13, 14), ["theme-resources"] = Range(15, 16),
-        ["maintenance-0.10.57"] = Range(1, 16), ["maintenance-0.10.58"] = Range(17, 22), ["maintenance-0.10.59"] = Range(23, 39), ["maintenance-0.10.60"] = Range(40, 47),
+        ["maintenance-0.10.57"] = Range(1, 16), ["maintenance-0.10.58"] = Range(17, 22), ["maintenance-0.10.59"] = Range(23, 39), ["maintenance-0.10.60"] = Range(40, 47), ["maintenance-0.10.61"] = Range(48, 57),
     };
 
     /// <summary>Numbers and group names separated by commas, each case once; null when any part is empty or unknown.</summary>

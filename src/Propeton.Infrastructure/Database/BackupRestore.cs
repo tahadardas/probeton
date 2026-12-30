@@ -34,7 +34,19 @@ public static partial class BackupService
         public long ExpectedDatabaseSize { get; init; }
         public DateTimeOffset CreatedUtc { get; init; }
     }
-    private sealed record Staged(string? source, string? restoreId, string? backupId);
+    private sealed record Staged
+    {   // pending.json; before 0.10.61 it had no approved fingerprint and no state, and such a staging is never applied by itself
+        public string? source { get; init; }
+        public string? sourcePath { get; init; }
+        public string? restoreId { get; init; }
+        public string? backupId { get; init; }
+        public DateTimeOffset staged { get; init; }
+        public string? approvedDatabaseSha256 { get; init; }
+        public long approvedDatabaseSize { get; init; }
+        public int approvedSchemaVersion { get; init; }
+        public string? recoveryManifestSha256 { get; init; }
+        public string? state { get; init; }
+    }
 
     private static string JournalPath(string dbPath) => Path.Combine(DbDir(dbPath), JournalName);
     /// <summary>A journal left by a finished or undone restore is only litter; an unreadable one counts as unfinished.</summary>
@@ -88,33 +100,104 @@ public static partial class BackupService
         return null;
     }
 
-    /// <summary>Stages a verified backup; it replaces the live database only at the next program start (see <see cref="ApplyPendingRestore"/>).</summary>
+    public const string PendingApproved = "PendingApproved", FailedAwaitingManualRetry = "FailedAwaitingManualRetry";
+    public const string StagedMismatch = "تعذر تطبيق الاستعادة لأن النسخة المجهزة لا تطابق النسخة التي تم التحقق منها. لم تتغير قاعدة البيانات الحالية.";
+    /// <summary>What waits in the restore folder. Only PendingApproved is ever applied without the user asking again.</summary>
+    public enum StagedRestore { None, PendingApproved, NeedsDecision }
+
+    /// <summary>Stages a verified backup; it replaces the live database only at the next program start (see <see cref="ApplyPendingRestore"/>).
+    /// Everything is built aside from a private copy of the file, and becomes the staged restore only when complete.</summary>
     public static string StageRestore(string file, string dbPath)
     {
         if (HasUnfinishedRestore(dbPath)) throw new InvalidOperationException("توجد استعادة سابقة غير مكتملة: أعد تشغيل البرنامج أولاً.");
-        var v = Verify(file); if (!v.Ok) throw new InvalidOperationException(v.Message);
-        string dir = RestoreDir(dbPath); if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(Path.Combine(dir, "recovery"));
-        string pending = Path.Combine(dir, "pending.sqlite");
-        if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        string dir = RestoreDir(dbPath), building = dir + ".building", old = dir + ".old";
+        if (Directory.Exists(building)) Directory.Delete(building, true);
+        Directory.CreateDirectory(Path.Combine(building, "recovery"));
+        try
         {
-            using var z = ZipFile.OpenRead(file);
-            var listed = v.Manifest?.Recovery?.Select(x => x.Name);
-            // backups made before 0.10.59 carried these two only
-            foreach (var n in listed ?? new[] { "recovery_inflight.json", "recovery_pending.json" })
-                if (IsRecoveryName(n) && z.GetEntry(RecoveryFolder + n) is { } e) e.ExtractToFile(Path.Combine(dir, "recovery", n), true);
-            if (v.Manifest?.Recovery is { } entries) File.WriteAllText(Path.Combine(dir, ManifestCopy), JsonSerializer.Serialize(entries, Json));
-            z.GetEntry(SqliteEntry)!.ExtractToFile(pending, true);
+            string copy = Path.Combine(building, "source" + Path.GetExtension(file));
+            File.Copy(file, copy);   // what is verified and what is staged are the same bytes, whatever happens to the original
+            var v = Verify(copy); if (!v.Ok) throw new InvalidOperationException(v.Message);
+            string pending = Path.Combine(building, "pending.sqlite");
+            var names = new List<string>();
+            if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                using var z = ZipFile.OpenRead(copy);
+                // backups made before 0.10.59 carried these two only
+                foreach (var n in v.Manifest?.Recovery?.Select(x => x.Name) ?? new[] { "recovery_inflight.json", "recovery_pending.json" })
+                    if (IsRecoveryName(n) && z.GetEntry(RecoveryFolder + n) is { } e) { e.ExtractToFile(Path.Combine(building, "recovery", n), true); names.Add(n); }
+                z.GetEntry(SqliteEntry)!.ExtractToFile(pending, true);
+            }
+            else File.Copy(copy, pending);
+            string approved = ShaOf(pending);
+            if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && v.Manifest is { } m && !string.Equals(approved, m.SqliteSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(StagedMismatch);
+            var (schema, _) = Inspect(pending, integrity: true);
+            SchemaCheck.ValidateRequiredSchema(pending);
+            var listed = v.Manifest?.Recovery ?? names.Select(n =>
+            {
+                var bytes = File.ReadAllBytes(Path.Combine(building, "recovery", n));
+                return new RecoveryEntry(n, bytes.LongLength, Hex(bytes), DateTime.UtcNow, null, null);
+            }).ToArray();
+            string manifest = Path.Combine(building, ManifestCopy);
+            File.WriteAllText(manifest, JsonSerializer.Serialize(listed, Json));
+            VerifyStagedFiles(manifest, Path.Combine(building, "recovery"));
+            File.Delete(copy);
+            WriteStaged(building, new Staged
+            {
+                source = Path.GetFileName(file), sourcePath = Path.GetFullPath(file), restoreId = Guid.NewGuid().ToString("N"), backupId = v.Manifest?.BackupId,
+                staged = DateTimeOffset.UtcNow, approvedDatabaseSha256 = approved, approvedDatabaseSize = new FileInfo(pending).Length,
+                approvedSchemaVersion = schema, recoveryManifestSha256 = ShaOf(manifest), state = PendingApproved,
+            });
+            // published last, in one rename; a good earlier staging stays until this one is complete
+            if (Directory.Exists(old)) Directory.Delete(old, true);
+            if (Directory.Exists(dir)) Directory.Move(dir, old);
+            try { Directory.Move(building, dir); }
+            catch (IOException) { if (Directory.Exists(old)) Directory.Move(old, dir); throw; }
         }
-        else File.Copy(file, pending, true);
-        File.WriteAllText(Path.Combine(dir, "pending.json"), JsonSerializer.Serialize(new { source = Path.GetFileName(file), staged = DateTimeOffset.Now, restoreId = Guid.NewGuid().ToString("N"), backupId = v.Manifest?.BackupId }));
-        return pending;
+        finally { TryDeleteDirectory(building); }
+        TryDeleteDirectory(old);
+        return Path.Combine(dir, "pending.sqlite");
     }
 
-    public static bool HasPendingRestore(string dbPath) => File.Exists(Path.Combine(RestoreDir(dbPath), "pending.sqlite"));
-    public static void CancelPendingRestore(string dbPath)
+    public static StagedRestore StagedState(string dbPath)
     {
-        if (HasUnfinishedRestore(dbPath)) return;   // a restore under way is finished or undone at the start, not cancelled
-        try { if (Directory.Exists(RestoreDir(dbPath))) Directory.Delete(RestoreDir(dbPath), true); } catch (IOException) { }
+        string dir = RestoreDir(dbPath);
+        if (!File.Exists(Path.Combine(dir, "pending.sqlite"))) return StagedRestore.None;
+        return ReadStaged(dir) is { state: PendingApproved, approvedDatabaseSha256: not null } ? StagedRestore.PendingApproved : StagedRestore.NeedsDecision;
+    }
+    /// <summary>A restore the next start will apply by itself.</summary>
+    public static bool HasPendingRestore(string dbPath) => StagedState(dbPath) == StagedRestore.PendingApproved;
+    /// <summary>A staged copy that failed, or was staged by an older version: nothing happens until the user decides.</summary>
+    public static bool HasFailedRestore(string dbPath) => StagedState(dbPath) == StagedRestore.NeedsDecision;
+    /// <summary>The backup the staged copy came from, to verify and stage it again; null when it is not there any more.</summary>
+    public static string? StagedSource(string dbPath) => ReadStaged(RestoreDir(dbPath))?.sourcePath is { } p && File.Exists(p) ? p : null;
+
+    public static (bool Ok, string Message) CancelPendingRestore(string dbPath)
+    {
+        // a restore under way is finished or undone at the start, not cancelled
+        if (HasUnfinishedRestore(dbPath)) return (false, "لا يمكن الإلغاء: توجد استعادة غير مكتملة تُستكمل أو يُتراجع عنها عند تشغيل البرنامج.");
+        string dir = RestoreDir(dbPath);
+        try
+        {
+            File.Delete(Path.Combine(dir, "pending.json"));   // without it nothing is applied by itself, whatever happens to the rest
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            return (true, "أُلغيت الاستعادة المعلّقة.");
+        }
+        catch (DirectoryNotFoundException) { return (true, "لا توجد استعادة معلّقة."); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (false, "تعذّر إلغاء الاستعادة: " + ex.Message); }
+    }
+
+    private static void TryDeleteDirectory(string dir)
+    {
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+    private static string ShaOf(string file) { using var s = File.OpenRead(file); return Convert.ToHexString(SHA256.HashData(s)); }
+    private static void WriteStaged(string dir, Staged s)
+    {
+        string path = Path.Combine(dir, "pending.json"), tmp = path + ".tmp";
+        using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write)) { JsonSerializer.Serialize(f, s); f.Flush(true); }
+        File.Move(tmp, path, true);
     }
 
     private static void WriteJournal(string dbPath, Journal j)
@@ -147,6 +230,16 @@ public static partial class BackupService
         }
         if (j is null && !File.Exists(pending)) return null;
         var staged = ReadStaged(dir);
+        if (j is null)
+        {
+            // an automatic attempt is made once: the approval is spent before anything is touched, so a failure needs no write to stay put
+            if (staged is { state: FailedAwaitingManualRetry }) return null;
+            bool approved = staged is { state: PendingApproved, approvedDatabaseSha256: not null };
+            try { Directory.CreateDirectory(dir); WriteStaged(dir, (staged ?? new Staged()) with { state = FailedAwaitingManualRetry }); }
+            catch (Exception ex) when (IsRestoreFailure(ex)) { return "تعذّرت الاستعادة ولم تتغيّر القاعدة الحالية: " + ex.Message; }
+            if (!approved) return "توجد نسخة مجهّزة بلا بصمة معتمدة (من إصدار أقدم) ولم تُطبَّق. افتح «النسخ الاحتياطي» لإعادة التحقق منها أو إلغائها.";
+        }
+        else if (staged?.approvedDatabaseSha256 is not null && staged.restoreId != j.RestoreId && File.Exists(pending)) throw Blocked(dbPath, j, null);
 
         void Step(string phase)
         {
@@ -168,8 +261,12 @@ public static partial class BackupService
             if (j.Phase is Prepared or Validated)
             {
                 if (!File.Exists(pending)) return Abandon(dbPath, j!, "الملف المجهّز غير موجود");
-                ValidateStaged(dir, pending);
-                j = j with { ExpectedDatabaseSha256 = Sha(pending), ExpectedDatabaseSize = new FileInfo(pending).Length };
+                try { ValidateStaged(dir, pending, staged); }
+                catch (Exception ex) when (IsRestoreFailure(ex)) { return Abandon(dbPath, j!, ex.Message); }
+                // the fingerprint approved when the user chose the backup, never that of whatever is in the folder now
+                j = staged?.approvedDatabaseSha256 is { } sha
+                    ? j with { ExpectedDatabaseSha256 = sha, ExpectedDatabaseSize = staged.approvedDatabaseSize }
+                    : j with { ExpectedDatabaseSha256 = ShaOf(pending), ExpectedDatabaseSize = new FileInfo(pending).Length };
                 Step(Validated);
                 // a full copy of what is about to be replaced, before anything moves
                 Directory.CreateDirectory(j.Quarantine);
@@ -188,7 +285,7 @@ public static partial class BackupService
                 bool moved = File.Exists(j.Aside);
                 if (File.Exists(pending))
                 {
-                    if (j.ExpectedDatabaseSha256 is null) j = j with { ExpectedDatabaseSha256 = Sha(pending), ExpectedDatabaseSize = new FileInfo(pending).Length };
+                    if (j.ExpectedDatabaseSha256 is null) j = j with { ExpectedDatabaseSha256 = ShaOf(pending), ExpectedDatabaseSize = new FileInfo(pending).Length };
                     else if (!Matches(pending, j.ExpectedDatabaseSha256, j.ExpectedDatabaseSize)) throw Blocked(dbPath, j, null);
                     if (File.Exists(dbPath))
                     {
@@ -247,7 +344,7 @@ public static partial class BackupService
             {
                 // decided by the files, not by the last written step: was the previous database touched?
                 if (!File.Exists(j.Aside) && (j.HadDatabase || File.Exists(pending) || !File.Exists(dbPath)))
-                    return Abandon(dbPath, j!, "ما زالت معلّقة: " + ex.Message);
+                    return Abandon(dbPath, j!, ex.Message);
                 return RollBack(dbPath, j) + " السبب: " + ex.Message;
             }
         }
@@ -264,7 +361,7 @@ public static partial class BackupService
     {
         if (j.HadDatabase && !File.Exists(dbPath)) throw Blocked(dbPath, j, null);
         TryDelete(JournalPath(dbPath));
-        return "تعذّرت الاستعادة ولم تتغيّر القاعدة الحالية: " + why;
+        return "تعذّرت الاستعادة ولم تتغيّر القاعدة الحالية: " + why + " — لن تُعاد المحاولة تلقائياً.";
     }
 
     private static Staged? ReadStaged(string dir)
@@ -293,12 +390,20 @@ public static partial class BackupService
     private static bool Matches(string file, string sha, long bytes) =>
         File.Exists(file) && new FileInfo(file).Length == bytes && string.Equals(Sha(file), sha, StringComparison.OrdinalIgnoreCase);
 
-    private static void ValidateStaged(string dir, string pending)
+    private static void ValidateStaged(string dir, string pending, Staged? approved)
     {
+        string manifest = Path.Combine(dir, ManifestCopy), folder = Path.Combine(dir, "recovery");
+        if (approved?.approvedDatabaseSha256 is { } sha)
+        {
+            if (!Matches(pending, sha, approved.approvedDatabaseSize) || !File.Exists(manifest) || !string.Equals(ShaOf(manifest), approved.recoveryManifestSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(StagedMismatch);
+            var listed = (JsonSerializer.Deserialize<RecoveryEntry[]>(File.ReadAllText(manifest)) ?? Array.Empty<RecoveryEntry>()).Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(folder) && Directory.GetFiles(folder).Any(f => !listed.Contains(Path.GetFileName(f)))) throw new InvalidOperationException(StagedMismatch);
+        }
         var (schema, _) = Inspect(pending, integrity: true);
         if (schema > SqliteMigrator.LatestVersion) throw new InvalidOperationException("النسخة أحدث من البرنامج");
         SchemaCheck.ValidateRequiredSchema(pending);
-        VerifyStagedFiles(Path.Combine(dir, ManifestCopy), Path.Combine(dir, "recovery"));
+        VerifyStagedFiles(manifest, folder);
     }
     private static void VerifyStagedFiles(string manifest, string folder)
     {
@@ -362,7 +467,7 @@ public static partial class BackupService
             SqlitePlantStore.RestoreOwnSeals(dbPath);
             WriteJournal(dbPath, j with { Phase = RolledBack });
             TryDelete(JournalPath(dbPath));
-            return "تعذّرت الاستعادة وأُعيدت الحالة السابقة كما كانت (ما زالت النسخة معلّقة ويمكن إلغاؤها).";
+            return "تعذّرت الاستعادة وأُعيدت الحالة السابقة كما كانت (النسخة محفوظة ولن تُعاد المحاولة تلقائياً: أعدها أو ألغها من «النسخ الاحتياطي»).";
         }
         catch (Exception ex) when (IsRestoreFailure(ex)) { throw Blocked(dbPath, j, ex); }
     }

@@ -54,7 +54,7 @@ public partial class MainWindow : Window
         PreviewKeyDown += SpaceHold_KeyDown;
         SizeChanged += (_, e) => TopBar.Padding = new Thickness(16, e.NewSize.Height < 700 ? 2 : 9, 16, e.NewSize.Height < 700 ? 2 : 9);   // the header gives way first
         PreviewKeyDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseMove += (_, _) => _lastInput = DateTime.Now;
-        Closing += (_, e) => { if (!ConfirmClose()) { e.Cancel = true; return; } _watchdog?.Dispose(); _timer.Stop(); _fast.Stop(); _monitor?.Disconnect(keepRun: _settings.GetBool("safety.resume_after_restart")); BackupOnExit(); };
+        Closing += (_, e) => { if (_backupView is { Restoring: true }) { e.Cancel = true; FlashBackup("انتظر انتهاء تجهيز الاستعادة قبل الإغلاق.", true); return; } if (!ConfirmClose()) { e.Cancel = true; return; } _watchdog?.Dispose(); _timer.Stop(); _fast.Stop(); _monitor?.Disconnect(keepRun: _settings.GetBool("safety.resume_after_restart")); BackupOnExit(); };
     }
 
     private void Init()
@@ -785,7 +785,7 @@ public partial class MainWindow : Window
     }
     private void FlashBackup(string text, bool error)
     {
-        Dispatcher.Invoke(() => { AlertText.Text = (error ? "⚠ " : "✓ ") + text; AlertBar.Background = Ui.Bg(new SolidColorBrush(error ? Color.FromRgb(0x7A, 0x1F, 0x1F) : Color.FromRgb(0x18, 0x65, 0x3A))); AlertBar.Visibility = Visibility.Visible; _alertUntil = DateTime.Now.AddSeconds(error ? 30 : 8); });
+        Dispatcher.InvokeAsync(() => { AlertText.Text = (error ? "⚠ " : "✓ ") + text; AlertBar.Background = Ui.Bg(new SolidColorBrush(error ? Color.FromRgb(0x7A, 0x1F, 0x1F) : Color.FromRgb(0x18, 0x65, 0x3A))); AlertBar.Visibility = Visibility.Visible; _alertUntil = DateTime.Now.AddSeconds(error ? 30 : 8); });
     }
     private void BackupOnExit()
     {

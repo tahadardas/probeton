@@ -123,7 +123,7 @@ static partial class Cases
         T.True(!note.StartsWith("تمت") && note.Contains("أُعيدت الحالة السابقة"), "never reported as done: " + note);
         T.Equal(2, r.Records.Count, "the previous database is back");
         T.True(LocalUnsaved(r).SequenceEqual(new[] { waiting }), "with its waiting record");
-        T.True(!BackupService.HasUnfinishedRestore(r.Store.FilePath) && BackupService.HasPendingRestore(r.Store.FilePath), "still staged, nothing half done");
+        T.True(!BackupService.HasUnfinishedRestore(r.Store.FilePath) && BackupService.HasFailedRestore(r.Store.FilePath), "kept for the user to decide, nothing half done");
     }
 
     private sealed class PowerCut : Exception { }
