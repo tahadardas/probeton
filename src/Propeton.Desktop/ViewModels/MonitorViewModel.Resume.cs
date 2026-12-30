@@ -47,11 +47,27 @@ public sealed partial class MonitorViewModel
             _liveBatchRowId = x.RowId;
             _orderDone.Clear(); foreach (var p in s.Done) _orderDone[p.Key] = p.Value;
             _orderBatches.Clear(); _orderBatches.AddRange(s.Batches.Select(b => ((decimal)b[0], b[1])));
+            RebuildOrderTotals(Order);
         }
         if (s.Run is { } run)
         {
             _recorder.Import(run); _checkResumedRun = true;
             Recovery.Delete(Recovery.InflightPath);   // the run goes on being tracked: it must not also be recorded as interrupted
+        }
+    }
+
+    /// <summary>The database is the record of what was made: a power cut between a save and the next run file must not shorten the order.</summary>
+    private void RebuildOrderTotals(ActiveOrder order)
+    {
+        var stored = _store.LoadOrderConsumption(order.RowId);
+        if (stored.Count == 0) return;
+        _orderDone.Clear(); _orderBatches.Clear();
+        foreach (var rec in stored)
+        {
+            foreach (var it in rec.Items) if (ProductionTable.KeyOf(it) is { } k) _orderDone[k] = _orderDone.GetValueOrDefault(k) + it.ActualKg;
+            if (rec.EndedUtc is not { } end || !rec.Status.StartsWith("COMPLETE", StringComparison.Ordinal)) continue;
+            _orderBatches.Add((rec.VolumeM3, (end - rec.StartedUtc).TotalSeconds));
+            order.Completed = Math.Max(order.Completed, rec.BatchNo);
         }
     }
 

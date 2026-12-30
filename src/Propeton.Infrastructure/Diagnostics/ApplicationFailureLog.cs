@@ -27,7 +27,11 @@ public static class ApplicationFailureLog
                 machine = Environment.MachineName,
                 exception = exception.ToString()
             }, JsonOptions);
-            lock (Gate) File.AppendAllText(file, line + Environment.NewLine, new UTF8Encoding(false));
+            lock (Gate)
+            {   // one earlier file is kept, as the serial log does
+                if (new FileInfo(file) is { Exists: true, Length: > 5 * 1024 * 1024 }) File.Move(file, file + ".1", true);
+                File.AppendAllText(file, line + Environment.NewLine, new UTF8Encoding(false));
+            }
         }
         catch
         {

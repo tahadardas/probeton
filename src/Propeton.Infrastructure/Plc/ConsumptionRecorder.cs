@@ -56,12 +56,12 @@ public sealed class ConsumptionRecorder
         if (!_active && _armed && state is BatchState.Started or BatchState.Running or BatchState.Waiting)
         {
             _active = true; _start = now; _peak.Clear(); _ctx = context(); _redirects.Clear();
-            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear(); OperatorConfirmed = false; _over.Clear(); _blind = false; _seenAt = now; _materialSeen.Clear(); _blindMaterials.Clear(); _lost = false;
+            _topNow.Clear(); _topBase.Clear(); _topDeltas.Clear(); _cycleMarks.Clear(); _lastMx = 0; _confirmed.Clear(); OperatorConfirmed = false; _over.Clear(); _blind = false; _seenAt = now; _materialSeen.Clear(); _blindMaterials.Clear(); _lost = false; _runKey = Guid.NewGuid().ToString("N");
         }
         if (!_active) return None;
         if (StageMap.AllWeightTags.Concat(StageMap.AllTopTags).Any(n => live.TryGetValue(n, out var seen) && seen.Quality == SignalQuality.Fresh)) { NoteBlind(now); _seenAt = now; }
         foreach (var m in Required())
-            if (m.Tags.Any(n => live.TryGetValue(n, out var x) && x.Quality == SignalQuality.Fresh)) { NoteUnread(m.Key, now); _materialSeen[m.Key] = now; }
+            if (m.Tags.All(n => live.TryGetValue(n, out var x) && x.Quality == SignalQuality.Fresh)) { NoteUnread(m.Key, now); _materialSeen[m.Key] = now; }
         foreach (var n in StageMap.AllWeightTags)
             if (live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh)
             { int w = (short)(ushort)v.Value; if (!_peak.TryGetValue(n, out var p) || w > p) _peak[n] = w; }
@@ -71,6 +71,7 @@ public sealed class ConsumptionRecorder
     }
 
     public const string Unwatched = "COMPLETE_UNWATCHED";
+    private string? _runKey;
 
     /// <summary>Materials the recipe asks for: the words that show them (run totals for several cycles, else finished weights), the planned kg of the
     /// run and the record items that hold them. The cement silos are one material: a silo change moves it between words.</summary>
@@ -167,10 +168,10 @@ public sealed class ConsumptionRecorder
     /// <summary>Everything needed to go on tracking a run after the program restarts.</summary>
     public sealed record Saved(DateTimeOffset Start, BatchContext? Context, Dictionary<string, int> Peak, Dictionary<string, long> TopNow, Dictionary<string, long> TopBase,
         Dictionary<string, List<long>> TopDeltas, List<DateTimeOffset> CycleMarks, int LastMx, List<int[]> Redirects, Dictionary<int, decimal>? Over = null, List<string>? Blind = null,
-        DateTimeOffset? SeenAt = null, Dictionary<string, DateTimeOffset>? MaterialSeen = null, List<string>? Confirmed = null, bool WatchLost = false, bool Lost = false);   // Over: null in files written by older versions
+        DateTimeOffset? SeenAt = null, Dictionary<string, DateTimeOffset>? MaterialSeen = null, List<string>? Confirmed = null, bool WatchLost = false, bool Lost = false, Dictionary<string, long>? Prime = null, string? RunKey = null);   // Over: null in files written by older versions
     public Saved? Export() => !_active ? null : new(_start, _ctx, new(_peak), new(_topNow), new(_topBase), _topDeltas.ToDictionary(x => x.Key, x => x.Value.ToList()), _cycleMarks.ToList(), _lastMx,
         _redirects.Select(x => new[] { x.Silo, x.Raw, x.Cycle }).ToList(), new(_over), _blindMaterials.ToList(),
-        _seenAt, new(_materialSeen), _confirmed.ToList(), _blind, _lost);
+        _seenAt, new(_materialSeen), _confirmed.ToList(), _blind, _lost, new(_prime), _runKey);
     public void Import(Saved s)
     {
         _active = true; _armed = true; _start = s.Start; _ctx = s.Context; _lastMx = s.LastMx;
@@ -181,7 +182,9 @@ public sealed class ConsumptionRecorder
         _cycleMarks.Clear(); _cycleMarks.AddRange(s.CycleMarks);
         // files of older versions have no list: a rise seen is then taken as confirmed, as before
         _confirmed.Clear(); foreach (var k in s.Confirmed ?? _topDeltas.Keys.ToList()) _confirmed.Add(k);
-        _prime.Clear(); OperatorConfirmed = false;   // nothing that allows an action comes back from a file
+        // the totals read before START: a material not yet weighed must still not count the run before
+        _prime.Clear(); foreach (var p in s.Prime ?? new()) _prime[p.Key] = p.Value;
+        _runKey = s.RunKey; OperatorConfirmed = false;   // nothing that allows an action comes back from a file
         // the time the program was closed counts as not watched: the last reading is the one from before
         _seenAt = s.SeenAt ?? s.Start; _blind = s.WatchLost; _lost = s.Lost;
         _materialSeen.Clear(); foreach (var p in s.MaterialSeen ?? new()) _materialSeen[p.Key] = p.Value;
@@ -271,7 +274,7 @@ public sealed class ConsumptionRecorder
         items.Add(new("WAT", "ماء", c?.WaterTarget * mult, StageMap.WatWeights.Sum(K)));
         items.Add(new("ADD", "مضاف", c?.AdditiveTarget * mult, StageMap.AddWeights.Sum(K)));
         return new ConsumptionRecord(0, c?.LiveBatchId, batchNo, start, end, c is null ? status + "_PANEL" : status, c?.Recipe ?? "", (c?.VolumeM3 ?? 0) * mult,
-            c?.Customer ?? "", c?.Site ?? "", c?.Truck ?? "", c?.Driver ?? "", c?.OrderNo ?? "", d, items);
+            c?.Customer ?? "", c?.Site ?? "", c?.Truck ?? "", c?.Driver ?? "", c?.OrderNo ?? "", d, items) { RunKey = _runKey };
     }
 
     /// <summary>Weight (kg) of one item in cycle <paramref name="i"/> of the run.</summary>

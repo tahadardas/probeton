@@ -71,7 +71,7 @@
      <TextBlock x:Name="TimeList" Style="{StaticResource Lbl}" FontSize="14" Margin="24,0,0,0" VerticalAlignment="Center" TextAlignment="Right" TextWrapping="Wrap" MaxWidth="360"/>
     </StackPanel>
    </Border>
-     <Viewbox Grid.Row="1" Margin="0,2" Stretch="Fill"><Canvas x:Name="Plant" Width="760" Height="520" Background="{DynamicResource PanelAlt}"/></Viewbox>
+     <Viewbox Grid.Row="1" Margin="0,2" Stretch="Uniform"><Canvas x:Name="Plant" Width="760" Height="520" Background="{DynamicResource PanelAlt}"/></Viewbox>
   </Grid>
  </Grid>
 </UserControl>

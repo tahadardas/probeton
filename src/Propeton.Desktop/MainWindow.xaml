@@ -20,9 +20,16 @@
   </Border>
   <Menu x:Name="MainMenu" DockPanel.Dock="Top"/>
   <Border x:Name="AlertBar" DockPanel.Dock="Bottom" Visibility="Collapsed" Padding="12,6" Background="#7A1F1F"><TextBlock x:Name="AlertText" FontSize="14" FontWeight="Bold" Foreground="White"/></Border>
+  <!-- status: what the operator needs first (link, weights, saving) reads at a glance; technical detail is in the tooltips -->
   <Border DockPanel.Dock="Bottom" Background="{DynamicResource BarBg}" Padding="12,4"><DockPanel>
-   <TextBlock DockPanel.Dock="Left" x:Name="DbText" FontSize="11" Foreground="{DynamicResource FgMuted}"/>
-   <TextBlock FontSize="12" Foreground="{DynamicResource FgMuted}"><Run Text="وضع التشغيل: "/><Run x:Name="ModeText" Text="LIVE" Foreground="{DynamicResource AccentText}"/><Run Text="   |   المنفذ: "/><Run x:Name="PortText"/><Run x:Name="PlcStatusText" Text="   |   PLC: غير متصل"/><Run Text="   |   الخلاط: يعمل (آلي من الـPLC)   |   CJ1M-CPU12   |   وصفات: "/><Run x:Name="RecipeCountRun" Text="0"/><Run Text="   طلبيات: "/><Run x:Name="BatchCountRun" Text="0"/></TextBlock>
+   <TextBlock DockPanel.Dock="Right" x:Name="DbText" FontSize="11" Foreground="{DynamicResource FgMuted}" VerticalAlignment="Center" MaxWidth="260" TextTrimming="CharacterEllipsis"/>
+   <WrapPanel TextElement.FontSize="13" TextElement.Foreground="{DynamicResource FgMain}">
+    <TextBlock Margin="0,0,22,0" FontWeight="Bold"><Run Text="الوضع: "/><Run x:Name="ModeText" Text="LIVE" Foreground="{DynamicResource AccentText}"/></TextBlock>
+    <TextBlock x:Name="PlcStatusText" Margin="0,0,22,0" FontWeight="Bold" Text="PLC: غير متصل"/>
+    <TextBlock x:Name="WarnText" Margin="0,0,22,0" FontWeight="Bold" Foreground="{DynamicResource Warn}" TextWrapping="Wrap"/>
+    <TextBlock Margin="0,0,22,0" Foreground="{DynamicResource FgMuted}" ToolTip="CJ1M-CPU12 — الخلاط يعمل آلياً من الـPLC"><Run Text="المنفذ: "/><Run x:Name="PortText"/></TextBlock>
+    <TextBlock Foreground="{DynamicResource FgMuted}"><Run Text="وصفات: "/><Run x:Name="RecipeCountRun" Text="0"/><Run Text="   طلبيات: "/><Run x:Name="BatchCountRun" Text="0"/></TextBlock>
+   </WrapPanel>
   </DockPanel></Border>
   <TabControl x:Name="Pages" Margin="0" Background="{DynamicResource PageBg}" BorderThickness="0" Padding="0">
    <TabControl.ItemContainerStyle><Style TargetType="TabItem"><Setter Property="Visibility" Value="Collapsed"/></Style></TabControl.ItemContainerStyle>

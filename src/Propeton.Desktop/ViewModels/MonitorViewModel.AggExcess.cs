@@ -52,20 +52,41 @@ public sealed partial class MonitorViewModel
 
     private int _excessLastCycle; private int[] _excessTargets = new int[4];
 
-    /// <summary>Identity of the PLC run going on: made once, kept on disk until the PLC is seen finished or idle, or the program starts another run,
-    /// so a restart in the middle of a run finds the same one.</summary>
-    private string? _runId;
-    private string? RunIdPath => Recovery is null ? null : Path.Combine(Path.GetDirectoryName(Recovery.RunStatePath)!, "run_id.txt");
-    private string RunId()
+    /// <summary>Identity of the PLC run going on: made once, kept in the database until the PLC is seen finished or idle, or the program starts
+    /// another run, so a restart or a power cut in the middle of a run finds the same one. Null when it cannot be read or kept: then there is no
+    /// identity to compensate under, and no other one is made up.</summary>
+    private string? _runId; private bool _runIdKept = true;
+    private const string RunIdKey = "run_id";
+    private string? RunIdFile => Recovery is null ? null : Path.Combine(Path.GetDirectoryName(Recovery.RunStatePath)!, "run_id.txt");   // 0.10.53
+    private string? RunId()
     {
         if (_runId is not null) return _runId;
-        if (RunIdPath is { } p && Recovery!.ReadText(p) is { Length: > 0 } kept) return _runId = kept.Trim();
-        _runId = Guid.NewGuid().ToString("N");
-        if (RunIdPath is { } path) try { Recovery!.WriteText(path, _runId); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ApplicationFailureLog.Write("RUN_ID", ex); }
-        return _runId;
+        try
+        {
+            var kept = _store.GetRuntime(RunIdKey);
+            if (kept is null && RunIdFile is { } p && File.Exists(p)) kept = File.ReadAllText(p).Trim();
+            var id = string.IsNullOrEmpty(kept) ? Guid.NewGuid().ToString("N") : kept;
+            _store.SetRuntime(RunIdKey, id); _runIdKept = true;
+            return _runId = id;
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException) { ApplicationFailureLog.Write("RUN_ID", ex); return null; }
     }
-    private void ForgetRunId() { _runId = null; if (RunIdPath is { } p) Recovery!.Delete(p); }
+    private void ForgetRunId()
+    {
+        _runId = null;
+        if (!_runIdKept) return;   // this runs on every idle read: write only when there is something to drop
+        try { _store.SetRuntime(RunIdKey, null); if (RunIdFile is { } p) Recovery!.Delete(p); _runIdKept = false; }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) { ApplicationFailureLog.Write("RUN_ID", ex); }
+    }
+
+    /// <summary>Screen hook: the authorised operator says they checked the material after a compensation nobody confirmed. False = not reviewed.</summary>
+    public Func<CompensationOp, bool>? ConfirmCompensationReview { get; set; }
+    /// <summary>The unreviewed unconfirmed compensation of the run going on; one of an earlier run does not hold this one.</summary>
+    private CompensationOp? PendingReview()
+    {
+        var id = _runId ?? _store.GetRuntime(RunIdKey);
+        return id is null ? null : _store.UnreviewedCompensation(id);
+    }
 
     private void ObserveExcess(IReadOnlyDictionary<string, TagValue> live)
     {
@@ -149,7 +170,8 @@ public sealed partial class MonitorViewModel
             var at = DateTimeOffset.UtcNow;
             operation = Guid.NewGuid().ToString("N");
             // on disk before the PLC, and one per run and cycle whatever the time passed or the restarts in between
-            if (!_store.TryReserveCompensation(new CompensationOp(operation, RunId(), order, batch, material, ExcessKg(over.Raw), kg ?? ExcessKg(over.Raw), null,
+            if (RunId() is not { } run) { operation = ""; return (false, "تعذر حفظ هوية هذا التشغيل؛ لم يُرسل تعويض."); }
+            if (!_store.TryReserveCompensation(new CompensationOp(operation, run, order, batch, material, ExcessKg(over.Raw), kg ?? ExcessKg(over.Raw), null,
                 hata, value, LoginName ?? "", at, at, "Pending", over.Cycle)))
             { operation = ""; return (false, "سبق إرسال تعويض لهذه الزيادة (راجع تقرير التعويضات)؛ لم يُرسل شيء."); }
             _store.RecordConnectionEvent("AGG_COMP_PENDING", Event("سيُرسل"));
@@ -179,7 +201,6 @@ public sealed partial class MonitorViewModel
 
         (bool, string) Unknown()
         {
-            _reviewNeeded = true;
             try { _store.SetCompensationStatus(operation, "Unknown"); _store.RecordConnectionEvent("AGG_COMP_UNKNOWN", Event("نتيجة مجهولة")); }
             catch (Exception ex) { ApplicationFailureLog.Write("COMPENSATION", ex); }
             return (false, "⚠ نتيجة التعويض مجهولة: أُرسل ولم يتأكد. لن يعيد البرنامج إرساله. راقب وزن المادة في الخلطة التالية.");

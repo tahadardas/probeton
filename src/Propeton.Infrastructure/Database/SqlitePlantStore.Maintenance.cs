@@ -171,7 +171,7 @@ VALUES($e,$k,$at,$t,$d,$l,$lp,$dt,$p,$uh,$ub,$um,$rb,$ca); SELECT last_insert_ro
         {
             using var q = c.CreateCommand();
             q.CommandText = "UPDATE maint_events SET voided=1,void_reason=$r,voided_by=$b,voided_at=$t WHERE id=$i AND voided=0";
-            q.Parameters.AddWithValue("$r", reason.Trim()); q.Parameters.AddWithValue("$b", actor); q.Parameters.AddWithValue("$t", Iso(DateTimeOffset.UtcNow)); q.Parameters.AddWithValue("$i", id);
+            q.Parameters.AddWithValue("$r", reason!.Trim()); q.Parameters.AddWithValue("$b", actor); q.Parameters.AddWithValue("$t", Iso(DateTimeOffset.UtcNow)); q.Parameters.AddWithValue("$i", id);
             if (q.ExecuteNonQuery() == 0) throw new ArgumentException("السجل غير موجود أو ملغى سابقاً.");
         }
         MaintAudit("MAINT_EVENT_VOID", "maint_events", id, reason.Trim(), actor);

@@ -61,11 +61,14 @@ public sealed class ReportsView : UserControl
         Content = dock;
     }
     private readonly Button _compensations;
+    /// <summary>Batches made but not stored yet: a report over the database is short of them and must say so (also on paper).</summary>
+    public Func<int>? PendingRecords { get; set; }
+    private ReportTable Marked(ReportTable t) => PendingRecords?.Invoke() is > 0 and var n ? t with { Title = $"{t.Title} — غير مكتمل: {n} سجل خلطة لم يُحفظ بعد" } : t;
     private void ShowCompensations()
     {
         var f = new DateTimeOffset((_from.SelectedDate ?? DateTime.Today).Date); var t = new DateTimeOffset((_to.SelectedDate ?? DateTime.Today).Date.AddDays(1));
         _records = Array.Empty<ConsumptionRecord>();   // no batch slip from these rows
-        _table = ReportService.Compensations(_store.Compensations(f.ToUniversalTime(), t.ToUniversalTime()), _store.LoadConsumption(f, t.AddDays(1)));
+        _table = ReportService.Compensations(_store.Compensations(f.ToUniversalTime(), t.ToUniversalTime()), _store.LoadConsumption(f, t.AddDays(1)), _store.CompensationReviews());
         _title.Text = _table.Title; ReportGrid.Fill(_grid, _table); _msg.Text = "";
     }
     private string Plant => _settings.Get("general.plant_name");
@@ -95,7 +98,7 @@ public sealed class ReportsView : UserControl
             "ptotals" when _m3 => ReportService.PouredVolume(_records, by), "dispensed" => ReportService.Dispensed(_records), "reqgiven" => ReportService.RequiredVsGiven(_records), "ptotals" => ReportService.ProductionTotals(_records, by),
             "mtotals" => ReportService.MaterialTotals(_records), _ => ReportService.Production(_records)
         };
-        _title.Text = _table.Title; ReportGrid.Fill(_grid, _table);
+        _table = Marked(_table); _title.Text = _table.Title; ReportGrid.Fill(_grid, _table);
         _compensations.Visibility = _store.Compensations(new DateTimeOffset(f).ToUniversalTime(), new DateTimeOffset(t).ToUniversalTime()).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _msg.Text = _records.Count == 0 ? "لا توجد صبّات مسجلة في هذه الفترة. تُسجَّل الصبّة تلقائيًا عند اكتمال خلطاتها بقراءة أوزان الـPLC." : _records.Count + " صبّة (كل صبّة = الطلبية كاملة)" + (_id is "production" or "dispensed" ? " — انقر مرتين على صبّة لعرض إيصالها." : "");
     }

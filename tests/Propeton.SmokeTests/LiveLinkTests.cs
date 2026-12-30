@@ -321,7 +321,7 @@ public static class LiveLinkTests
         var prm = new RecipeDownloadParams(1, RecipeDownloadParams.LegacyDefaults);
         var (words, perr) = RecipeDownloadPlan.Build(rf, 7, prm, cat);
         check(words is not null && perr is null && words.Single(x => x.Word == 17).Value == 200 && words.Single(x => x.Word == 30).Value == 7 && words.Single(x => x.Word == 26).Value == 120 && words.Single(x => x.Word == 20).Value == 0, "Recipe: plan maps kg to D16-D30 and batch number to D30");
-        check(words!.All(x => x.Word != 27 && x.Word < 576) && words.Single(x => x.Word == 31).Value == 1, "Recipe: D27 and handshake words are never in the plan; D31 SANAPER = 1 always sent");
+        check(words!.All(x => x.Word != 27 && x.Word < 576) && words!.Single(x => x.Word == 31).Value == 1, "Recipe: D27 and handshake words are never in the plan; D31 SANAPER = 1 always sent");
         check(RecipeDownloadPlan.Build(rf, 7, new RecipeDownloadParams(1000, RecipeDownloadParams.LegacyDefaults), cat).Error is not null, "Recipe: scaled value above 32767 is rejected");
         var fr = new FakeHostLinkPlc(); var gl = Make(fr);
         var dl = await RecipeDownloader.RunAsync(gl, words!);

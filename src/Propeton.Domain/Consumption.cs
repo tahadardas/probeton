@@ -8,6 +8,8 @@ public sealed record ConsumptionRecord(
     string Recipe, decimal VolumeM3, string Customer, string Site, string Truck, string Driver, string OrderNo,
     int WeightDivisor, IReadOnlyList<ConsumptionItem> Items)
 {
+    /// <summary>Identity of the tracked run this record came from; null on records of older versions.</summary>
+    public string? RunKey { get; init; }
     /// <summary>Seconds of each batch of a merged pour (filled by the reports only; not stored).</summary>
     public IReadOnlyList<double>? BatchSeconds { get; init; }
     /// <summary>Finished batches of a merged pour (null on a stored record). Its VolumeM3 is the volume of these only.</summary>

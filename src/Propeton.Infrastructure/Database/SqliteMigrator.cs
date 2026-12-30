@@ -33,6 +33,7 @@ public static class SqliteMigrator
         (18, "Propeton.Infrastructure.Database.Migrations.018_maintenance.sql"),
         (19, "Propeton.Infrastructure.Database.Migrations.019_compensations.sql"),
         (20, "Propeton.Infrastructure.Database.Migrations.020_compensation_identity.sql"),
+        (21, "Propeton.Infrastructure.Database.Migrations.021_run_identity_review.sql"),
     };
 
     public static int LatestVersion => Migrations[^1].Version;

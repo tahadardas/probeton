@@ -173,7 +173,8 @@ public partial class ProductionView
         var box = new Border { Width = ColW, Height = 92, Background = Br("#0F6F73"), CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 6, 8, 6) };
         _info = new TextBlock { Foreground = Brushes.White, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, FlowDirection = FlowDirection.RightToLeft }; box.Child = _info;
         Canvas.SetLeft(box, ColX); Canvas.SetTop(box, 388); Panel.SetZIndex(box, 8); Plant.Children.Add(box);
-        _bottom = Txt("", 14, 480, 12, "#1B5E57", true, 270, TextAlignment.Left, 9); _status = Txt("", ColX, 480, 12, "#1B5E57", true, ColW, TextAlignment.Left, 9);
+        _bottom = Txt("", 14, 472, 11, "#1B5E57", true, 270, TextAlignment.Left, 9); _bottom.TextWrapping = TextWrapping.Wrap;   // a long company name must not run under the truck
+        _status = Txt("", ColX, 480, 12, "#1B5E57", true, ColW, TextAlignment.Left, 9);
         BuildProducedCard();
         ApplyLive(_lastSnapshot);
     }
@@ -249,10 +250,11 @@ public partial class ProductionView
         }
         _beacon.Visibility = Any(p, MixerDoorBits) ? Visibility.Visible : Visibility.Hidden;
         _mixerFx.Opacity = Any(p, MixerDoorBits) ? .85 : _mixerFull && p.Connected ? .6 : 0;
-        foreach (var r in _scaleRows)
+        for (int k = 0; k < _scaleRows.Count; k++)
         {
-            var (on, value, state) = r.Get(p);
-            r.Value.Text = p.Connected ? value : "—"; r.State.Text = p.Connected ? state : "";
+            var r = _scaleRows[k]; var (on, value, state) = r.Get(p);
+            bool read = k > 3 || (p.Unavailable & (1 << k)) == 0;   // rows 0..3 are the four scales: not read is not zero
+            r.Value.Text = p.Connected && read ? value : "—"; r.State.Text = p.Connected && read ? state : "";
             r.Dot.Fill = Br(!p.Connected ? "#C9D1D7" : on ? r.Color : "#B9C4CC");
             if (on && p.Connected && _pulsing.Add(r.Dot)) r.Dot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, .3, TimeSpan.FromMilliseconds(450)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
             else if (!(on && p.Connected) && _pulsing.Remove(r.Dot)) { r.Dot.BeginAnimation(OpacityProperty, null); r.Dot.Opacity = 1; }

@@ -295,7 +295,7 @@ static class AggExcessSim
         var db = Path.Combine(Path.GetTempPath(), "resume-" + Guid.NewGuid().ToString("N") + ".sqlite");
         var store = new SqlitePlantStore(db); store.Initialize(); var s = new SettingsService(store);
         store.AuthorizeController("sim", new string('a', 64), "ref");
-        var fake = new FakeHostLinkPlc(); fake.Cio[64] = 0b11; int Word(string n) => cat.Get(n).Address.Word;
+        var fake = new FakeHostLinkPlc(); fake.Cio[64] = 0b11;
         var vm = new MonitorViewModel(cat, store, s, (x, a) => SerialTransportFactory.Wrap(fake, a)) { LicenceCheck = () => true };
         await vm.ConnectAndVerifyAsync(); await vm.TickAsync();
         fake.Cio[59] = 0b0110; fake.Dm[577] = 1; await vm.TickAsync();
@@ -361,6 +361,53 @@ static class AggExcessSim
         check(guess.Status != "COMPLETE" && guess.After == guess.Before, $"Tuning: estimated weights change nothing ({guess.Before} -> {guess.After}, {guess.Status})");
         var cut = await Run(false, true);
         check(cut.Status == "COMPLETE" && cut.After == cut.Before, $"Tuning: a batch shortened by a compensation teaches nothing ({cut.Before} -> {cut.After})");
+    }
+
+    /// <summary>One silent scale neither freezes the others nor shows as zero; an unconfirmed compensation needs a named review; the port is released.</summary>
+    public static async Task RunFinalAsync(Action<bool, string> check, TagCatalog cat)
+    {
+        var db = Path.Combine(Path.GetTempPath(), "final-" + Guid.NewGuid().ToString("N") + ".sqlite");
+        var store = new SqlitePlantStore(db); store.Initialize(); var s = new SettingsService(store);
+        store.AuthorizeController("sim", new string('a', 64), "ref");
+        var fake = new FakeHostLinkPlc(); fake.Cio[64] = 0b11; int Word(string n) => cat.Get(n).Address.Word;
+        var wire = new Dropping(fake);
+        var vm = new MonitorViewModel(cat, store, s, (x, a) => SerialTransportFactory.Wrap(wire, a)) { LicenceCheck = () => true };
+        await vm.ConnectAndVerifyAsync(); await vm.TickAsync();
+        fake.Cio[59] = 0b0110; fake.Dm[Word("AGR1LCR")] = 400; fake.Dm[Word("CMLCR")] = 100; await vm.TickAsync(); await vm.FastTickAsync();
+        int cement = vm.Snapshot.CementKg, sand = vm.Snapshot.AggregateKg;
+        // the four live scales share one frame (D128..D148): a silent frame must leave all four as they were, never zero
+        wire.Silent = Word("CMLCR"); fake.Dm[Word("AGR1LCR")] = 800; fake.Dm[Word("CMLCR")] = 900;
+        await vm.FastTickAsync();
+        check(cement > 0 && vm.Snapshot.AggregateKg == sand && vm.Snapshot.CementKg == cement, $"Scales: a silent weight frame shows no false zero ({sand}/{cement} -> {vm.Snapshot.AggregateKg}/{vm.Snapshot.CementKg})");
+        wire.Silent = -1;
+        check(MainWindowLine("cement 3 s", true).Contains("وزن قديم") && MainWindowLine("cement 3 s", true).Contains("لم تُحفظ") && MainWindowLine(null, false) == "", "Status bar: old weights and unsaved batches are both said");
+
+        // unconfirmed compensation of this run: pressing again is not a review
+        fake.Dm[577] = 1; fake.Cio[59] = 0b0110; await vm.TickAsync();
+        store.SetRuntime("run_id", "run-now");
+        store.InsertCompensation(new CompensationOp("u1", "run-now", null, 1, 1, 500, 200, null, 0, 800, "x", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "Unknown", 1));
+        int Releases() => fake.Frames.Count(f => f.Substring(3, 2) == "WD" && f.Substring(5, 4) == "0581");
+        var first = await vm.ResumeAsync(); var second = await vm.ResumeAsync();
+        check(Releases() == 0 && first.Contains("مجهولة") && second.Contains("مجهولة"), "Review: two presses release nothing");
+        vm.ConfirmCompensationReview = _ => true; fake.Dm[577] = 0;
+        await vm.ResumeAsync();
+        check(Releases() == 1 && store.UnreviewedCompensation("run-now") is null, "Review: after the named review the operator's press releases, once");
+
+        var closing = System.Diagnostics.Stopwatch.StartNew(); wire.SlowClose = 3000; vm.Disconnect(); var took = closing.ElapsedMilliseconds;
+        check(took < 1000, $"Link: closing a slow port does not hold the window ({took} ms)");
+        wire.SlowClose = 0;
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var f in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(f); } catch { } }
+    }
+    private static string MainWindowLine(string? stale, bool unsaved) => Propeton.Desktop.MainWindow.WarningLine(stale, unsaved);
+    private sealed class Dropping(FakeHostLinkPlc plc) : ISerialTransport
+    {
+        public int Silent = -1, SlowClose;
+        public async Task<string> ExchangeAsync(string frame, TimeSpan timeout, CancellationToken ct = default)
+        {   // a read that covers the silent word gets no answer
+            if (Silent >= 0 && frame.Substring(3, 2) == "RD") { int start = int.Parse(frame.Substring(5, 4)), n = int.Parse(frame.Substring(9, 4)); if (Silent >= start && Silent < start + n) throw new TimeoutException("silent"); }
+            return await plc.ExchangeAsync(frame, timeout, ct);
+        }
+        public async ValueTask DisposeAsync() { if (SlowClose > 0) await Task.Delay(SlowClose); }
     }
 
     /// <summary>A lost link must not print zeros as if the scales were empty: the last read weights stay, marked as not live.</summary>

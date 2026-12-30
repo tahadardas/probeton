@@ -117,7 +117,7 @@ public static class ReportService
 
     /// <summary>Manual compensations. «المؤكد كتابته» is what the PLC gave back after the write; the effect is what the next batch was recorded to weigh.
     /// <paramref name="batches"/> are the stored per-batch records, not merged pours.</summary>
-    public static ReportTable Compensations(IReadOnlyList<CompensationOp> ops, IReadOnlyList<ConsumptionRecord> batches)
+    public static ReportTable Compensations(IReadOnlyList<CompensationOp> ops, IReadOnlyList<ConsumptionRecord> batches, IReadOnlyDictionary<string, string>? reviewed = null)
     {
         string[] names = { "رمل", "مازار", "فولي", "عدسي" };
         string State(string s) => s switch { "Verified" => "تأكدت الكتابة", "Unknown" => "نتيجة مجهولة — راجع", "Cancelled" => "لم يُرسل", "Rejected" => "رُفض", "Writing" => "قيد الكتابة", _ => "لم يُرسل بعد" };
@@ -131,8 +131,9 @@ public static class ReportService
             "Writing" => "قيد التحقق", "Pending" => "بانتظار التنفيذ", _ => "غير مؤكد"
         };
         var rows = ops.Select(o => new[] { Dt(o.CreatedUtc), o.OrderId?.ToString(Inv) ?? "—", o.BatchNo.ToString(Inv), o.Material is >= 1 and <= 4 ? names[o.Material - 1] : o.Material.ToString(Inv),
-            N(o.DetectedKg), N(o.RequestedKg), o.Status == "Verified" && o.AppliedKg is { } a ? N(a) : "—", (o.BatchNo + 1).ToString(Inv), Left(o), o.Operator, State(o.Status), Weight(o), Next(o) is { } n ? StatusAr(n.Status) : "—" }).ToList();
-        return new("تعويضات زيادة الحصويات (كغ) — «المتبقي» حسابي من الكمية المؤكد كتابتها، لا من الميزان", new[] { "التاريخ والوقت", "الطلبية", "خلطة الزيادة", "المادة", "الزيادة المكتشفة", "المطلوب تعويضه", "المؤكد كتابته", "خلطة التعويض", "المتبقي الحسابي", "المشغل", "الحالة", "وزن المادة المسجل في خلطة التعويض", "جودة ذلك الوزن" }, rows);
+            N(o.DetectedKg), N(o.RequestedKg), o.Status == "Verified" && o.AppliedKg is { } a ? N(a) : "—", (o.BatchNo + 1).ToString(Inv), Left(o), o.Operator, State(o.Status), Weight(o), Next(o) is { } n ? StatusAr(n.Status) : "—",
+            o.RunId.Length >= 8 ? o.RunId[..8] : "—", reviewed is not null && reviewed.TryGetValue(o.OperationId, out var who) ? who : "—" }).ToList();
+        return new("تعويضات زيادة الحصويات (كغ) — «المتبقي» حسابي من الكمية المؤكد كتابتها، لا من الميزان", new[] { "التاريخ والوقت", "الطلبية", "خلطة الزيادة", "المادة", "الزيادة المكتشفة", "المطلوب تعويضه", "المؤكد كتابته", "خلطة التعويض", "المتبقي الحسابي", "المشغل", "الحالة", "وزن المادة المسجل في خلطة التعويض", "جودة ذلك الوزن", "هوية التشغيل", "راجعها" }, rows);
     }
 
     public static bool IsComplete(ConsumptionRecord x) => x.Status.StartsWith("COMPLETE", StringComparison.Ordinal);

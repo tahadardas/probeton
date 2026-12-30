@@ -77,7 +77,7 @@ public partial class MainWindow : Window
             _store.PruneNotifications(_settings.GetInt("notify.retention_days"));
             var catalog = TagCatalog.LoadEmbedded();
             _store.ImportTagCatalog(catalog, "CXT:PI150-04T");
-            _monitor = new MonitorViewModel(catalog, _store, _settings) { EnsureAuthorized = AuthorizeAsync, ConfirmRecovery = ConfirmRecovery, Recovery = new Propeton.Infrastructure.Recovery.RecoveryFiles(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_dbPath))!) }; _monitor.RestoreRecovery(); PlcPage.DataContext = _monitor;
+            _monitor = new MonitorViewModel(catalog, _store, _settings) { EnsureAuthorized = AuthorizeAsync, ConfirmRecovery = ConfirmRecovery, ConfirmCompensationReview = ConfirmCompensationReview, Recovery = new Propeton.Infrastructure.Recovery.RecoveryFiles(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_dbPath))!) }; _monitor.RestoreRecovery(); PlcPage.DataContext = _monitor;
             _tags = new TagBrowserViewModel(catalog); TagsPage.DataContext = _tags;
             _monitor.LoginName = _me?.Username;
             _usersView = new UsersView(_users, () => _me?.Username ?? "", u => { _me = u; BuildMenu(); });
@@ -108,7 +108,7 @@ public partial class MainWindow : Window
             _monitor.MaterialCutSettled += (ok, detail) => Dispatcher.BeginInvoke(() => PublishOperational(new DesiredAlarm($"CUT_DONE_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", ok ? Severity.Info : Severity.Critical, "إغلاق مادة من البرنامج", detail), playSound: !ok));
             _siloView.SwitchRequested += () => SiloWindow().Show("تحويل سحب الإسمنت", _siloInUse);
             _monitor.PhaseChanged += UpdateLinkBadge;
-            _reports = new ReportsView(_store, _settings); _cementStock = new CementStockView(_store, _settings) { Sensors = () => _monitor?.SiloSensors }; _cementBuy = new CementPurchasesView(_store, _settings);
+            _reports = new ReportsView(_store, _settings) { PendingRecords = () => _monitor?.Recovery?.Unsaved.Count ?? 0 }; _cementStock = new CementStockView(_store, _settings) { Sensors = () => _monitor?.SiloSensors }; _cementBuy = new CementPurchasesView(_store, _settings);
             _monitor.BatchRecorded += rec => Dispatcher.BeginInvoke(() => OnBatchRecorded(rec));
             if (string.IsNullOrEmpty(DevHooks.SnapshotPng)) Loaded += async (_, _) => { if (_monitor?.Phase != LinkPhase.Connected) await ConnectWithProgressAsync(); }; else _monitor.Connect();
             _timer.Interval = TimeSpan.FromMilliseconds(Math.Max(100, _settings.GetInt("plc.poll_ms"))); SyncAlarms(); _timer.Tick += async (_, _) => await TickSafe(); _timer.Start(); _fast.Tick += async (_, _) => await FastTickSafe(); _fast.Start(); StartFreezeLog();
@@ -162,7 +162,7 @@ public partial class MainWindow : Window
         AlertText.Text = "⛔ توقف المسح والتحكم بسبب خطأ في الواجهة. استخدم لوحة الـPLC الفيزيائية حتى إعادة تشغيل البرنامج.";
         AlertBar.Background = Ui.Bg(new SolidColorBrush(Color.FromRgb(0x7A, 0x1F, 0x1F)));
         AlertBar.Visibility = Visibility.Visible;
-        PlcStatusText.Text = "   |   PLC: قناة البرنامج متوقفة احتياطياً";
+        PlcStatusText.Text = "PLC: قناة البرنامج متوقفة احتياطياً";
         if (_popups is not null && _settings is not null)
             PublishOperational(new DesiredAlarm($"APPLICATION_FAILURE_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", Severity.Critical,
                 "توقفت قناة المراقبة في البرنامج", "انتقل النظام إلى الوضع الآمن وأوقف أوامر التحكم. استخدم لوحة PLC الفيزيائية وأعد تشغيل البرنامج بعد مراجعة سجل الأعطال."));
@@ -233,6 +233,12 @@ public partial class MainWindow : Window
     {
         foreach (var k in new[] { "production" }.Concat(PageCatalog.All().Select(x => x.Key))) if (PageCatalog.Allowed(_me, k)) { Navigate(k); return; }
         if (_me?.IsAdmin == true) Navigate(PageCatalog.UsersPage);
+    }
+    private bool ConfirmCompensationReview(CompensationOp op)
+    {
+        if (_settings.GetBool("safety.require_control_actions") && !RequireControl()) return false;
+        return MessageBox.Show(this, $"تعويض {op.RequestedKg:0.#} كغ من المادة {op.Material} (الخلطة {op.BatchNo}) لم تُعرف نتيجته ولن يُعاد إرساله.\n\nهل فحصت وزن المادة وقررت المتابعة؟",
+            "مراجعة تعويض غير مؤكد", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
     private bool RequireControl()
     {
@@ -610,7 +616,7 @@ public partial class MainWindow : Window
         {
             if (monitor.OrderHeld is not null && monitor.Order is { Remaining: > 0 }) { await AskHeldBatchAsync(); return; }
             var ev = EvalStartForm(s, recipe);
-            if (ev.Order is null) { MessageBox.Show(ev.Error, "بدء الإنتاج", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            if (ev.Order is null) { MessageBox.Show(ev.Error ?? "", "بدء الإنتاج", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             _activeRecipe = recipe; monitor.IdleRecipe = recipe;
             var r = await monitor.StartProductionAsync(recipe, ev.Order);
             if (r is null || r.Outcome is not (CommandOutcome.Acknowledged or CommandOutcome.SentUnverified))
@@ -814,7 +820,7 @@ public partial class MainWindow : Window
         try { if (await _monitor.FastTickAsync()) { NoteWeights(); var p = _monitor.Snapshot; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); _production.SetCuttable(_monitor.CuttableRows().Keys.ToList()); } }
         catch (Exception ex)
         {
-            if (DateTime.UtcNow - _fastFailedAt > TimeSpan.FromMinutes(1)) { _fastFailedAt = DateTime.UtcNow; ApplicationFailureLog.Write("FAST_TICK", ex); PlcStatusText.Text = "   |   تعذّرت القراءة السريعة (راجع السجل)"; }
+            if (DateTime.UtcNow - _fastFailedAt > TimeSpan.FromMinutes(1)) { _fastFailedAt = DateTime.UtcNow; ApplicationFailureLog.Write("FAST_TICK", ex); PlcStatusText.Text = "تعذّرت القراءة السريعة (راجع السجل)"; }
         }
         finally { _fastBusy = false; }
     }
@@ -832,7 +838,7 @@ public partial class MainWindow : Window
             _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor?.Table); _production.SetHeld(_monitor?.IsHeld == true); _production.SetDischargeReady(_monitor?.DischargeReady == true); _production.SetStartBlock(_monitor?.StartBlockReason ?? "", _monitor?.PlcPrereqBlock is { Length: > 0 }); _production.SetRecoveryPending(_monitor?.PendingRecovery is not null); _production.SetCuttable(_monitor?.CuttableRows().Keys.ToList() ?? new List<string>());
             if (_monitor?.PendingRecovery is { } pr && !ReferenceEquals(pr, _recoveryOffered) && p.Connected) { _recoveryOffered = pr; _ = Dispatcher.BeginInvoke(ShowRecovery); }
             ClockText.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-            ModeText.Text = _settings.Get("plc.mode").ToUpperInvariant(); PlcStatusText.Text = "   |   PLC: " + (p.Connected ? "متصل" : "لا يردّ / غير متصل" + (_weightsAt == 0 ? "" : $" — الأوزان المعروضة قديمة (منذ {(Environment.TickCount64 - _weightsAt) / 1000} ث)")); PortText.Text = _monitor?.ConnectionText ?? "—" + (p.Connected && _monitor?.StaleScales is { Length: > 0 } old ? " — ⚠ وزن قديم: " + old : "");
+            ModeText.Text = _settings.Get("plc.mode").ToUpperInvariant(); PlcStatusText.Text = "PLC: " + (p.Connected ? "متصل" : "لا يردّ / غير متصل" + (_weightsAt == 0 ? "" : $" — الأوزان المعروضة قديمة (منذ {(Environment.TickCount64 - _weightsAt) / 1000} ث)")); PortText.Text = _monitor?.ConnectionText ?? "—"; WarnText.Text = WarningLine(p.Connected ? _monitor?.StaleScales : null, _monitor?.HasUnsavedConsumption == true);
             if (++_tick % 4 == 0) SyncAlarms();
             ReopenUnacknowledgedOverweight();
             if (_tick % 40 == 0) ScheduledBackupCheck();
@@ -855,9 +861,20 @@ public partial class MainWindow : Window
         }
         finally { _busy = false; }
     }
+    /// <summary>What needs the operator's eye now: weights that are not live, and batches still waiting to be stored.</summary>
+    public static string WarningLine(string? staleScales, bool unsaved) => string.Join("   ", new[]
+    {
+        string.IsNullOrEmpty(staleScales) ? "" : "⚠ وزن قديم: " + staleScales, unsaved ? "⚠ سجلات خلطات لم تُحفظ بعد" : ""
+    }.Where(x => x.Length > 0));
+    private static string OrderStatusAr(string s) => s switch
+    {
+        "COMPLETED" => "مكتملة", "COMPLETED_PARTIAL" => "انتهت وفيها خلطة غير مكتملة", "COMPLETED_UNSAVED" => "منتجة، سجلاتها معلّقة",
+        "BATCH_COMPLETED" => "قيد الإنتاج", "OPERATOR_CANCELLED" => "ألغاها المشغل", "ALL_BATCHES_STARTED" => "بدأت كل الخلطات", "PLC_START_ABORTED" => "لم يبدأ الـPLC",
+        "RECIPE_PLAN_REJECTED" => "الوصفة مرفوضة", "CEMENT_COMP_FAILED" => "تعذر تعويض السمنت", "RECOVERY_RUNNING" => "إكمال خلطة متوقفة", "START_UNKNOWN_RECONCILE" => "نتيجة البدء مجهولة", _ => s
+    };
     private void RefreshGrids()
     {
-        RecipesGrid.ItemsSource = _store.GetRecipes(); BatchesGrid.ItemsSource = _store.GetLiveBatches();
+        RecipesGrid.ItemsSource = _store.GetRecipes(); BatchesGrid.ItemsSource = _store.GetLiveBatches().Select(b => b with { Status = OrderStatusAr(b.Status) }).ToList();
         RecipeCountRun.Text = _store.Count("recipe_forms").ToString(CultureInfo.InvariantCulture); BatchCountRun.Text = _store.Count("live_batches").ToString(CultureInfo.InvariantCulture);
     }
 }

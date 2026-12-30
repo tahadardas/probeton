@@ -52,6 +52,43 @@ public sealed partial class SqlitePlantStore
         if (q.ExecuteNonQuery() != 1) throw new InvalidOperationException("compensation not found: " + operationId);
     }
 
+    /// <summary>The unconfirmed compensation of this run (or of any run when <paramref name="runId"/> is null) that nobody has reviewed yet.</summary>
+    public CompensationOp? UnreviewedCompensation(string? runId)
+    {
+        using var c = OpenConnection(); using var q = c.CreateCommand();
+        q.CommandText = $"SELECT {OpColumns} FROM compensation_operations WHERE status IN ('Unknown','Writing') AND reviewed_utc IS NULL AND ($r IS NULL OR run_id=$r) ORDER BY created_utc DESC LIMIT 1";
+        q.Parameters.AddWithValue("$r", (object?)runId ?? DBNull.Value);
+        return ReadOps(q).FirstOrDefault();
+    }
+
+    public void MarkCompensationReviewed(string operationId, string who)
+    {
+        using var c = OpenConnection(); using var q = c.CreateCommand();
+        q.CommandText = "UPDATE compensation_operations SET reviewed_by=$w, reviewed_utc=$u WHERE operation_id=$id AND reviewed_utc IS NULL";
+        q.Parameters.AddWithValue("$w", who); q.Parameters.AddWithValue("$u", Iso(DateTimeOffset.UtcNow)); q.Parameters.AddWithValue("$id", operationId);
+        q.ExecuteNonQuery();
+    }
+
+    /// <summary>Operation id → who reviewed it, for the report.</summary>
+    public IReadOnlyDictionary<string, string> CompensationReviews()
+    {
+        using var c = OpenConnection(); using var q = c.CreateCommand(); q.CommandText = "SELECT operation_id,reviewed_by FROM compensation_operations WHERE reviewed_utc IS NOT NULL";
+        using var r = q.ExecuteReader(); var map = new Dictionary<string, string>(); while (r.Read()) map[r.GetString(0)] = r.GetString(1); return map;
+    }
+
+    /// <summary>Small values that must survive a power cut (the identity of the run going on).</summary>
+    public string? GetRuntime(string key)
+    {
+        using var c = OpenConnection(); using var q = c.CreateCommand(); q.CommandText = "SELECT value FROM runtime_state WHERE key=$k";
+        q.Parameters.AddWithValue("$k", key); return q.ExecuteScalar() as string;
+    }
+    public void SetRuntime(string key, string? value)
+    {
+        using var c = OpenConnection(); using var q = c.CreateCommand();
+        q.CommandText = value is null ? "DELETE FROM runtime_state WHERE key=$k" : "INSERT INTO runtime_state(key,value) VALUES($k,$v) ON CONFLICT(key) DO UPDATE SET value=$v";
+        q.Parameters.AddWithValue("$k", key); if (value is not null) q.Parameters.AddWithValue("$v", value); q.ExecuteNonQuery();
+    }
+
     /// <summary>After a restart: a row never marked as being written was not sent; one caught while being written may or may not have been.</summary>
     public void SettleCompensations()
     {
@@ -65,6 +102,11 @@ public sealed partial class SqlitePlantStore
         using var c = OpenConnection(); using var q = c.CreateCommand();
         q.CommandText = $"SELECT {OpColumns} FROM compensation_operations WHERE created_utc>=$f AND created_utc<$t ORDER BY created_utc";
         q.Parameters.AddWithValue("$f", Iso(fromUtc)); q.Parameters.AddWithValue("$t", Iso(toUtc));
+        return ReadOps(q);
+    }
+
+    private static List<CompensationOp> ReadOps(Microsoft.Data.Sqlite.SqliteCommand q)
+    {
         using var r = q.ExecuteReader(); var list = new List<CompensationOp>();
         DateTimeOffset D(int i) => DateTimeOffset.Parse(r.GetString(i), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
         while (r.Read())

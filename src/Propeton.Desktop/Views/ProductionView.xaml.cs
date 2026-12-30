@@ -305,7 +305,6 @@ public partial class ProductionView : UserControl
         if (t is not null)
         {
             t = t.Shown(d);
-            decimal Per(params int[] ix) => ix.Sum(i => t.Rows[i].PerUnit);
             // legacy «لكل وحدة»: the batch number each scale is on now (a scale that weighs ahead shows the next number)
             string Cy(int i) => p.Connected && t.ScaleCycles is { } sc && i < sc.Count && sc[i] > 0 ? sc[i].ToString(CultureInfo.InvariantCulture) : "";
             PerAgg.Text = Cy(0); PerCem.Text = Cy(1); PerWat.Text = Cy(2); PerAdd.Text = Cy(3);
@@ -314,8 +313,10 @@ public partial class ProductionView : UserControl
                 var r = t.Rows[i]; bool hide = i is >= 4 and <= 7 && i - 4 >= c.SiloCount;
                 if (hide) { ClearRow(i); _total[i].Text = _unit[i].Text = ""; continue; }
                 Set(i, r.Required, r.Measured, d); if (t.Unavailable.Contains(r.Key)) { _rows[i].Meas.Text = "—"; _rows[i].Diff.Text = ""; } if (t.BatchRequired == 0) _rows[i].Diff.Text = ""; _total[i].Text = F(r.Total, i == 9 ? Math.Max(d, 1) : d); _unit[i].Text = F(r.PerUnit, i == 9 ? 1 : 0);
+                if (r.Total == 0 && t.Unavailable.Contains(r.Key)) _total[i].Text = "—";
             }
             TotReq.Text = F(t.BatchRequired, d); _totBatch.Text = F(t.BatchMeasured, d); TotMeas.Text = F(t.TotalMeasured, d); TotDiff.Text = t.BatchRequired > 0 ? F(t.BatchDiff, d) : "";
+            if (t.Unavailable.Count > 0) { _totBatch.Text = TotMeas.Text = TotDiff.Text = "—"; }   // a sum short of a scale is not a total
             UpdateComp(t.Comp); UpdateTimes(t);
             OrderLine.Text = t.HasOrder ? $"الخلطة {t.BatchNo}/{t.BatchCount} — {F(t.BatchM3, 2)} م³ من {F(t.OrderM3, 2)} م³" + (t.M3PerHour > 0 ? $" — {F(t.M3PerHour, 2)} م³/ساعة" : "") : "لا طلبية جارية";
         }

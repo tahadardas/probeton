@@ -108,7 +108,7 @@ Check(new[]{typeof(LadderSimulatedPlc),typeof(BatchSignalReader)}.SelectMany(t=>
 var f2=Path.Combine(Path.GetTempPath(),"propeton-mig-"+Guid.NewGuid().ToString("N")+".sqlite");
 try {
   var s2=new SqlitePlantStore(f2); var r1=s2.Initialize();
-  Check(s2.SchemaVersion()==SqliteMigrator.LatestVersion && r1.Applied.SequenceEqual(new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20}),"Migrations: fresh database reaches latest version");
+  Check(s2.SchemaVersion()==SqliteMigrator.LatestVersion && r1.Applied.SequenceEqual(new[]{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21}),"Migrations: fresh database reaches latest version");
   var r2=s2.Initialize(); Check(r2.Applied.Count==0,"Migrations: second run applies nothing");
   Check(s2.ImportTagCatalog(cat,"CXT:PI150-04T")==2208 && s2.Count("plc_tags")==2208,"Import: 2208 tags stored");
   s2.ImportTagCatalog(cat,"CXT:PI150-04T"); Check(s2.Count("plc_tags")==2208,"Import: idempotent");
@@ -133,7 +133,7 @@ try {
     using var c1=old.CreateCommand(); c1.CommandText=sr.ReadToEnd()+"; INSERT INTO schema_migrations(version) VALUES(1); INSERT INTO recipes(code,name,aggregates_kg_m3,cement_kg_m3,water_kg_m3,additive_g_m3,is_demo,created_at) VALUES('OLD-1','old',1,1,1,0,0,CURRENT_TIMESTAMP); INSERT INTO production_batches(number,recipe_code,quantity_m3_milli,status,created_at,is_demo) VALUES('SIM-X','SIM-C25',1000,'SIMULATED',CURRENT_TIMESTAMP,1); INSERT INTO batch_phases(batch_id,phase,started_at,source) VALUES(1,'x',CURRENT_TIMESTAMP,'SIM');"; c1.ExecuteNonQuery(); }
   SqliteConnection.ClearAllPools();
   var s3=new SqlitePlantStore(f3); var up=s3.Initialize();
-  Check(up.Applied.SequenceEqual(new[]{2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20}) && up.BackupFile!=null && File.Exists(up.BackupFile),"Migrations: upgrade of existing database takes a backup first");
+  Check(up.Applied.SequenceEqual(new[]{2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21}) && up.BackupFile!=null && File.Exists(up.BackupFile),"Migrations: upgrade of existing database takes a backup first");
   Check(s3.GetRecipes().Any(r=>r.Code=="OLD-1") && !s3.GetRecipes().Any(r=>r.Code=="SIM-C25"),"Migrations: existing data preserved, demo recipe purged");
   if(up.BackupFile!=null) foreach(var x in new[]{up.BackupFile}){try{File.Delete(x);}catch{}}
 } finally { SqliteConnection.ClearAllPools(); foreach(var x in new[]{f3,f3+"-wal",f3+"-shm"}){try{File.Delete(x);}catch{}} }
@@ -151,7 +151,7 @@ INSERT INTO live_batches(id,batches_requested,batches_done) VALUES(1,3,2);
 INSERT INTO batch_consumption(live_batch_id,batch_no,status) VALUES(1,1,'COMPLETE');"; q.ExecuteNonQuery(); }
   SqliteConnection.ClearAllPools(); var s13=new SqlitePlantStore(f13); var m13=s13.Initialize();
   using var check13=new SqliteConnection("Data Source="+f13); check13.Open(); using var q13=check13.CreateCommand(); q13.CommandText="SELECT batches_started||','||batches_done FROM live_batches WHERE id=1";
-  Check(m13.Applied.SequenceEqual(new[]{13,14,15,16,17,18,19,20}) && Convert.ToString(q13.ExecuteScalar())=="2,1","Migrations: v13 preserves started=2 and rebuilds completed=1 from durable records");
+  Check(m13.Applied.SequenceEqual(new[]{13,14,15,16,17,18,19,20,21}) && Convert.ToString(q13.ExecuteScalar())=="2,1","Migrations: v13 preserves started=2 and rebuilds completed=1 from durable records");
 } finally { SqliteConnection.ClearAllPools(); foreach(var x in new[]{f13,f13+"-wal",f13+"-shm",f13+".pre-v13.bak"}){try{File.Delete(x);}catch{}} }
 
 // ---------- Settings & notifications ----------
@@ -826,7 +826,9 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   using (var c = new SqliteConnection("Data Source=" + db))
   {
     c.Open(); using var q = c.CreateCommand();
-    q.CommandText = @"DROP INDEX ux_compensation_event; ALTER TABLE compensation_operations DROP COLUMN cycle; DELETE FROM schema_migrations WHERE version=20;
+    q.CommandText = @"DROP INDEX ux_compensation_event; ALTER TABLE compensation_operations DROP COLUMN cycle;
+      ALTER TABLE compensation_operations DROP COLUMN reviewed_by; ALTER TABLE compensation_operations DROP COLUMN reviewed_utc;
+      DROP INDEX ux_consumption_run; ALTER TABLE batch_consumption DROP COLUMN run_key; DROP TABLE runtime_state; DELETE FROM schema_migrations WHERE version>=20;
       INSERT INTO compensation_operations VALUES('x','r',3,2,1,500,200,200,0,800,'o','2026-12-01T00:00:00+00:00','2026-12-01T00:00:00+00:00','Verified');
       INSERT INTO compensation_operations VALUES('y','r',3,2,1,500,200,NULL,0,800,'o','2026-12-01T00:00:00+00:00','2026-12-01T00:00:00+00:00','Unknown');";
     q.ExecuteNonQuery();
@@ -834,9 +836,61 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   SqliteConnection.ClearAllPools(); var up = new SqlitePlantStore(db); var m19 = up.Initialize();
   var kept = up.Compensations(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
   var at = DateTimeOffset.UtcNow;
-  Check(m19.Applied.SequenceEqual(new[] { 20 }) && m19.BackupFile is not null && File.Exists(m19.BackupFile) && kept.Count == 2, "Migration 20: backup first, both old rows kept");
+  Check(m19.Applied.SequenceEqual(new[] { 20, 21 }) && m19.BackupFile is not null && File.Exists(m19.BackupFile) && kept.Count == 2, "Migration 20: backup first, both old rows kept");
   Check(!up.TryReserveCompensation(new CompensationOp("z", "new-run", 3, 2, 1, 500, 200, null, 0, 800, "o", at, at, "Pending", 1)), "Migration 20: a batch compensated by the old version is still refused");
   SqliteConnection.ClearAllPools(); foreach (var z in new[] { db, db + "-wal", db + "-shm", m19.BackupFile ?? db }) { try { File.Delete(z); } catch { } }
+}
+{ // a database left by 0.10.53 (schema 20) upgrades to 21 and keeps what it held
+  var db = Path.Combine(Path.GetTempPath(), "v20-" + Guid.NewGuid().ToString("N") + ".sqlite"); var st = new SqlitePlantStore(db); st.Initialize();
+  var at = DateTimeOffset.UtcNow; new SettingsService(st).Set("safety.agg_excess_kg", "175", "test");
+  st.SaveConsumption(new ConsumptionRecord(0, null, 0, at, at, "COMPLETE_PANEL", "R", 1m, "", "", "", "", "", 1, new List<ConsumptionItem> { new("AGG", "ركام 1", 1m, 1m) }));
+  void Sql(string sql) { using var c = new SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = sql; q.ExecuteNonQuery(); }
+  string Scalar(string sql) { using var c = new SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = sql; return Convert.ToString(q.ExecuteScalar()) ?? ""; }
+  Sql("drop index ux_consumption_run; alter table batch_consumption drop column run_key; alter table compensation_operations drop column reviewed_by; alter table compensation_operations drop column reviewed_utc; drop table runtime_state; delete from schema_migrations where version>=21");
+  SqliteConnection.ClearAllPools(); var up = new SqlitePlantStore(db); up.Initialize();
+  Check(Scalar("select count(*) from schema_migrations where version=21") == "1" && Scalar("pragma integrity_check") == "ok" && Scalar("select count(*) from pragma_foreign_key_check") == "0", "Upgrade 20 -> 21: applied once, database sound");
+  Check(up.LoadConsumption(at.AddHours(-1), at.AddHours(1)).Count == 1 && new SettingsService(up).Get("safety.agg_excess_kg") == "175", "Upgrade 20 -> 21: records and settings kept");
+  Check(Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(db) + ".pre-v*").Length > 0, "Upgrade 20 -> 21: a backup is taken first");
+  SqliteConnection.ClearAllPools(); foreach (var z in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(db) + "*")) { try { File.Delete(z); } catch { } }
+}
+{ // a stopped batch is not a made one; a run is one record however often it is saved, from the panel too
+  var db = Path.Combine(Path.GetTempPath(), "final-" + Guid.NewGuid().ToString("N") + ".sqlite"); var st = new SqlitePlantStore(db); st.Initialize();
+  int Order(int n) { int id = st.CreateLiveBatch(new RecipeForm(0, 1, "R", "R", new decimal[] { 1, 0, 0, 0 }, new decimal[] { 1, 0, 0, 0 }, 1, 0, 0), n, "e"); st.SetLiveBatchesStarted(id, n); return id; }
+  string Status(int id) { using var c = new SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = "select status from live_batches where id=" + id; return Convert.ToString(q.ExecuteScalar()) ?? ""; }
+  var at = DateTimeOffset.UtcNow;
+  ConsumptionRecord R(int? order, int n, string status, string? key, int minute = 0) => new(0, order, n, at.AddMinutes(n + minute), at.AddMinutes(n + minute + 1), status, "R", 1m, "", "", "", "", "", 1, new List<ConsumptionItem> { new("AGG", "ركام 1", 1m, 1m) }) { RunKey = key };
+  int a = Order(3);
+  st.SaveBatch(R(a, 1, "COMPLETE", "k1"), out _); st.SaveBatch(R(a, 2, "INCOMPLETE_CRASH", "k2"), out _); st.SaveBatch(R(a, 3, "COMPLETE", "k3"), out _);
+  Check(Status(a) == "COMPLETED_PARTIAL", "Order: with batch 2 stopped the order is not COMPLETED (" + Status(a) + ")");
+  st.SaveBatch(R(a, 2, "COMPLETE", "k4", 10), out _);
+  Check(Status(a) == "COMPLETED", "Order: completing the stopped batch later completes it, counted once (" + Status(a) + ")");
+  for (int i = 0; i < 10; i++) st.SaveBatch(R(null, 0, "COMPLETE_PANEL", "panel-1"), out _);
+  st.SaveBatch(R(null, 0, "COMPLETE_PANEL", "panel-2"), out _);
+  int panel = st.LoadConsumption(at.AddHours(-1), at.AddHours(1)).Count(r => r.LiveBatchId is null);
+  Check(panel == 2, "Panel: ten retries of one run are one record, another run is another (" + panel + ")");
+  var again = R(null, 0, "COMPLETE_PANEL", null, 20); st.SaveConsumption(again); st.SaveConsumption(again);
+  Check(st.LoadConsumption(at.AddHours(-1), at.AddHours(1)).Count(r => r.LiveBatchId is null) == 3, "Panel: a file without a run key is not stored twice either");
+  using (var c = new SqliteConnection("Data Source=" + db)) { c.Open(); using var q = c.CreateCommand(); q.CommandText = "select count(*) - count(distinct entity_id) from audit_events where event_type='BATCH_CONSUMPTION'"; Check(Convert.ToInt32(q.ExecuteScalar()) == 0, "Audit: one line per stored batch"); }
+  // the totals read before START survive a restart for a material not weighed yet
+  Dictionary<string, TagValue> Live(params (string, int)[] v) => v.ToDictionary(x => x.Item1, x => new TagValue(x.Item1, x.Item2, SignalQuality.Fresh, at));
+  var ctx = new BatchContext(a, 1, "R", 1m, "", "", "", "", "", new decimal[] { 300 }, new decimal[] { 100 }, null, null, 3);
+  var rec = new ConsumptionRecorder(); rec.Prime(new Dictionary<string, long> { ["CM1TOP"] = 500 }); rec.ObserveRun(BatchState.Running, Live(("AG1TOP", 10)), at, () => ctx, 1);
+  var back = new ConsumptionRecorder(); back.Import(System.Text.Json.JsonSerializer.Deserialize<ConsumptionRecorder.Saved>(System.Text.Json.JsonSerializer.Serialize(rec.Export()))!);
+  Check(back.RunTotal("CM1TOP", 620) == 120, "Restore: the total left by the run before is still subtracted (" + back.RunTotal("CM1TOP", 620) + ")");
+  // two water channels: one answering does not vouch for the other
+  var one = new ConsumptionRecorder(); var wctx = ctx with { AggTarget = null, CemTarget = null, WaterTarget = 100, Cycles = 1 };
+  one.ObserveRun(BatchState.Running, Live(("SU1OLC", 50)), at, () => wctx, 1);
+  var done = one.ObserveRun(BatchState.Completed, Live(("SU1OLC", 50)), at.AddMinutes(5), () => wctx, 1);
+  Check(done.Single().Status == ConsumptionRecorder.Unwatched, "Watch: the second water channel never read marks the batch");
+  // compensation review and identity kept in the database
+  var op = new CompensationOp("o1", "run-x", null, 1, 1, 500, 200, null, 0, 800, "x", at, at, "Unknown", 1); st.InsertCompensation(op);
+  Check(st.UnreviewedCompensation("run-x") is not null && st.UnreviewedCompensation("run-y") is null, "Review: an open result holds its own run only");
+  st.MarkCompensationReviewed("o1", "ali");
+  Check(st.UnreviewedCompensation("run-x") is null && st.CompensationReviews()["o1"] == "ali", "Review: settled by a named operator, and stays so");
+  st.SetRuntime("run_id", "abc"); Check(new SqlitePlantStore(db).GetRuntime("run_id") == "abc", "Run identity: kept in the database");
+  var damaged = Path.Combine(Path.GetTempPath(), "dmg-" + Guid.NewGuid().ToString("N")); var files = new Propeton.Infrastructure.Recovery.RecoveryFiles(damaged); File.WriteAllText(files.InflightPath, "{broken");
+  Check(files.Load(files.InflightPath) is null && Directory.GetFiles(damaged, "*.damaged-*").Length == 1, "Restore: a damaged file is set aside, not overwritten");
+  Directory.Delete(damaged, true); SqliteConnection.ClearAllPools(); foreach (var z in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(z); } catch { } }
 }
 { // the program stopped reading during a run and the PLC cleared its totals before it came back (8 minutes, seen in the station's database)
   Dictionary<string, TagValue> Live(int agg, int cem, int wat, int mx, DateTimeOffset at) => new[] { ("AG1TOP", agg), ("CM1TOP", cem), ("SU1TOP", wat), ("MXPER", mx) }.ToDictionary(x => x.Item1, x => new TagValue(x.Item1, x.Item2, SignalQuality.Fresh, at));
