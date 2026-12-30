@@ -80,6 +80,9 @@ public static class ReportService
             .Where(x => x.StartedUtc >= fromInclusive && x.StartedUtc < toExclusive)
             .OrderBy(x => x.StartedUtc).ToList();
 
+    /// <summary>The counters of the engine behind the totals, for the line under a report. A record is a batch or a merged pour.</summary>
+    public static (int Batches, int Finished, decimal M3) Counts(IReadOnlyList<ConsumptionRecord> r) => (r.Sum(Batches), r.Sum(Finished), r.Sum(Poured));
+
     private static decimal Mat(ConsumptionRecord x, string name) => x.Items.Where(i => i.Material == name).Sum(i => i.ActualKg);
 
     /// <summary>تقرير التجهيز: one row per pour (صبّة) — date, grade (recipe), m³, sand, gravel, lentil, mazar, water, total aggregate, cement.</summary>

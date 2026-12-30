@@ -120,11 +120,11 @@ static partial class Cases
     }
 
     // ---------- 0.10.59: choosing cases ----------
-    static readonly string[] Known = Enumerable.Range(1, 38).Select(n => $"T{n:00}").ToArray();
+    static readonly string[] Known = Enumerable.Range(1, 47).Select(n => $"T{n:00}").ToArray();
     public static void T37()
     {
         var picked = Selection.Resolve("maintenance-0.10.59", Known, out _)!;
-        T.True(picked.SequenceEqual(Known.Skip(22)), "T23 to T38 only: " + string.Join(",", picked));
+        T.True(picked.SequenceEqual(Known.Skip(22).Take(17)), "T23 to T39 only: " + string.Join(",", picked));
         T.Equal(picked.Count, Selection.Resolve("maintenance-0.10.59,T23,T38", Known, out _)!.Count, "each once");
     }
     public static void T38()

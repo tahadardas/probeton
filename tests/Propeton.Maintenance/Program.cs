@@ -12,6 +12,7 @@ var cases = new Dictionary<string, Action>
     ["T23"] = Cases.T23, ["T24"] = Cases.T24, ["T25"] = Cases.T25, ["T26"] = Cases.T26, ["T27"] = Cases.T27, ["T28"] = Cases.T28,
     ["T29"] = Cases.T29, ["T30"] = Cases.T30, ["T31"] = Cases.T31, ["T32"] = Cases.T32, ["T33"] = Cases.T33, ["T34"] = Cases.T34,
     ["T35"] = Cases.T35, ["T36"] = Cases.T36, ["T37"] = Cases.T37, ["T38"] = Cases.T38, ["T39"] = Cases.T39,
+    ["T40"] = Cases.T40, ["T41"] = Cases.T41, ["T42"] = Cases.T42, ["T43"] = Cases.T43, ["T44"] = Cases.T44, ["T45"] = Cases.T45, ["T46"] = Cases.T46, ["T47"] = Cases.T47,
 };
 // the whole selection is settled before anything is built or run
 IReadOnlyList<string> ids = cases.Keys.ToArray();

@@ -38,6 +38,15 @@ public static class SqliteMigrator
 
     public static int LatestVersion => Migrations[^1].Version;
 
+    /// <summary>The scripts that build a database of the given version, in order.</summary>
+    internal static IEnumerable<string> Scripts(int version) => Migrations.Where(m => m.Version <= version).Select(m =>
+    {
+        using var stream = typeof(SqliteMigrator).Assembly.GetManifestResourceStream(m.Resource)
+            ?? throw new InvalidOperationException("Missing migration resource " + m.Resource);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    });
+
     public static MigrationResult Migrate(SqliteConnection c, string dbFilePath)
     {
         Exec(c, "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);");

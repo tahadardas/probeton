@@ -154,13 +154,22 @@ UPDATE live_batches SET status=CASE WHEN batches_done<batches_requested THEN 'BA
     public IReadOnlyList<ConsumptionRecord> LoadConsumption(DateTimeOffset fromUtc, DateTimeOffset toUtc) => Load(fromUtc, toUtc, null);
     public IReadOnlyList<ConsumptionRecord> LoadOrderConsumption(int liveBatchId) => Load(DateTimeOffset.MinValue, DateTimeOffset.MaxValue, liveBatchId);
 
-    private IReadOnlyList<ConsumptionRecord> Load(DateTimeOffset fromUtc, DateTimeOffset toUtc, int? order)
+    /// <summary>For reports over time: the records starting in [fromInclusive, toExclusive) and every other segment of the same batches,
+    /// however long before or after. A batch is (order, batch number); a record without both stands alone.</summary>
+    public IReadOnlyList<ConsumptionRecord> LoadConsumptionForPeriodWithRelatedSegments(DateTimeOffset fromInclusive, DateTimeOffset toExclusive) =>
+        Load(fromInclusive, toExclusive, null, @"WITH inside AS (SELECT id,live_batch_id,batch_no FROM batch_consumption WHERE started_at>=$f AND started_at<$t),
+ wanted AS (SELECT id FROM inside UNION SELECT b.id FROM (SELECT DISTINCT live_batch_id,batch_no FROM inside WHERE live_batch_id IS NOT NULL AND batch_no>0) k
+ JOIN batch_consumption b ON b.live_batch_id=k.live_batch_id AND b.batch_no=k.batch_no) ");
+
+    private IReadOnlyList<ConsumptionRecord> Load(DateTimeOffset fromUtc, DateTimeOffset toUtc, int? order, string? wanted = null)
     {
+        const string Range = "b.started_at>=$f AND b.started_at<$t AND ($o IS NULL OR b.live_batch_id=$o)";
+        string where = wanted is null ? Range : "b.id IN (SELECT id FROM wanted)";
         using var c = OpenConnection(); var list = new List<ConsumptionRecord>();
         using (var q = c.CreateCommand())
         {
-            q.CommandText = @"SELECT id,live_batch_id,batch_no,started_at,ended_at,status,COALESCE(recipe_name,''),COALESCE(volume_m3_milli,0),COALESCE(customer,''),COALESCE(site,''),COALESCE(truck,''),COALESCE(driver,''),COALESCE(order_no,''),weight_divisor,run_key
- FROM batch_consumption WHERE started_at>=$f AND started_at<$t AND ($o IS NULL OR live_batch_id=$o) ORDER BY started_at";
+            q.CommandText = wanted + @"SELECT id,live_batch_id,batch_no,started_at,ended_at,status,COALESCE(recipe_name,''),COALESCE(volume_m3_milli,0),COALESCE(customer,''),COALESCE(site,''),COALESCE(truck,''),COALESCE(driver,''),COALESCE(order_no,''),weight_divisor,run_key
+ FROM batch_consumption b WHERE " + where + " ORDER BY started_at";
             q.Parameters.AddWithValue("$f", Iso(fromUtc)); q.Parameters.AddWithValue("$t", Iso(toUtc)); q.Parameters.AddWithValue("$o", (object?)order ?? DBNull.Value);
             using var r = q.ExecuteReader();
             while (r.Read()) list.Add(new ConsumptionRecord(r.GetInt32(0), r.IsDBNull(1) ? null : r.GetInt32(1), r.GetInt32(2), DateTimeOffset.Parse(r.GetString(3), CultureInfo.InvariantCulture),
@@ -170,8 +179,8 @@ UPDATE live_batches SET status=CASE WHEN batches_done<batches_requested THEN 'BA
         var byId = new Dictionary<int, List<ConsumptionItem>>();
         using (var q = c.CreateCommand())
         {
-            q.CommandText = @"SELECT i.consumption_id,i.group_code,i.material,i.target_kg,i.actual_kg FROM batch_consumption b
- JOIN batch_consumption_items i ON i.consumption_id=b.id WHERE b.started_at>=$f AND b.started_at<$t AND ($o IS NULL OR b.live_batch_id=$o) ORDER BY i.consumption_id,i.id";
+            q.CommandText = wanted + @"SELECT i.consumption_id,i.group_code,i.material,i.target_kg,i.actual_kg FROM batch_consumption b
+ JOIN batch_consumption_items i ON i.consumption_id=b.id WHERE " + where + " ORDER BY i.consumption_id,i.id";
             q.Parameters.AddWithValue("$f", Iso(fromUtc)); q.Parameters.AddWithValue("$t", Iso(toUtc)); q.Parameters.AddWithValue("$o", (object?)order ?? DBNull.Value);
             using var r = q.ExecuteReader();
             while (r.Read())

@@ -59,7 +59,7 @@ public sealed class ReportsView : UserControl
         Button B(string t, Action a) { var b = new Button { Content = t, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 8, 0) }; b.Click += (_, _) => a(); bar.Children.Add(b); return b; }
         B("تحديث", Refresh); B("تصدير CSV", () => { if (_table != null) ReportGrid.Export(_table, Plant, Period); }); B("طباعة / HTML", () => { if (_table != null) ReportGrid.Print(_table, Plant, Period); });
         _compensations = B("التعويضات", ShowCompensations); _compensations.Visibility = Visibility.Collapsed;   // only when the period has any
-        _grid.MouseDoubleClick += (_, _) => OpenSlip();
+        _grid.MouseDoubleClick += (_, e) => OpenSlip(e.OriginalSource);
         var dock = new DockPanel { Margin = new Thickness(18) };
         var top = new StackPanel(); top.Children.Add(_title); top.Children.Add(bar); top.Children.Add(_msg); DockPanel.SetDock(top, Dock.Top); dock.Children.Add(top); dock.Children.Add(_grid);
         Content = dock;
@@ -71,7 +71,7 @@ public sealed class ReportsView : UserControl
     private void ShowCompensations()
     {
         var f = new DateTimeOffset((_from.SelectedDate ?? DateTime.Today).Date); var t = new DateTimeOffset((_to.SelectedDate ?? DateTime.Today).Date.AddDays(1));
-        _records = Array.Empty<ConsumptionRecord>();   // no batch slip from these rows
+        _records = Array.Empty<ConsumptionRecord>(); _slips.Clear();   // no batch slip from these rows
         _table = ReportService.Compensations(_store.Compensations(f.ToUniversalTime(), t.ToUniversalTime()), _store.LoadConsumption(f, t.AddDays(1)), _store.CompensationReviews());
         _title.Text = _table.Title; ReportGrid.Fill(_grid, _table); _msg.Text = "";
     }
@@ -104,20 +104,40 @@ public sealed class ReportsView : UserControl
         };
         _table = Marked(_table); _title.Text = _table.Title; ReportGrid.Fill(_grid, _table);
         _compensations.Visibility = _store.Compensations(new DateTimeOffset(f).ToUniversalTime(), new DateTimeOffset(t).ToUniversalTime()).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _msg.Text = _records.Count == 0 ? "لا توجد صبّات مسجلة في هذه الفترة. تُسجَّل الصبّة تلقائيًا عند اكتمال خلطاتها بقراءة أوزان الـPLC." : _records.Count + " صبّة (كل صبّة = الطلبية كاملة)" + (_id is "production" or "dispensed" ? " — انقر مرتين على صبّة لعرض إيصالها." : "");
+        _slips = new(ReferenceEqualityComparer.Instance);
+        if (_id is "production" or "dispensed" && _table.Rows.Count == _records.Count)
+            for (int i = 0; i < _records.Count; i++) _slips[_table.Rows[i]] = _records[i];
+        _msg.Text = Summary(_records, OverTime(_id, _m3, by));
     }
     /// <summary>Totals by day, month or year count each batch on its own date; everything else keeps one row per pour (the whole order).</summary>
     public static IReadOnlyList<ConsumptionRecord> Records(SqlitePlantStore store, string id, bool m3, GroupBy by, DateTimeOffset from, DateTimeOffset to)
     {
-        if (id != "ptotals" || !(m3 || by is GroupBy.Day or GroupBy.Month or GroupBy.Year))
+        if (!OverTime(id, m3, by))
             return ReportService.MergeByPour(store.LoadConsumption(from, to));
-        // wider than asked: a batch belongs to the date it started even when it was completed on a later one
-        return ReportService.MergeByBatch(store.LoadConsumption(from.AddDays(-31), to.AddDays(31)), from, to);
+        // a batch belongs to the date it started even when it was completed much later: its other segments are fetched with it
+        return ReportService.MergeByBatch(store.LoadConsumptionForPeriodWithRelatedSegments(from, to), from, to);
     }
-    private void OpenSlip()
+    private static bool OverTime(string id, bool m3, GroupBy by) => id == "ptotals" && (m3 || by is GroupBy.Day or GroupBy.Month or GroupBy.Year);
+
+    /// <summary>The line above the table: batches for a report over time, whole orders (and their batches) otherwise.</summary>
+    public static string Summary(IReadOnlyList<ConsumptionRecord> records, bool overTime)
     {
-        if (_id is not ("production" or "dispensed") || _grid.SelectedIndex < 0 || _grid.SelectedIndex >= _records.Count) return;
-        new BatchSummaryWindow(_records[_grid.SelectedIndex], Plant) { Owner = Window.GetWindow(this) }.Show();
+        if (records.Count == 0)
+            return (overTime ? "لا توجد جبلات مسجلة في هذه الفترة." : "لا توجد صبّات مسجلة في هذه الفترة.") + " تُسجَّل تلقائيًا عند اكتمال الخلطات بقراءة أوزان الـPLC.";
+        var (batches, finished, m3) = ReportService.Counts(records);
+        string counts = $"المكتملة: {finished} | المتوقفة: {batches - finished} | الكمية المنتجة: {m3.ToString("N2", CultureInfo.InvariantCulture)} م³";
+        return overTime ? $"إجمالي الجبلات: {batches} | {counts}" : $"الصبّات (كل صبّة = الطلبية كاملة): {records.Count} | الجبلات: {batches} | {counts}";
+    }
+
+    /// <summary>Which record each row of a slip-bearing table stands for, by the row object itself: sorting moves rows, not this.</summary>
+    private Dictionary<object, ConsumptionRecord> _slips = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The record behind a row; null for the totals row and for reports without slips.</summary>
+    public ConsumptionRecord? SlipFor(object? row) => row is not null && _slips.TryGetValue(row, out var record) ? record : null;
+    private void OpenSlip(object? source)
+    {
+        // only a double click inside a row: not a column title, not the empty space under the rows
+        if (source is not DependencyObject d || ItemsControl.ContainerFromElement(_grid, d) is not DataGridRow row || SlipFor(row.Item) is not { } record) return;
+        new BatchSummaryWindow(record, Plant) { Owner = Window.GetWindow(this) }.Show();
     }
 }
 

@@ -65,7 +65,7 @@ public static partial class BackupService
                 var e = zip.CreateEntry(ManifestEntry); using var w = new StreamWriter(e.Open(), new System.Text.UTF8Encoding(false)); w.Write(JsonSerializer.Serialize(m, Json));
             }
             File.Move(tmpZip, finalPath, true);
-            var v = Verify(finalPath);                 // never report success for a backup that does not verify
+            var v = Verify(finalPath, structure: false);   // never report success for a backup that does not verify
             if (!v.Ok) { try { File.Delete(finalPath); } catch (IOException) { } throw new InvalidOperationException("النسخة لم تجتز الفحص: " + v.Message); }
         }
         finally { TryDelete(tmpDb); TryDelete(tmpZip); }
@@ -115,7 +115,9 @@ public static partial class BackupService
     }
 
     /// <summary>Checks the archive end to end: manifest present, SHA-256 of the database matches, integrity_check ok, schema not newer than this program.</summary>
-    public static BackupVerify Verify(string file)
+    public static BackupVerify Verify(string file) => Verify(file, structure: true);
+    // a new backup is checked for being a faithful copy only: the current database must stay savable even when something in it is missing
+    private static BackupVerify Verify(string file, bool structure)
     {
         string tmp = Path.Combine(Path.GetTempPath(), "propeton-vf-" + Guid.NewGuid().ToString("N") + ".sqlite");
         try
@@ -131,6 +133,15 @@ public static partial class BackupService
             else File.Copy(file, tmp, true);
             var (schema, _) = Inspect(tmp, integrity: true);
             if (schema > SqliteMigrator.LatestVersion) return new(false, $"النسخة أحدث من البرنامج (مخطط {schema} > {SqliteMigrator.LatestVersion})", m);
+            if (structure)
+            {
+                var missing = SchemaCheck.Missing(tmp);
+                if (missing.Count > 0)
+                {
+                    Diagnostics.ApplicationFailureLog.Write("SCHEMA_INCOMPLETE", new InvalidOperationException(Path.GetFileName(file) + ": " + string.Join(", ", missing)));
+                    return new(false, SchemaCheck.Rejected, m);
+                }
+            }
             return new(true, "سليمة — الفحص والبصمة ناجحان (مخطط " + schema.ToString(CultureInfo.InvariantCulture) + ")", m);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or SqliteException or InvalidOperationException) { return new(false, "فشل الفحص: " + ex.Message, null); }
