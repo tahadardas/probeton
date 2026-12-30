@@ -193,7 +193,8 @@ public partial class ProductionView : UserControl
             Grid.SetRow(box, row); Grid.SetColumn(box, col); Table.Children.Add(box); return box;
         }
         string[] head = { "المطلوب", "مقاس", "المجموع", "فرق" };
-        Box(0, 0, null, true);
+        _tableStale.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
+        Box(0, 0, _tableStale, true);   // the empty corner of the table's title row
         for (int c = 0; c < 4; c++) Box(0, c + 1, new TextBlock { Text = head[c], Style = (Style)FindResource("Lbl"), VerticalAlignment = VerticalAlignment.Center }, true);
         for (int r = 0; r < 10; r++)
         {
@@ -292,9 +293,11 @@ public partial class ProductionView : UserControl
     private static string F(decimal v, int d) => v.ToString("N" + d, CultureInfo.InvariantCulture);
     private PlantAnimator? _anim; private bool _mixerFull, _held;
     private PlantSnapshot _lastSnapshot = new(DateTimeOffset.UtcNow, false, "LIVE", ProductionPhase.UnknownUntilReconciled, 0, 0, 0, 0, 0, 0, "غير متصل بالـPLC");
+    private readonly TextBlock _tableStale = new() { Text = "⚠ بيانات الجدول غير محدثة", FontSize = 11, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     public void Render(PlantSnapshot p, ProductionConfig c, string phaseText, ProductionTable? t = null)
     {
         _lastSnapshot = p;
+        _tableStale.Visibility = t is { Stale: true } ? Visibility.Visible : Visibility.Collapsed;
         int d = c.Decimals;
         decimal agg = p.AggregateKg, cem = p.CementKg, wat = p.WaterKg, add = p.AdditiveGrams / 1000m;
         // No live link => show a dash, never a misleading 0.

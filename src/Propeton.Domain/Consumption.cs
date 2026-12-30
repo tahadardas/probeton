@@ -8,7 +8,7 @@ public sealed record ConsumptionItem(string Group, string Material, decimal? Tar
 
 /// <summary>One finished (or interrupted) batch with what was required and what the PLC weighed.</summary>
 /// <summary>What storing a record did. Only <see cref="Inserted"/> and <see cref="Updated"/> change what the database holds.</summary>
-public enum SaveOutcome { Inserted, Duplicate, Updated, KeptExisting, Conflict }
+public enum SaveOutcome { Inserted, Duplicate, Updated, KeptExisting, Conflict, Failed }
 
 public sealed record ConsumptionRecord(
     int DbId, int? LiveBatchId, int BatchNo, DateTimeOffset StartedUtc, DateTimeOffset? EndedUtc, string Status,

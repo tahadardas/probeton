@@ -28,6 +28,8 @@ public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, 
 {
     /// <summary>Rows whose live weight could not be read and has no earlier reading of the same batch: shown as a dash, not as zero.</summary>
     public IReadOnlySet<string> Unavailable { get; init; } = new HashSet<string>();
+    /// <summary>The signals the table needs were not all read: what it shows is the last good picture, not the present one.</summary>
+    public bool Stale { get; init; }
     // Footer of the table: each column is the sum of the rows above it.
     public decimal BatchRequired => Rows.Sum(r => r.Required);
     public decimal BatchMeasured => Rows.Sum(r => r.Measured);

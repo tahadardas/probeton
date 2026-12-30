@@ -65,12 +65,13 @@ public static class ThemeManager
     private static readonly string[] TokenNames = { "PageBg", "PanelBg", "PanelAlt", "PanelBorder", "FgMain", "FgMuted", "Accent", "AccentFg", "AccentText", "InputBg", "InputBorder", "ListBg", "ListAlt", "GridLine", "HeaderBg", "HeaderFg", "MenuBg", "MenuFg", "TopBarBg", "BarBg", "Sel", "SelFg", "Ok", "Warn", "Danger", "Info", "OkBg", "WarnBg", "DangerBg" };
     private static readonly Dictionary<string, SolidColorBrush> Tokens = new();
     private static readonly Dictionary<(Color, Role, double), SolidColorBrush> Cache = new();
-    private static readonly HashSet<Brush> Owned = new(ReferenceEqualityComparer.Instance);
+    // "Is this one of ours?" without keeping it alive: a replaced theme brush goes once nothing draws with it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Brush, object> Owned = new();
     // WPF freezes whatever sits in the application resources, so a token there is replaced, never recoloured. Code gets these instead.
     private static readonly Dictionary<string, SolidColorBrush> Followers = new();
     internal static Brush Follow(string name)
     {
-        if (!Followers.TryGetValue(name, out var b)) { b = new SolidColorBrush(((SolidColorBrush)Application.Current.Resources[name]).Color); Followers[name] = b; Owned.Add(b); }
+        if (!Followers.TryGetValue(name, out var b)) { b = new SolidColorBrush(((SolidColorBrush)Application.Current.Resources[name]).Color); Followers[name] = b; Owned.AddOrUpdate(b, b); }
         return b;
     }
     private static bool _installed;
@@ -87,7 +88,7 @@ public static class ThemeManager
     public static void Install(Application app)
     {
         if (_installed) return; _installed = true;
-        foreach (var n in TokenNames) { var b = new SolidColorBrush(Colors.Magenta); Tokens[n] = b; Owned.Add(b); app.Resources[n] = b; }
+        foreach (var n in TokenNames) { var b = new SolidColorBrush(Colors.Magenta); Tokens[n] = b; Owned.AddOrUpdate(b, b); app.Resources[n] = b; }
         BindAliases(app);
         // every Window (including subclasses such as LoginWindow) gets the themed background/text unless it sets its own
         static void Skin(object s, EventArgs e)
@@ -160,7 +161,7 @@ public static class ThemeManager
                 else if (n == "Sel") hex = pal.Dark ? Mix(pal.Tokens["PanelBg"], acc.Dark, 0.45) : Mix("#FFFFFF", acc.Light, 0.16);
                 else if (n == "AccentFg") hex = "#FFFFFF";
             }
-            var nb = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); Owned.Add(nb); Tokens[n] = nb; app.Resources[n] = nb;
+            var nb = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); Owned.AddOrUpdate(nb, nb); Tokens[n] = nb; app.Resources[n] = nb;
         }
         BindAliases(app);
         foreach (var f in Followers) f.Value.Color = Tokens[f.Key].Color;
@@ -179,9 +180,9 @@ public static class ThemeManager
     // ---------- colour mapping for colours authored in code (all written for the light theme) ----------
     internal static Brush Themed(Brush? b, Role role)
     {
-        if (b is not SolidColorBrush s || Owned.Contains(s) || s.Color.A == 0) return b!;
+        if (b is not SolidColorBrush s || Owned.TryGetValue(s, out _) || s.Color.A == 0) return b!;
         var key = (s.Color, role, s.Opacity);
-        if (!Cache.TryGetValue(key, out var tb)) { tb = new SolidColorBrush(Map(s.Color, role, Current)); if (s.Opacity != 1) tb.Opacity = s.Opacity; Cache[key] = tb; Owned.Add(tb); }
+        if (!Cache.TryGetValue(key, out var tb)) { tb = new SolidColorBrush(Map(s.Color, role, Current)); if (s.Opacity != 1) tb.Opacity = s.Opacity; Cache[key] = tb; Owned.AddOrUpdate(tb, tb); }
         return tb;
     }
     public static Color Map(Color c, Role role) => Map(c, role, Current);

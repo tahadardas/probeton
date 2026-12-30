@@ -102,10 +102,12 @@ UPDATE live_batches SET status=CASE WHEN batches_done<batches_requested THEN 'BA
 
     private int Reconcile(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction tx, int id, ConsumptionRecord r, out SaveOutcome outcome)
     {
-        string status; var old = new List<ConsumptionItem>();
+        string status, oldRecipe; long? oldOrder; long oldMilli; string? oldRun; var old = new List<ConsumptionItem>();
         using (var q = c.CreateCommand())
         {
-            q.Transaction = tx; q.CommandText = "SELECT status FROM batch_consumption WHERE id=$i"; q.Parameters.AddWithValue("$i", id); status = (string)q.ExecuteScalar()!;
+            q.Transaction = tx; q.CommandText = "SELECT status,COALESCE(volume_m3_milli,0),live_batch_id,COALESCE(recipe_name,''),run_key FROM batch_consumption WHERE id=$i"; q.Parameters.AddWithValue("$i", id);
+            using var rd = q.ExecuteReader(); rd.Read();
+            status = rd.GetString(0); oldMilli = rd.GetInt64(1); oldOrder = rd.IsDBNull(2) ? null : rd.GetInt64(2); oldRecipe = rd.GetString(3); oldRun = rd.IsDBNull(4) ? null : rd.GetString(4);
         }
         using (var q = c.CreateCommand())
         {
@@ -115,16 +117,26 @@ UPDATE live_batches SET status=CASE WHEN batches_done<batches_requested THEN 'BA
         }
         static string Text(string s, IReadOnlyList<ConsumptionItem> items) => s + " | " + string.Join("; ", items.Select(x => (x.Group, x.Material, T: x.TargetKg is { } t ? Math.Round(t, 3) : (decimal?)null, A: Math.Round(x.ActualKg, 3)))
             .OrderBy(x => x.Group, StringComparer.Ordinal).ThenBy(x => x.Material, StringComparer.Ordinal).Select(x => x.Group + ":" + x.Material + "=" + x.A.ToString("0.###", CultureInfo.InvariantCulture) + "/" + x.T?.ToString("0.###", CultureInfo.InvariantCulture)));
-        string before = Text(status, old), after = Text(r.Status, r.Items);
+        long milli = (long)Math.Round(r.VolumeM3 * 1000);
+        static string Head(long v, long? order, string recipe) => " | m3=" + (v / 1000m).ToString("0.###", CultureInfo.InvariantCulture) + " order=" + order + " recipe=" + recipe;
+        string before = Text(status, old) + Head(oldMilli, oldOrder, oldRecipe), after = Text(r.Status, r.Items) + Head(milli, r.LiveBatchId, r.Recipe);
         bool Done(string s) => s.StartsWith("COMPLETE", StringComparison.Ordinal);
         bool NoLess(IReadOnlyList<ConsumptionItem> a, IReadOnlyList<ConsumptionItem> b) => b.All(y => y.ActualKg <= a.Where(x => x.Group == y.Group && x.Material == y.Material).Sum(x => x.ActualKg) + 0.001m);
         if (before == after) { outcome = SaveOutcome.Duplicate; return id; }
-        if ((!Done(status) && Done(r.Status)) || (!Done(status) && !Done(r.Status) && NoLess(r.Items, old)))
+        // The checkpoint of a whole multi-cycle run, booked after a crash, is not a batch: it holds every cycle's weights and volume.
+        // Only that record carries this status. The per-batch records of the same run replace it; it never replaces one of them.
+        const string Combined = "INCOMPLETE_CRASH_MULTI";
+        bool split = status == Combined && r.Status != Combined && r.RunKey is not null && r.RunKey == oldRun;
+        if (r.Status == Combined && status != Combined) { outcome = SaveOutcome.KeptExisting; Audit(c, tx, "BATCH_CONSUMPTION_IGNORED", id, "kept " + before + " => ignored " + after); return id; }
+        bool newer = split || (!Done(status) && Done(r.Status)) || (!Done(status) && !Done(r.Status) && NoLess(r.Items, old));
+        // a replacement that would move the record to another order, or lose a known volume, is not certain
+        if (newer && r.LiveBatchId == oldOrder && (milli > 0 || oldMilli == 0))
         {
             outcome = SaveOutcome.Updated;
             using (var q = c.CreateCommand())
             {
-                q.Transaction = tx; q.CommandText = "DELETE FROM batch_consumption_items WHERE consumption_id=$i; UPDATE batch_consumption SET status=$s, ended_at=$e WHERE id=$i";
+                q.Transaction = tx; q.CommandText = "DELETE FROM batch_consumption_items WHERE consumption_id=$i; UPDATE batch_consumption SET status=$s, ended_at=$e, volume_m3_milli=$v WHERE id=$i";
+                q.Parameters.AddWithValue("$v", milli);
                 q.Parameters.AddWithValue("$i", id); q.Parameters.AddWithValue("$s", r.Status); q.Parameters.AddWithValue("$e", r.EndedUtc is null ? DBNull.Value : Iso(r.EndedUtc.Value)); q.ExecuteNonQuery();
             }
             InsertItems(c, tx, id, r.Items);
@@ -132,7 +144,7 @@ UPDATE live_batches SET status=CASE WHEN batches_done<batches_requested THEN 'BA
             return id;
         }
         if (Done(status) && !Done(r.Status)) { outcome = SaveOutcome.KeptExisting; Audit(c, tx, "BATCH_CONSUMPTION_IGNORED", id, "kept " + before + " => ignored " + after); return id; }
-        outcome = SaveOutcome.Conflict; Audit(c, tx, "BATCH_CONSUMPTION_CONFLICT", id, "kept " + before + " => not applied " + after);
+        outcome = SaveOutcome.Conflict; Audit(c, tx, "BATCH_CONSUMPTION_CONFLICT", id, "kept " + before + " => not applied " + after + " | " + System.Text.Json.JsonSerializer.Serialize(r));   // whole, for review
         return id;
     }
 

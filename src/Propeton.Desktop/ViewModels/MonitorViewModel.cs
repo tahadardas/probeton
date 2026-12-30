@@ -182,7 +182,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         else if (_recorder.Active) CommandMessage = "انقطع الاتصال أثناء الصبّة: المجبل يكمل وحده، وستُقرأ أوزان هذه الصبّة من الـPLC فور عودة الاتصال.";
         var l = _link; _link = null; _liveReader.Inner = null; _executor.Link = null; _connected = false; _weightCache = null; _slow.Clear();
         Snapshot = Snapshot with { Connected = false }; Table = null; _lastLit = new HashSet<string>();   // never leave old numbers looking live
-        _linkEpoch++;
+        _linkEpoch++; Array.Clear(_scaleStamp);   // another connection: its samples are not compared with the old ones
         if (l is not null) { var before = _closing; _closing = Task.Run(async () => { await before.ContinueWith(static _ => { }); await l.DisposeAsync(); }); try { _store.RecordConnectionEvent("DISCONNECT", ConnectionText); } catch { } }
         SaveRunState();   // the file must agree with what was just recorded or aborted
         ConnectionText = "غير متصل"; QualityText = "غير متصل"; SetPhase(LinkPhase.Disconnected);
@@ -949,17 +949,27 @@ public sealed partial class MonitorViewModel : ViewModelBase
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("RUN_JOURNAL", ex); }
         // without a journal the checkpoint goes only when every batch is in the database
         void DropCheckpoint(int saved) { if (!journaled && saved == recs.Count) Recovery?.Delete(Recovery.InflightPath); }
+        _lastRunKey = recs[0].RunKey;
         if (recs.Count == 1)
         {
-            LastRunCycles = 1; LastRunFirst = recs[0].BatchNo; LastRun = new(new[] { recs[0].BatchNo }, Array.Empty<int>(), recs[0].Status);
-            bool one = Persist(recs[0]); if (!one) LastRun = LastRun with { Saved = Array.Empty<int>(), Pending = new[] { recs[0].BatchNo } };
-            DropCheckpoint(one ? 1 : 0); return;
+            int no = recs[0].BatchNo;
+            LastRunCycles = 1; LastRunFirst = no; LastRun = new(new[] { no }, Array.Empty<int>(), recs[0].Status);   // read by BatchRecorded, raised inside Persist
+            var one = Persist(recs[0]);
+            if (one == SaveOutcome.Failed) LastRun = LastRun with { Saved = Array.Empty<int>(), Pending = new[] { no } };
+            if (one == SaveOutcome.Conflict) { LastRun = LastRun with { Saved = Array.Empty<int>(), Conflicts = new[] { no } }; CommandMessage = "⚠ " + LastRun.Describe(); }
+            DropCheckpoint(one == SaveOutcome.Failed ? 0 : 1); return;
         }
         // A multi-cycle run is stored as one row per batch (reports/forecasts unchanged) but announced to the operator ONCE.
-        var stored = new List<ConsumptionRecord>(); var pending = new List<int>();
-        foreach (var r in recs) if (Persist(r, announce: false) && LastConsumption is { } lc && lc.BatchNo == r.BatchNo) stored.Add(lc); else pending.Add(r.BatchNo);
-        DropCheckpoint(stored.Count);
-        LastRun = new(stored.Select(x => x.BatchNo).ToArray(), pending.ToArray(), stored.Count == 0 ? "" : ConsumptionRecorder.Combine(stored).Status);
+        var stored = new List<ConsumptionRecord>(); var pending = new List<int>(); var conflicts = new List<int>();
+        foreach (var r in recs)
+        {
+            var result = Persist(r, announce: false);
+            if (result == SaveOutcome.Conflict) conflicts.Add(r.BatchNo);   // its data is in the audit: nothing to retry
+            else if (result != SaveOutcome.Failed && LastConsumption is { } lc && lc.BatchNo == r.BatchNo) stored.Add(lc);
+            else pending.Add(r.BatchNo);
+        }
+        DropCheckpoint(stored.Count + conflicts.Count);
+        LastRun = new(stored.Select(x => x.BatchNo).ToArray(), pending.ToArray(), stored.Count == 0 ? "" : ConsumptionRecorder.Combine(stored).Status) { Conflicts = conflicts.ToArray() };
         if (stored.Count == 0) { CommandMessage = "⚠ " + LastRun.Describe(); return; }
         LastRunCycles = stored.Count; LastRunFirst = stored[0].BatchNo;
         var sum = ConsumptionRecorder.Combine(stored) with { DbId = stored[^1].DbId };
@@ -999,13 +1009,25 @@ public sealed partial class MonitorViewModel : ViewModelBase
     {
         if (Recovery is null || (!now && (!_unsaved || Environment.TickCount64 - _unsavedTriedAt < 10_000))) return;
         _unsavedTriedAt = Environment.TickCount64;
-        foreach (var f in Recovery.Unsaved) if (Recovery.Load(f) is { } r) Persist(r, retry: true);
+        foreach (var f in Recovery.Unsaved) if (Recovery.Load(f) is { } r) NoteRetried(r, Persist(r, retry: true));
         _unsaved = Recovery.Unsaved.Count > 0;
     }
-    /// <summary>True once the record is in the database. A retry of an old record never touches the checkpoint of the run going on now.</summary>
-    private bool Persist(ConsumptionRecord? rec, bool announce = true, bool retry = false)
+    private string? _lastRunKey;
+    /// <summary>A batch of the last run that was waiting is now stored (or found to contradict the books): the summary says so.</summary>
+    private void NoteRetried(ConsumptionRecord r, SaveOutcome result)
     {
-        if (rec is null) return false;
+        if (result == SaveOutcome.Failed) return;
+        if (r.RunKey == _lastRunKey && LastRun.Pending.Contains(r.BatchNo))
+            LastRun = result == SaveOutcome.Conflict
+                ? LastRun with { Pending = LastRun.Pending.Where(n => n != r.BatchNo).ToArray(), Conflicts = LastRun.Conflicts.Append(r.BatchNo).ToArray() }
+                : LastRun with { Pending = LastRun.Pending.Where(n => n != r.BatchNo).ToArray(), Saved = LastRun.Saved.Append(r.BatchNo).Order().ToArray() };
+        if (LastRun.Conflicts.Count > 0) CommandMessage = "⚠ " + LastRun.Describe();   // a later success never covers an open contradiction
+    }
+    /// <summary>What happened to the record; Failed = not in the database yet. A retry of an old record never touches the checkpoint of the run going on now.</summary>
+    private SaveOutcome Persist(ConsumptionRecord? rec, bool announce = true, bool retry = false)
+    {
+        if (rec is null) return SaveOutcome.Failed;
+        SaveOutcome? done = null;
         try
         {
             int id;
@@ -1015,15 +1037,15 @@ public sealed partial class MonitorViewModel : ViewModelBase
             {
                 Recovery.Save(Recovery.UnsavedPath(rec), rec);   // nothing is lost: retried until the database accepts it (a failure here is reported below)
                 _unsaved = true; CommandMessage = "تعذر حفظ استهلاك الصبّة " + rec.BatchNo + " (حُفظ في ملف وسيُعاد المحاولة): " + ex.Message;
-                return false;
+                return SaveOutcome.Failed;
             }
+            done = outcome;
             Recovery?.Delete(Recovery.UnsavedPath(rec));
             if (outcome is SaveOutcome.KeptExisting or SaveOutcome.Conflict)
             {   // the stored record stands: this one is not shown as made, offered for completion or counted
-                if (outcome == SaveOutcome.Conflict) CommandMessage = $"⚠ للخلطة {rec.BatchNo} سجلان متعارضان: أُبقي المحفوظ، وحُفظ الآخر في سجل التدقيق للمراجعة.";
-                if (!retry) Recovery?.Delete(Recovery.InflightPath);
+                if (outcome == SaveOutcome.Conflict) CommandMessage = "⚠ " + new RunSummary(Array.Empty<int>(), Array.Empty<int>(), "") { Conflicts = new[] { rec.BatchNo } }.Describe();
                 LastConsumption = _store.LoadConsumptionById(id) ?? LastConsumption;
-                return true;
+                return outcome;
             }
             LastConsumption = rec with { DbId = id };
             if (outcome == SaveOutcome.Updated && Order is { } u && rec.LiveBatchId == u.RowId) RebuildOrderTotals(u);
@@ -1054,8 +1076,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
                 }
             }
         }
-        catch (Exception ex) { CommandMessage = "تعذر حفظ استهلاك الصبّة: " + ex.Message; return LastConsumption is { } saved && saved.StartedUtc == rec.StartedUtc && saved.BatchNo == rec.BatchNo; }
-        return true;
+        catch (Exception ex) { CommandMessage = "تعذر حفظ استهلاك الصبّة: " + ex.Message; return done ?? SaveOutcome.Failed; }   // stored is stored, whatever failed after
+        return done ?? SaveOutcome.Failed;
     }
     private readonly Dictionary<string, StageState> _stages = StageMap.All.ToDictionary(x => x.Id, _ => StageState.Waiting);
     private BatchState _prevState = BatchState.Idle;
@@ -1097,22 +1119,31 @@ public sealed partial class MonitorViewModel : ViewModelBase
     private static int ScaleOf(string tag) => (int)WeightScale.KindOf(tag);
     private static readonly string[] ScaleNames = { "الركام", "السمنت", "الماء", "المضاف" };
     private readonly long[] _scaleAt = new long[4]; private readonly int[] _scaleShown = new int[4];
+    /// <summary>Milliseconds that date the scale readings; replaced by tests.</summary>
+    public Func<long> ScaleClock { get; set; } = () => Environment.TickCount64;
     /// <summary>Scales on screen that show an older reading, with its age; empty when all are live.</summary>
     public string StaleScales { get; private set; } = "";
     private (int Agg, int Cem, int Wat, int AddG, int Unavailable) HoldScales((int Agg, int Cem, int Wat, int AddG) w, IReadOnlyDictionary<string, TagValue> live)
     {
-        int[] v = { w.Agg, w.Cem, w.Wat, w.AddG }; var old = new List<string>(); long now = Environment.TickCount64; int unavailable = 0, held = 0;
+        int[] v = { w.Agg, w.Cem, w.Wat, w.AddG }; var old = new List<string>(); long now = ScaleClock(); int unavailable = 0, held = 0;
         string[] custom = { "plc.tag.agg_weight", "plc.tag.cement_weight", "plc.tag.water_weight", "plc.tag.additive_weight" };
         for (int i = 0; i < 4; i++)
         {
             var named = _settings.Get(custom[i]).Trim(); var source = named.Length > 0 ? named : StageMap.LiveScale[i];   // the word the number really comes from
             var context = source + "|" + ScaleContext(i);
+            bool known = _scaleAt[i] != 0 && _scaleContext[i] == context;
             if (live.TryGetValue(source, out var x) && x.Quality == SignalQuality.Fresh)
             {
-                if (x.TimestampUtc > _scaleStamp[i])   // the same answer drawn again is not another reading
-                { long at = Propeton.Infrastructure.Diagnostics.PerfStats.Now; if (_scaleSeen[i] != 0 && _connected) Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.ScaleGap[i], Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(_scaleSeen[i])); _scaleSeen[i] = at; _scaleStamp[i] = x.TimestampUtc; }
-                _scaleShown[i] = v[i]; _scaleAt[i] = now; _scaleContext[i] = context; }
-            else if (_scaleAt[i] != 0 && _scaleContext[i] == context) { v[i] = _scaleShown[i]; held |= 1 << i; old.Add($"{ScaleNames[i]} منذ {(now - _scaleAt[i]) / 1000} ث"); }
+                // Age is that of the sample, not of the drawing. A much older stamp means the computer's clock was set back: accept it.
+                if (!known || x.TimestampUtc > _scaleStamp[i] || _scaleStamp[i] - x.TimestampUtc > TimeSpan.FromSeconds(30))
+                { long at = Propeton.Infrastructure.Diagnostics.PerfStats.Now; if (_scaleSeen[i] != 0 && _connected) Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.ScaleGap[i], Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(_scaleSeen[i])); _scaleSeen[i] = at; _scaleStamp[i] = x.TimestampUtc; _scaleShown[i] = v[i]; _scaleAt[i] = now; _scaleContext[i] = context; }
+                else
+                {   // the same answer drawn again, or an older one: the newest reading stays, and grows old
+                    v[i] = _scaleShown[i];
+                    if (now - _scaleAt[i] >= 3000) { held |= 1 << i; old.Add($"{ScaleNames[i]} منذ {(now - _scaleAt[i]) / 1000} ث"); }
+                }
+            }
+            else if (known) { v[i] = _scaleShown[i]; held |= 1 << i; old.Add($"{ScaleNames[i]} منذ {(now - _scaleAt[i]) / 1000} ث"); }
             else if (_connected) { unavailable |= 1 << i; old.Add(ScaleNames[i] + " غير متاح"); }
         }
         StaleScales = string.Join("، ", old);
@@ -1317,7 +1348,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
         _scaleCyc = _connected && _scaleCycleNow.Any(c => c >= 0) ? _scaleCycleNow.Select(c => Math.Max(0, c)).ToArray() : null;
         if (_connected && WantHealth) Health = _health.Evaluate(live, DiagnosticsActive ? await ReadAnalogAsync() : null, DateTimeOffset.UtcNow);
         else if (!_connected) Health = null;
-        if (_connected || Table is null) Table = BuildTable(live, div);   // a failed read is not an empty scale: keep the last weights
+        if (_connected || Table is null) Table = BuildTable(live, div) with { Stale = !FastBits.All(n => live.TryGetValue(n, out var b) && b.Quality == SignalQuality.Fresh) };   // a failed read is not an empty scale: keep the last weights
+        else if (Table is { Stale: false }) Table = Table with { Stale = true };
         _lastLit = lit;
         if (_connected && StageMap.AllBits.Where(IsLoadingOutput).All(n => live.TryGetValue(n, out var q) && q.Quality == SignalQuality.Fresh)) _outputReads++;
         if (_connected && Table is { } tb) EvaluateGuard(tb, lit, WeightsFresh(live));
@@ -1421,6 +1453,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         // with the output words unknown, which material a weight belongs to is unknown too: the table stays as it was and nothing is judged
         bool bits = FastBits.All(n => live.TryGetValue(n, out var b) && b.Quality == SignalQuality.Fresh);
         if (bits) { Table = BuildTable(live, div); EvaluateGuard(Table, lit, WeightsFresh(live), true); }
+        else if (Table is { Stale: false }) Table = Table with { Stale = true };
         if (live.TryGetValue("CMLCR", out var cem) && cem.Quality == SignalQuality.Fresh && bits) WatchCement(lit, read.Cem);
         if (Snapshot is not null) Snapshot = Snapshot with { TimestampUtc = DateTimeOffset.UtcNow, AggregateKg = w.Agg, CementKg = w.Cem, WaterKg = w.Wat, AdditiveGrams = w.AddG, Unavailable = w.Unavailable, Held = _oldScales };
     }

@@ -236,6 +236,14 @@ public sealed class HostLinkTagReader : ITagReader
     public PlcMode Mode => PlcMode.ReadOnly;
     public int Exchanges { get; private set; }
     public string? LastError { get; private set; }
+    /// <summary>The port's settings, only to estimate how long the bytes spend on the wire. Null: unknown, so no estimate.</summary>
+    public SerialSettings? Serial { get; init; }
+
+    /// <summary>Theoretical time of this many characters on the line (start + data + parity + stop bits); null when it cannot be known.</summary>
+    public static double? WireMs(int bytes, SerialSettings? s) =>
+        s is null || s.Baud <= 0 || s.DataBits <= 0 || bytes < 0 ? null
+            : bytes * (1 + s.DataBits + (s.Parity is 'E' or 'O' ? 1 : 0) + (s.StopBits == 2 ? 2 : 1)) * 1000.0 / s.Baud;
+
     public HostLinkTagReader(ISerialTransport transport, TagCatalog catalog, int unit, TimeSpan timeout)
     {
         _t = transport is ReadOnlyGuardedTransport ? transport : new ReadOnlyGuardedTransport(transport);
@@ -305,7 +313,8 @@ public sealed class HostLinkTagReader : ITagReader
                 long sent = Propeton.Infrastructure.Diagnostics.PerfStats.Now; Propeton.Infrastructure.Diagnostics.PerfStats.Frame();
                 string rsp = await _t.ExchangeAsync(cmd, _timeout, ct);
                 double rtt = Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(sent); Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.RoundTrip, rtt);
-                Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.PlcResponse, Math.Max(0, rtt - (cmd.Length + rsp.Length) * 11 / 19.2));   // 7E2 at 19200: 11 bits a character
+                // what is left after the line's own time is the PLC's; without the port settings, or if it comes out negative, nothing is claimed
+                if (WireMs(cmd.Length + rsp.Length, Serial) is { } wire && rtt >= wire) Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.PlcResponse, rtt - wire);
                 var w = HostLink.ParseReadResponse(rsp, _unit, cmd.Substring(3, 2), count);
                 for (int i = 0; i < count; i++) cache[(area, start + i)] = w[i];
             }
