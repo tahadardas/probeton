@@ -40,12 +40,16 @@ public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, 
     public TimesInfo? Times { get; init; }
     /// <summary>Batch number each scale is working on now (aggregate, cement, water, additive) from the PLC's own counters; null when no run is on.</summary>
     public IReadOnlyList<int>? ScaleCycles { get; init; }
+    /// <summary>Cement in the total that belongs to no silo row.</summary>
+    public decimal Unallocated { get; init; }
+    public const string UnallocatedKey = "CEMX";
     public static readonly string[] Keys = { "AGG1", "AGG2", "AGG3", "AGG4", "CEM1", "CEM2", "CEM3", "CEM4", "WAT", "ADD" };
     public static readonly string[] Names = { "رمل", "مازار", "فولي", "عدسي", "سمنت 1", "سمنت 2", "سمنت 3", "سمنت 4", "ماء", "مضاف" };
 
     /// <summary>Maps a stored consumption item to a table key (null when it has none).</summary>
     public static string? KeyOf(ConsumptionItem i) => i.Group switch
     {
+        "CEM" when i.Material == ConsumptionItem.UnallocatedCement => UnallocatedKey,
         "AGG" or "CEM" when int.TryParse(i.Material.Split(' ').Last(), out var n) && n is >= 1 and <= 4 => i.Group + n,
         "WAT" => "WAT", "ADD" => "ADD", _ => null
     };
@@ -91,7 +95,7 @@ public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, 
             decimal R(decimal v) => Math.Round(v, d, MidpointRounding.AwayFromZero);
             return r with { Required = R(r.Required), Measured = R(r.Measured), Total = R(r.Total) };
         }).ToList();
-        return this with { Rows = rows, TotalMeasured = rows.Sum(r => r.Total) };
+        return this with { Rows = rows, TotalMeasured = rows.Sum(r => r.Total) + Unallocated };
     }
 
     public static ProductionTable Build(RecipeForm? batch, decimal batchM3, decimal orderM3, int batchNo, int batchCount, bool hasOrder,
@@ -107,6 +111,7 @@ public sealed record ProductionTable(IReadOnlyList<TableRow> Rows, int BatchNo, 
             rows.Add(new(Keys[i], Names[i], req / v, req, mea, total));
             reqTotal += req * Math.Max(1, batchCount); meaTotal += total;
         }
-        return new(rows, batchNo, batchCount, batchM3, orderM3, reqTotal, meaTotal, m3PerHour, hasOrder);
+        decimal loose = cumulativeDone.GetValueOrDefault(UnallocatedKey);
+        return new(rows, batchNo, batchCount, batchM3, orderM3, reqTotal, meaTotal + loose, m3PerHour, hasOrder) { Unallocated = loose };
     }
 }

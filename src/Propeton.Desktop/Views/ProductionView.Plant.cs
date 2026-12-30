@@ -254,12 +254,15 @@ public partial class ProductionView
         {
             var r = _scaleRows[k]; var (on, value, state) = r.Get(p);
             bool read = k > 3 || (p.Unavailable & (1 << k)) == 0;   // rows 0..3 are the four scales: not read is not zero
-            r.Value.Text = p.Connected && read ? value : "—"; r.State.Text = p.Connected && read ? state : "";
+            r.Value.Text = p.Connected && read ? value : "—"; r.State.Text = p.Connected && read ? state : ""; r.Value.Opacity = k < 4 && (p.Held & (1 << k)) != 0 ? .45 : 1;
             r.Dot.Fill = Br(!p.Connected ? "#C9D1D7" : on ? r.Color : "#B9C4CC");
             if (on && p.Connected && _pulsing.Add(r.Dot)) r.Dot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, .3, TimeSpan.FromMilliseconds(450)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
             else if (!(on && p.Connected) && _pulsing.Remove(r.Dot)) { r.Dot.BeginAnimation(OpacityProperty, null); r.Dot.Opacity = 1; }
         }
     }
+
+    /// <summary>What the four bins say, for the tests of an unread material.</summary>
+    public string[] BinTexts => _binLbl.Select(x => x.Text).ToArray();
 
     private void ApplySilos(PlantSnapshot p, ProductionConfig c)
     {

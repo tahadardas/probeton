@@ -103,6 +103,7 @@ public sealed class CementStockView : UserControl
     private readonly System.Windows.Threading.DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(2) };
     private string _lastSensors = "";
 
+    private readonly TextBlock _loose = new() { FontWeight = FontWeights.Bold, Foreground = Brushes.DarkOrange, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     public CementStockView(SqlitePlantStore store, SettingsService settings)
     {
         _store = store; _settings = settings; FlowDirection = FlowDirection.RightToLeft;
@@ -114,7 +115,7 @@ public sealed class CementStockView : UserControl
         for (int i = 0; i < 4; i++) { bar.Children.Add(CementUi.Lbl($"افتتاحي سيلو {i + 1} (طن) ")); _open[i].Margin = new Thickness(6, 0, 12, 0); bar.Children.Add(_open[i]); }
         Button B(string t, Action a) { var b = new Button { Content = t, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 4, 8, 0) }; b.Click += (_, _) => a(); bar.Children.Add(b); return b; }
         B("حفظ الجرد الافتتاحي", SaveOpening); B("تحديث", Reload); B("طباعة / HTML", () => ReportGrid.Print(AsTable(), _settings.Get("general.plant_name"), "رصيد السيلوهات")); B("تصدير CSV", () => ReportGrid.Export(AsTable(), _settings.Get("general.plant_name"), ""));
-        top.Children.Add(bar); top.Children.Add(_msg);
+        top.Children.Add(bar); top.Children.Add(_msg); top.Children.Add(_loose);
         var dock = new DockPanel { Margin = new Thickness(18) }; DockPanel.SetDock(top, Dock.Top); dock.Children.Add(top);
         dock.Children.Add(new ScrollViewer { Content = new Viewbox { Child = _cv, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Center }, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = dock; Reload();
@@ -144,7 +145,12 @@ public sealed class CementStockView : UserControl
     }
     private void Draw()
     {
-        _cv.Children.Clear(); double cap = Math.Max(1, _settings.GetInt("silo.capacity_t")), lowPct = _settings.GetInt("silo.low_pct");
+        _cv.Children.Clear();
+        var from = _store.GetCementLedgerStart();
+        decimal loose = _store.LoadConsumption(new DateTimeOffset(from), DateTimeOffset.Now.AddDays(1)).SelectMany(r => r.Items).Where(i => i.Material == Propeton.Domain.ConsumptionItem.UnallocatedCement).Sum(i => i.ActualKg);
+        _loose.Visibility = loose > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _loose.Text = $"⚠ {CementUi.T(loose)} طن إسمنت مصروف لم يُعرف من أي سايلو (تحويل دون قراءة وزن): غير مخصوم من أي رصيد.";
+        double cap = Math.Max(1, _settings.GetInt("silo.capacity_t")), lowPct = _settings.GetInt("silo.low_pct");
         const double bodyW = 120, bodyH = 230, y0 = 50; var sens = Sensors?.Invoke();
         for (int i = 0; i < 4; i++)
         {

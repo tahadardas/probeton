@@ -22,6 +22,8 @@ public sealed record PlantSnapshot(
 {
     /// <summary>Bit 0..3 (aggregates, cement, water, additive): the scale was not read and no reading of the same batch exists. Its number means nothing.</summary>
     public int Unavailable { get; init; }
+    /// <summary>Scales (same bits) showing the last reading of this batch instead of a live one.</summary>
+    public int Held { get; init; }
 }
 
 public sealed record Recipe(int Id, string Code, string Name, int AggregatesKgPerM3, int CementKgPerM3,

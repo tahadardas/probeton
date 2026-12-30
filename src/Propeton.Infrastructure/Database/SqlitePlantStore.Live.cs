@@ -77,13 +77,13 @@ public sealed partial class SqlitePlantStore
         if (q.ExecuteNonQuery() != 1) throw new InvalidOperationException("live batch not found: " + id);
     }
 
-    public sealed record LiveBatchRow(string Number, string Created, string Recipe, string QuantityM3, int Batches, int Started, int Done, string Customer, string Site, string Truck, string Driver, string Status, string OrderNo, string Service1, string Service2);
+    public sealed record LiveBatchRow(string Number, string Created, string Recipe, string QuantityM3, int Batches, int Started, int Done, string Customer, string Site, string Truck, string Driver, string Status, string OrderNo, string Service1, string Service2, int Made = 0);
     public IReadOnlyList<LiveBatchRow> GetLiveBatches()
     {
         using var c = OpenConnection(); using var q = c.CreateCommand();
-        q.CommandText = "SELECT number,created_at,recipe_form_code||' '||COALESCE(recipe_name,''),COALESCE(quantity_m3_milli,0),batches_requested,batches_started,batches_done,COALESCE(customer,''),COALESCE(site,''),COALESCE(truck,''),COALESCE(driver,''),status,COALESCE(order_no,''),COALESCE(service1,''),COALESCE(service2,'') FROM live_batches ORDER BY id DESC LIMIT 200";
+        q.CommandText = "SELECT number,created_at,recipe_form_code||' '||COALESCE(recipe_name,''),COALESCE(quantity_m3_milli,0),batches_requested,batches_started,batches_done,COALESCE(customer,''),COALESCE(site,''),COALESCE(truck,''),COALESCE(driver,''),status,COALESCE(order_no,''),COALESCE(service1,''),COALESCE(service2,''),(SELECT COUNT(DISTINCT b.batch_no) FROM batch_consumption b WHERE b.live_batch_id=live_batches.id AND b.batch_no BETWEEN 1 AND live_batches.batches_requested AND b.status LIKE 'COMPLETE%') FROM live_batches ORDER BY id DESC LIMIT 200";
         using var r = q.ExecuteReader(); var l = new List<LiveBatchRow>();
-        while (r.Read()) l.Add(new(r.GetString(0), r.GetString(1), r.GetString(2), (r.GetInt64(3) / 1000m).ToString("0.###", CultureInfo.InvariantCulture), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetString(7), r.GetString(8), r.GetString(9), r.GetString(10), r.GetString(11), r.GetString(12), r.GetString(13), r.GetString(14)));
+        while (r.Read()) l.Add(new(r.GetString(0), r.GetString(1), r.GetString(2), (r.GetInt64(3) / 1000m).ToString("0.###", CultureInfo.InvariantCulture), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetString(7), r.GetString(8), r.GetString(9), r.GetString(10), r.GetString(11), r.GetString(12), r.GetString(13), r.GetString(14), r.GetInt32(15)));
         return l;
     }
 

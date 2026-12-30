@@ -1,4 +1,5 @@
 // A sand gate stuck open after the weighing: the PLC counts it nowhere. The program must say so, record it, and on the operator's word lower the next batch.
+using Propeton.Infrastructure.Recovery;
 using System.IO;
 using Propeton.Desktop.ViewModels;
 using Propeton.Domain;
@@ -398,13 +399,121 @@ static class AggExcessSim
         wire.SlowClose = 0;
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var f in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(f); } catch { } }
     }
+    /// <summary>0.10.55: one silent finished-weight word must not freeze the other scales during the long status read; a batch that
+    /// cannot be stored is reported as such, once.</summary>
+    public static async Task Run55Async(Action<bool, string> check, TagCatalog cat)
+    {
+        var db = Path.Combine(Path.GetTempPath(), "v55-" + Guid.NewGuid().ToString("N") + ".sqlite");
+        var store = new SqlitePlantStore(db); store.Initialize(); var s = new SettingsService(store);
+        store.AuthorizeController("sim", new string('a', 64), "ref");
+        var fake = new FakeHostLinkPlc(); fake.Cio[64] = 0b11; int Word(string n) => cat.Get(n).Address.Word;
+        var wire = new Dropping(fake);
+        var vm = new MonitorViewModel(cat, store, s, (x, a) => SerialTransportFactory.Wrap(wire, a)) { LicenceCheck = () => true };
+        await vm.ConnectAndVerifyAsync(); await vm.TickAsync();
+        fake.Cio[59] = 0b0110; fake.Dm[Word("AGR1LCR")] = 300; await vm.TickAsync();
+        var seen = new List<int>(); vm.WeightsRefreshed += () => { seen.Add(vm.Snapshot.AggregateKg); fake.Dm[Word("AGR1LCR")] += 10; };
+        // the four scales come in one frame; what used to freeze them is any other part of the short read going silent
+        wire.Latency = 30; wire.SilentCio = cat.Get("QKT1ST").Address.Word; await vm.TickAsync();
+        check(seen.Count >= 2 && seen.Distinct().Count() >= 2, $"0.10.55/06: with the output words silent the weights still move inside the status read ({seen.Count} updates)");
+        int before = vm.Snapshot.AggregateKg; fake.Dm[Word("AGR1LCR")] += 50; bool fast = await vm.FastTickAsync();
+        check(fast && vm.Snapshot.AggregateKg != before, $"0.10.55/07: and on the fast read ({before} -> {vm.Snapshot.AggregateKg})");
+        // water taken from its own word, in its own frame: losing it marks water only
+        wire.SilentCio = -1; s.Set("plc.tag.water_weight", "ANAPER"); fake.Dm[Word("ANAPER")] = 40; await vm.TickAsync(); await vm.FastTickAsync();
+        int water = vm.Snapshot.WaterKg, agg = vm.Snapshot.AggregateKg;
+        wire.Silent = Word("ANAPER"); seen.Clear(); fake.Dm[Word("AGR1LCR")] += 100; await vm.TickAsync(); await vm.FastTickAsync();
+        check(vm.Snapshot.AggregateKg > agg && vm.Snapshot.WaterKg == water && vm.StaleScales.Contains("الماء") && seen.Count >= 2,
+            $"0.10.55/08: water silent, the others live and water dated (agg {agg}->{vm.Snapshot.AggregateKg}, water {water}->{vm.Snapshot.WaterKg}, {vm.StaleScales})");
+        wire.Silent = -1; wire.Latency = 0; s.Set("plc.tag.water_weight", "");
+
+        // a port that takes 4 s to close is not opened again meanwhile, and the window is not held
+        int made = 0; var slow = new Dropping(fake) { SlowClose = 4000 };
+        var cv = new MonitorViewModel(cat, store, s, (x, a) => { made++; return SerialTransportFactory.Wrap(slow, a); }) { LicenceCheck = () => true };
+        await cv.ConnectAndVerifyAsync(); slow.SlowClose = 4000;
+        var clock = System.Diagnostics.Stopwatch.StartNew(); var a1 = cv.ConnectAndVerifyAsync(); var a2 = cv.ConnectAndVerifyAsync(); long held = clock.ElapsedMilliseconds;
+        var res = await a1;
+        check(ReferenceEquals(a1, a2) && held < 1000 && !res.Ok && made == 1 && cv.IsPortClosing && res.Detail.Contains("لم يتحرر"), $"0.10.55/11,12: still closing after 2.5 s: one port only, said so, repeated presses are one attempt (ports {made}, held {held} ms)");
+        cv.Connect(); check(made == 1 && !cv.IsLinkOpen, "0.10.55/11: nor by the plain connect");
+        await Task.Delay(2000); slow.SlowClose = 0;
+        var again = await cv.ConnectAndVerifyAsync();
+        check(again.Ok && made == 2 && cv.IsLinkAnswering, "0.10.55/12: once released, the next press connects");
+        // the answer of a link that was closed meanwhile changes nothing
+        slow.Latency = 40; var late = cv.TickAsync(); await Task.Delay(60); cv.Disconnect(); await late;
+        check(!cv.Snapshot.Connected && !cv.IsLinkAnswering && cv.Table is null, "0.10.55/13: a late answer of the old link does not bring it back");
+        slow.Latency = 0; var c2 = cv.ConnectAndVerifyAsync(); cv.Disconnect(); var cancelled = await c2;
+        check(!cv.IsLinkOpen || cancelled.Ok == cv.IsLinkAnswering, "0.10.55/12: disconnecting while connecting leaves no half-open link");
+        vm.Disconnect();
+
+        // five batches, the third refused by the database
+        var rv = new MonitorViewModel(cat, store, s) { Recovery = new RecoveryFiles(Path.Combine(Path.GetTempPath(), "v55r-" + Guid.NewGuid().ToString("N"))) };
+        void Sql(string sql) { using var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = sql; q.ExecuteNonQuery(); }
+        Sql("create trigger refuse3 before insert on batch_consumption when new.batch_no=3 begin select raise(abort,'disk'); end");
+        var at = DateTimeOffset.UtcNow; var events = new List<ConsumptionRecord>(); rv.BatchRecorded += r => events.Add(r);
+        var recs = Enumerable.Range(1, 5).Select(n => new ConsumptionRecord(0, null, n, at.AddMinutes(n), at.AddMinutes(n + 1), "COMPLETE_PANEL", "R", 1m, "", "", "", "", "", 1,
+            new List<ConsumptionItem> { new("AGG", "ركام 1", null, 100m) }) { RunKey = "five-" + n }).ToList();
+        typeof(MonitorViewModel).GetMethod("PersistRun", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(rv, new object[] { recs });
+        check(rv.LastRun.IsPartial && rv.LastRun.Total == 5 && rv.LastRun.Saved.SequenceEqual(new[] { 1, 2, 4, 5 }) && rv.LastRun.Pending.SequenceEqual(new[] { 3 }) && events.Count == 1,
+            $"0.10.55/02: four saved, batch 3 named as waiting ({rv.LastRun.Describe()})");
+        check(Propeton.Desktop.ViewModels.RunSummary.Numbers(rv.LastRun.Saved) == "1، 2، 4، 5" && rv.CommandMessage.Contains("بانتظار"), "0.10.55/02: no invented range, and no plain success message");
+        Sql("drop trigger refuse3"); rv.RestoreRecoveryRetryOnly(); rv.RestoreRecoveryRetryOnly();
+        check(events.Count == 1 && !rv.HasUnsavedConsumption && rv.CommandMessage.Contains("✓") && store.LoadConsumption(at, at.AddHours(1)).Count == 5,
+            $"0.10.55/03: the retry stores it once without announcing again ({events.Count}, {store.LoadConsumption(at, at.AddHours(1)).Count})");
+
+        // the program dies while nothing can be stored: the next start stores each batch once
+        var dir = Path.Combine(Path.GetTempPath(), "v55k-" + Guid.NewGuid().ToString("N"));
+        Sql("delete from batch_consumption_items; delete from batch_consumption");
+        Sql("create trigger refuseall before insert on batch_consumption begin select raise(abort,'disk'); end");
+        var dying = new MonitorViewModel(cat, store, s) { Recovery = new RecoveryFiles(dir) };
+        typeof(MonitorViewModel).GetMethod("PersistRun", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(dying, new object[] { recs });
+        Sql("drop trigger refuseall");
+        new MonitorViewModel(cat, store, s) { Recovery = new RecoveryFiles(dir) }.RestoreRecovery();
+        new MonitorViewModel(cat, store, s) { Recovery = new RecoveryFiles(dir) }.RestoreRecovery();
+        check(store.LoadConsumption(at, at.AddHours(1)).Count == 5, $"0.10.55/16,17,18: after a death during saving, two restarts store five batches once ({store.LoadConsumption(at, at.AddHours(1)).Count})");
+
+        Sql("create trigger noid before insert on runtime_state begin select raise(abort,'disk'); end; delete from runtime_state");
+        var id = typeof(MonitorViewModel).GetMethod("RunId", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        check(id.Invoke(new MonitorViewModel(cat, store, s), null) is null, "0.10.55/14: a run identity that cannot be kept is no identity (the compensation is refused)");
+        Sql("drop trigger noid");
+
+        // long run: many reads, reconnects, redraws and windows must not pile anything up
+        var soak = new MonitorViewModel(cat, store, s, (x, a) => SerialTransportFactory.Wrap(new Dropping(fake), a)) { LicenceCheck = () => true };
+        await soak.ConnectAndVerifyAsync();
+        async Task Work(int rounds)
+        {
+            for (int r = 0; r < rounds; r++)
+            {
+                for (int i = 0; i < 20; i++) { fake.Dm[Word("AGR1LCR")] = (ushort)(100 + i); await soak.TickAsync(); for (int f = 0; f < 5; f++) await soak.FastTickAsync(); }
+                await soak.ConnectAndVerifyAsync();
+            }
+        }
+        (long Heap, int Handles, int Threads) Measure()
+        {
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            using var p = System.Diagnostics.Process.GetCurrentProcess(); return (GC.GetTotalMemory(true) / 1024, p.HandleCount, p.Threads.Count);
+        }
+        await Work(5); var m0 = Measure(); await Work(25); var m1 = Measure();
+        Console.WriteLine($"RESOURCES heapKB {m0.Heap}->{m1.Heap} handles {m0.Handles}->{m1.Handles} threads {m0.Threads}->{m1.Threads} (500 full reads, 2500 fast, 25 reconnects)");
+        check(m1.Heap - m0.Heap < 4096 && m1.Handles - m0.Handles < 100 && m1.Threads - m0.Threads < 10, $"0.10.55/21: resources stay level (heap +{m1.Heap - m0.Heap} KB, handles {m1.Handles - m0.Handles:+0;-0;0}, threads {m1.Threads - m0.Threads:+0;-0;0})");
+        // a reading drawn twice is timed once
+        await soak.ConnectAndVerifyAsync(); await soak.TickAsync(); await soak.FastTickAsync();
+        Propeton.Infrastructure.Diagnostics.PerfStats.Reset(); await soak.FastTickAsync();
+        long Gaps() => Propeton.Infrastructure.Diagnostics.PerfStats.Snapshot().FirstOrDefault(x => x.Key == "gap.agg")?.Samples ?? 0;
+        var apply = typeof(MonitorViewModel).GetMethod("HoldScales", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var once = new Dictionary<string, TagValue> { [StageMap.LiveScale[0]] = new(StageMap.LiveScale[0], 5, SignalQuality.Fresh, DateTimeOffset.UtcNow.AddSeconds(1)) };
+        long gaps0 = Gaps(); apply.Invoke(soak, new object[] { (1, 1, 1, 1), once }); apply.Invoke(soak, new object[] { (1, 1, 1, 1), once });
+        check(gaps0 == 1 && Gaps() == 2, $"0.10.55/§10: one read is one gap sample, drawn once or twice ({gaps0} then {Gaps()})");
+        soak.Disconnect();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); foreach (var f in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(f); } catch { } }
+    }
+
     private static string MainWindowLine(string? stale, bool unsaved) => Propeton.Desktop.MainWindow.WarningLine(stale, unsaved);
     private sealed class Dropping(FakeHostLinkPlc plc) : ISerialTransport
     {
-        public int Silent = -1, SlowClose;
+        public int Silent = -1, SilentCio = -1, SlowClose, Latency;
         public async Task<string> ExchangeAsync(string frame, TimeSpan timeout, CancellationToken ct = default)
         {   // a read that covers the silent word gets no answer
             if (Silent >= 0 && frame.Substring(3, 2) == "RD") { int start = int.Parse(frame.Substring(5, 4)), n = int.Parse(frame.Substring(9, 4)); if (Silent >= start && Silent < start + n) throw new TimeoutException("silent"); }
+            if (SilentCio >= 0 && frame.Substring(3, 2) == "RR") { int start = int.Parse(frame.Substring(5, 4)), n = int.Parse(frame.Substring(9, 4)); if (SilentCio >= start && SilentCio < start + n) throw new TimeoutException("silent"); }
+            if (Latency > 0) await Task.Delay(Latency, ct);
             return await plc.ExchangeAsync(frame, timeout, ct);
         }
         public async ValueTask DisposeAsync() { if (SlowClose > 0) await Task.Delay(SlowClose); }

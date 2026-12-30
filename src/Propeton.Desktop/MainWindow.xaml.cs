@@ -83,7 +83,7 @@ public partial class MainWindow : Window
             _usersView = new UsersView(_users, () => _me?.Username ?? "", u => { _me = u; BuildMenu(); });
             _idle.Tick += (_, _) => IdleCheck(); _idle.Start();
             // no scroll viewer around the production page: the plant picture is a Viewbox and the left panel is a FitBox, so the page fits any window size
-            TabProduction.Content = _production; TabCapture.Content = Pad(new CaptureAnalysisView()); TabDiagnostics.Content = Pad(new EquipmentDiagnosticsView(catalog, _store, _monitor)); TabHealth.Content = new PlantHealthView(catalog, _monitor);
+            TabProduction.Content = _production; Pages.SelectionChanged += (_, e) => { if (ReferenceEquals(e.OriginalSource, Pages) && TabProduction.IsSelected && (_monitor?.Snapshot ?? _last) is { } now) RenderProduction(now); }; TabCapture.Content = Pad(new CaptureAnalysisView()); TabDiagnostics.Content = Pad(new EquipmentDiagnosticsView(catalog, _store, _monitor)); TabHealth.Content = new PlantHealthView(catalog, _monitor);
             TabBasis.Content = Pad(new RecipeBasisView(_store, _settings)); _recipeView = new RecipeFormView(_store, _settings); _siloView = new SiloSelectView(_store); TabSilo.Content = Pad(_siloView);
             foreach (var d in MasterCatalog.All) _masterViews[d.Key] = new MasterDataView(_store, d);
             _settingsView = new SettingsView(_settings, _store); _settingsView.Applied += OnSettingsApplied; _settingsView.PlcTimesRead = () => _monitor is null ? Task.FromResult<(string, Dictionary<int, decimal?>?)>(("المراقبة غير جاهزة.", null)) : _monitor.ReadPlcTimesAsync(); _settingsView.PlcLimitsRead = () => _monitor is null ? Task.FromResult("المراقبة غير جاهزة.") : _monitor.ReadWeightLimitsAsync(); _settingsView.PlcBaselineSave = () => _monitor is null ? Task.FromResult("المراقبة غير جاهزة.") : _monitor.SaveBaselineAsync(); _settingsView.PlcTimesSend = c => _monitor is null ? Task.FromResult<(bool, string, IReadOnlyList<string>)>((false, "المراقبة غير جاهزة.", Array.Empty<string>())) : _monitor.SendPlcTimesAsync(c); TabSettings.Content = Pad(_settingsView);
@@ -104,12 +104,12 @@ public partial class MainWindow : Window
             _monitor.OperatorAlarmsChanged += () => Dispatcher.BeginInvoke(SyncAlarms);
             _monitor.Recovered += text => Dispatcher.BeginInvoke(() => PublishOperational(new DesiredAlarm($"RECOVERY_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}", Severity.Warning, "مصالحة تلقائية مع الـPLC", text)));
             _monitor.CementStalled += st => Dispatcher.BeginInvoke(() => ShowCementStall(st));
-            _monitor.WeightsRefreshed += () => { NoteWeights(); var p = _monitor.Snapshot; if (p is null) return; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); _production.SetCuttable(_monitor.CuttableRows().Keys.ToList()); };
+            _monitor.WeightsRefreshed += () => { NoteWeights(); var p = _monitor.Snapshot; if (p is null) return; _last = p; RenderProduction(p); _production.SetCuttable(_monitor.CuttableRows().Keys.ToList()); };
             _monitor.MaterialCutSettled += (ok, detail) => Dispatcher.BeginInvoke(() => PublishOperational(new DesiredAlarm($"CUT_DONE_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", ok ? Severity.Info : Severity.Critical, "إغلاق مادة من البرنامج", detail), playSound: !ok));
             _siloView.SwitchRequested += () => SiloWindow().Show("تحويل سحب الإسمنت", _siloInUse);
             _monitor.PhaseChanged += UpdateLinkBadge;
             _reports = new ReportsView(_store, _settings) { PendingRecords = () => _monitor?.Recovery?.Unsaved.Count ?? 0 }; _cementStock = new CementStockView(_store, _settings) { Sensors = () => _monitor?.SiloSensors }; _cementBuy = new CementPurchasesView(_store, _settings);
-            _monitor.BatchRecorded += rec => Dispatcher.BeginInvoke(() => OnBatchRecorded(rec));
+            _monitor.BatchRecorded += rec => { var run = _monitor.LastRun; Dispatcher.BeginInvoke(() => OnBatchRecorded(rec, run)); };
             if (string.IsNullOrEmpty(DevHooks.SnapshotPng)) Loaded += async (_, _) => { if (_monitor?.Phase != LinkPhase.Connected) await ConnectWithProgressAsync(); }; else _monitor.Connect();
             _timer.Interval = TimeSpan.FromMilliseconds(Math.Max(100, _settings.GetInt("plc.poll_ms"))); SyncAlarms(); _timer.Tick += async (_, _) => await TickSafe(); _timer.Start(); _fast.Tick += async (_, _) => await FastTickSafe(); _fast.Start(); StartFreezeLog();
             var snap = DevHooks.SnapshotPng;
@@ -343,12 +343,19 @@ public partial class MainWindow : Window
         return new ProductionConfig(1m, tot * k, (r?.CementKg.Sum() ?? 0m) * k, (r?.WaterKg ?? 0m) * k, (r?.AdditiveKg ?? 0m) * k * 1000m, split, _settings.GetInt("weighing.decimals"),
             selected, _settings.GetInt("silo.count"), "", _settings.Get("general.plant_name"));
     }
-    private void OnBatchRecorded(ConsumptionRecord record)
+    private void OnBatchRecorded(ConsumptionRecord record, RunSummary run)
     {
-        new BatchSummaryWindow(record, _settings.Get("general.plant_name")) { Owner = this }.Show();
+        new BatchSummaryWindow(record, _settings.Get("general.plant_name"), run.IsPartial ? run.Describe() : null) { Owner = this }.Show();
         if (_settings.GetBool("backup.after_batch")) _ = RunBackupAsync("batch");
+        if (run.IsPartial)
+        {   // not a success: no chime, no completion banner
+            AlertText.Text = "⚠ " + run.Describe();
+            AlertBar.Background = Ui.Bg(new SolidColorBrush(Color.FromRgb(0x9A, 0x5B, 0x00))); AlertBar.Visibility = Visibility.Visible; _alertUntil = DateTime.Now.AddSeconds(30);
+            PublishOperational(new DesiredAlarm($"BATCH_PARTIAL_{record.LiveBatchId}_{record.BatchNo}", Severity.Warning, "سجلات خلطات لم تُحفظ", run.Describe()));
+            return;
+        }
         if (!_completionSignals.TryAccept(record)) return;
-        string what = _monitor is { LastRunCycles: > 1 } rm ? $"اكتملت {rm.LastRunCycles} خلطات ({rm.LastRunFirst}–{rm.LastRunFirst + rm.LastRunCycles - 1})" : $"اكتملت الصبّة {record.BatchNo}";
+        string what = _monitor is { LastRunCycles: > 1 } rm ? $"اكتملت {run.Saved.Count} خلطات ({RunSummary.Numbers(run.Saved)})" : $"اكتملت الصبّة {record.BatchNo}";
         _production.ShowCompletion(record, what);
         AlertText.Text = $"✓ {what} وحُفظت نتائجها بنجاح.";
         AlertBar.Background = Ui.Bg(new SolidColorBrush(Color.FromRgb(0x18, 0x65, 0x3A))); AlertBar.Visibility = Visibility.Visible; _alertUntil = DateTime.Now.AddSeconds(15);
@@ -794,7 +801,8 @@ public partial class MainWindow : Window
         long sent = Environment.TickCount64;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            long ms = Environment.TickCount64 - sent;
+            long ms = Environment.TickCount64 - sent; Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.UiLatency, ms);
+            if (Environment.TickCount64 - _perfLoggedAt > 600_000) LogPerf();
             if (ms > 1500) Propeton.Infrastructure.Plc.SerialDiag.Log("UI_STALL", new Dictionary<string, object?> { ["ms"] = ms, ["windowActive"] = IsActive });
             if (_busy && !_stuckLogged && Environment.TickCount64 - _busyAt > 10000)
             {
@@ -805,6 +813,25 @@ public partial class MainWindow : Window
         });
     }, null, 1000, 500);
 
+    private long _perfLoggedAt = Environment.TickCount64;
+    /// <summary>One line every ten minutes: slow spells below the stall thresholds stay visible without writing at every read.</summary>
+    private void LogPerf()
+    {
+        _perfLoggedAt = Environment.TickCount64;
+        var all = Propeton.Infrastructure.Diagnostics.PerfStats.Snapshot();
+        if (all.Count > 0) Propeton.Infrastructure.Plc.SerialDiag.Log("PERF_SUMMARY", all.ToDictionary(x => x.Key, x => (object?)$"n={x.Samples} avg={x.Average:0} p50={x.P50:0} p95={x.P95:0} p99={x.P99:0} max={x.Max:0}")
+            .Append(new("frames", Propeton.Infrastructure.Diagnostics.PerfStats.Frames)).Append(new("timeouts", Propeton.Infrastructure.Diagnostics.PerfStats.Timeouts)).ToDictionary(x => x.Key, x => x.Value));
+    }
+
+    /// <summary>The production screen is drawn only while it can be seen; watching, alarms and saving go on regardless, and coming back
+    /// to the page draws the latest state at once.</summary>
+    private void RenderProduction(PlantSnapshot p)
+    {
+        if (!TabProduction.IsSelected) return;
+        long started = Propeton.Infrastructure.Diagnostics.PerfStats.Now;
+        _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor?.Table);
+        Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.Render, Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(started));
+    }
     private void NoteWeights()
     {
         long now = Environment.TickCount64, gap = now - _weightsAt;
@@ -817,7 +844,7 @@ public partial class MainWindow : Window
     private async Task FastTickSafe()
     {
         if (_fastBusy || _monitor is null) return; _fastBusy = true;
-        try { if (await _monitor.FastTickAsync()) { NoteWeights(); var p = _monitor.Snapshot; _last = p; _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor.Table); _production.SetCuttable(_monitor.CuttableRows().Keys.ToList()); } }
+        try { if (await _monitor.FastTickAsync()) { NoteWeights(); var p = _monitor.Snapshot; _last = p; RenderProduction(p); _production.SetCuttable(_monitor.CuttableRows().Keys.ToList()); } }
         catch (Exception ex)
         {
             if (DateTime.UtcNow - _fastFailedAt > TimeSpan.FromMinutes(1)) { _fastFailedAt = DateTime.UtcNow; ApplicationFailureLog.Write("FAST_TICK", ex); PlcStatusText.Text = "تعذّرت القراءة السريعة (راجع السجل)"; }
@@ -835,7 +862,7 @@ public partial class MainWindow : Window
             if (_monitor != null) await _monitor.TickAsync();
             var p = _monitor?.Snapshot ?? _last!; _last = p; _runtime?.Tick(p.LitOutputs, p.Connected, DateTime.UtcNow);
             foreach (var notification in OperationalNotificationRules.EvaluateTransition(previous, p)) if (notification.Code != "PLC_CONNECTED" || _linkReported) PublishOperational(notification);
-            _production.Render(p, BuildConfig(), p.Phase.ToString(), _monitor?.Table); _production.SetHeld(_monitor?.IsHeld == true); _production.SetDischargeReady(_monitor?.DischargeReady == true); _production.SetStartBlock(_monitor?.StartBlockReason ?? "", _monitor?.PlcPrereqBlock is { Length: > 0 }); _production.SetRecoveryPending(_monitor?.PendingRecovery is not null); _production.SetCuttable(_monitor?.CuttableRows().Keys.ToList() ?? new List<string>());
+            RenderProduction(p); _production.SetHeld(_monitor?.IsHeld == true); _production.SetDischargeReady(_monitor?.DischargeReady == true); _production.SetStartBlock(_monitor?.StartBlockReason ?? "", _monitor?.PlcPrereqBlock is { Length: > 0 }); _production.SetRecoveryPending(_monitor?.PendingRecovery is not null); _production.SetCuttable(_monitor?.CuttableRows().Keys.ToList() ?? new List<string>());
             if (_monitor?.PendingRecovery is { } pr && !ReferenceEquals(pr, _recoveryOffered) && p.Connected) { _recoveryOffered = pr; _ = Dispatcher.BeginInvoke(ShowRecovery); }
             ClockText.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             ModeText.Text = _settings.Get("plc.mode").ToUpperInvariant(); PlcStatusText.Text = "PLC: " + (p.Connected ? "متصل" : "لا يردّ / غير متصل" + (_weightsAt == 0 ? "" : $" — الأوزان المعروضة قديمة (منذ {(Environment.TickCount64 - _weightsAt) / 1000} ث)")); PortText.Text = _monitor?.ConnectionText ?? "—"; WarnText.Text = WarningLine(p.Connected ? _monitor?.StaleScales : null, _monitor?.HasUnsavedConsumption == true);

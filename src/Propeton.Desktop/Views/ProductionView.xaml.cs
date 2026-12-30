@@ -301,7 +301,12 @@ public partial class ProductionView : UserControl
         bool Has(int k) => p.Connected && (p.Unavailable & (1 << k)) == 0;
         BigAgg.Text = Has(0) ? F(agg, d) : "—"; BigCem.Text = Has(1) ? F(cem, d) : "—"; BigWat.Text = Has(2) ? F(wat, d) : "—"; BigAdd.Text = Has(3) ? F(add, 1) : "—";
         decimal Req(params int[] ix) => t is null ? 0 : ix.Sum(i => t.Rows[i].Required);
-        Cue(0, BigAgg, agg, p.Connected, Req(0, 1, 2, 3)); Cue(1, BigCem, cem, p.Connected, Req(4, 5, 6, 7)); Cue(2, BigWat, wat, p.Connected, Req(8)); Cue(3, BigAdd, add, p.Connected, Req(9));
+        Cue(0, BigAgg, agg, Has(0), Req(0, 1, 2, 3)); Cue(1, BigCem, cem, Has(1), Req(4, 5, 6, 7)); Cue(2, BigWat, wat, Has(2), Req(8)); Cue(3, BigAdd, add, Has(3), Req(9));
+        var bigs = new[] { BigAgg, BigCem, BigWat, BigAdd };
+        for (int i = 0; i < 4; i++)
+        {   // an old reading never looks like a live one
+            bool held = (p.Held & (1 << i)) != 0; bigs[i].Opacity = held ? .45 : 1; if (held) bigs[i].ToolTip = "قراءة سابقة — ليست حية";
+        }
         if (t is not null)
         {
             t = t.Shown(d);
@@ -322,7 +327,7 @@ public partial class ProductionView : UserControl
         }
         if (t is { MaybeStale: true }) OrderLine.Text += Propeton.Infrastructure.Security.SecurityText.StaleNote;
         ApplyControlState();
-        for (int i = 0; i < 4; i++) { bool used = t is null || t.Rows[i].Required > 0; _binLbl[i].Text = t is null ? "" : $"{F(t.Rows[i].Measured, 0)} كغ\nمن {F(t.Rows[i].Required, 0)}"; _binBody[i].Opacity = used ? 1 : .55; }
+        for (int i = 0; i < 4; i++) { bool used = t is null || t.Rows[i].Required > 0; _binLbl[i].Text = t is null ? "" : $"{(t.Unavailable.Contains(t.Rows[i].Key) ? "—" : F(t.Rows[i].Measured, 0))} كغ\nمن {F(t.Rows[i].Required, 0)}"; _binLbl[i].Opacity = (p.Held & 1) != 0 ? .45 : 1; _binBody[i].Opacity = used ? 1 : .55; }
         // Mixer picture: "has material" from the stage sequence (aggregates/cement/water dropped, door not yet finished). Never shown as a running motor.
         bool st(string id, StageState s) => p.Stages is not null && p.Stages.TryGetValue(id, out var v) && v == s;
         bool full = p.Connected && (st(StageMap.Aggregates, StageState.Done) || st(StageMap.Cement, StageState.Done) || st(StageMap.Water, StageState.Done)) && !st(StageMap.Discharge, StageState.Done);
@@ -379,6 +384,8 @@ public partial class ProductionView : UserControl
         // the run is over and the PLC is back at «بدء»: show the start page again. A lost link is not "over".
         if (!idleNow) _runSeen = true;
         else if (_runSeen && _lastSnapshot.Connected) { _runSeen = false; ShowTab(true); }
+        // the same button: the normal next step after a finished cycle, otherwise it cancels what is running (the host still asks first)
+        BtnFullReset.Content = state.CanReset || _lastSnapshot.Phase == ProductionPhase.Idle ? "اعادة تشغيل" : "إعادة بدء — إلغاء";
         SetControl(BtnFullReset, _lastSnapshot.Connected && _lastSnapshot.Phase != ProductionPhase.Idle, "#B03A3F");
         SetControl(BtnPause, state.CanUsePauseButton, _held ? "#1E8F5A" : "#EF6C00");
         ControlHint.Text = !_lastSnapshot.Connected

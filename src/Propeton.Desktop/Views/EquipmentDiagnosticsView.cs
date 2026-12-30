@@ -63,6 +63,15 @@ public sealed class EquipmentDiagnosticsView : UserControl
         b.Click += action; return b;
     }
 
+    /// <summary>Timings since the program started (the last 512 of each). Reading them sends nothing to the PLC.</summary>
+    private void ShowPerformance()
+    {
+        var all = Propeton.Infrastructure.Diagnostics.PerfStats.Snapshot();
+        _details.Text = "أداء الاتصال والواجهة (م.ث)\n\n" + (all.Count == 0 ? "لا قياسات بعد." : string.Join("\n\n", all.Select(x =>
+            $"{x.Label}\n   المتوسط {x.Average:0} · P50 {x.P50:0} · P95 {x.P95:0} · P99 {x.P99:0} · الأقصى {x.Max:0}  (العينات {x.Samples})")))
+            + $"\n\nإطارات القراءة: {Propeton.Infrastructure.Diagnostics.PerfStats.Frames} · انتهت مهلتها: {Propeton.Infrastructure.Diagnostics.PerfStats.Timeouts}";
+    }
+
     private void Build()
     {
         var root = new DockPanel { Margin = new Thickness(16) };
@@ -84,6 +93,7 @@ public sealed class EquipmentDiagnosticsView : UserControl
         toolbar.Children.Add(MakeButton("فحص جميع الخرائط Offline", (_,_) => Run(_rows), "#146A74"));
         toolbar.Children.Add(MakeButton("فحص العنصر المحدد", (_,_) => { if (_grid.SelectedItem is DiagnosticListRow r) Run(new[]{r}); }, "#1E5B9B"));
         toolbar.Children.Add(MakeButton("تصدير النتائج CSV", (_,_) => Export(), "#334E68"));
+        toolbar.Children.Add(MakeButton("أداء الاتصال", (_,_) => ShowPerformance(), "#4A5568"));
         toolbar.Children.Add(MakeButton("قراءة Online (PLC حقيقي)", async (_,_) => await RunReadbackAsync(), "#2D7A4F"));
         if (_monitor is not null)
         {

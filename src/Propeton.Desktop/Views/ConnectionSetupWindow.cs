@@ -84,6 +84,7 @@ public sealed class ConnectionSetupWindow : Window
         try
         {
             _monitor?.Disconnect(keepRun: true); SetStatus("⌛", Brushes.Gray, "جارٍ البحث عن الـPLC …", "يُفحص كل منفذ بقراءة D576 فقط (لا كتابة).");
+            if (_monitor is not null && !await _monitor.ClosedAsync()) { SetStatus("✘", Red, "المنفذ لم يتحرر بعد", "انتظر لحظات ثم أعد البحث."); return; }
             var lines = new List<string>(); var progress = new Progress<PortProbeResult>(r =>
             {
                 lines.Add($"{(r.Result == PortProbe.PlcAnswers ? "✔" : "✘")} {r.Port}: {r.Detail}"); _scanLog.Text = string.Join("\n", lines); _scanLog.Foreground = Ui.F(Brushes.Black);

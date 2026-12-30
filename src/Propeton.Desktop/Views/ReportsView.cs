@@ -112,7 +112,7 @@ public sealed class ReportsView : UserControl
 /// <summary>Shown after every batch: how much of each material the PLC weighed versus what was required.</summary>
 public sealed class BatchSummaryWindow : Window
 {
-    public BatchSummaryWindow(ConsumptionRecord rec, string plant)
+    public BatchSummaryWindow(ConsumptionRecord rec, string plant, string? warning = null)
     {
         Title = "ملخص استهلاك الصبّة"; Width = 760; Height = 480; WindowStartupLocation = WindowStartupLocation.CenterOwner; FlowDirection = FlowDirection.RightToLeft;
         var slip = ReportService.BatchSlip(rec);
@@ -124,6 +124,7 @@ public sealed class BatchSummaryWindow : Window
         var close = new Button { Content = "إغلاق", IsCancel = true, Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, 10, 0, 0) }; close.Click += (_, _) => Close();
         var row = new StackPanel { Orientation = Orientation.Horizontal }; row.Children.Add(print); row.Children.Add(csv); row.Children.Add(close);
         var d = new DockPanel { Margin = new Thickness(16) }; var top = new StackPanel(); top.Children.Add(head); DockPanel.SetDock(top, Dock.Top);
+        if (warning is not null) { Title = "ملخص جزئي — ليس إجمالي التشغيل"; top.Children.Add(new TextBlock { Text = "⚠ " + warning, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Brushes.DarkOrange, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) }); }
         var bot = new StackPanel(); bot.Children.Add(note); bot.Children.Add(row); DockPanel.SetDock(bot, Dock.Bottom);
         d.Children.Add(top); d.Children.Add(bot); d.Children.Add(g); Content = d;
     }

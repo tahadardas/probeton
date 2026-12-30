@@ -151,8 +151,10 @@ public sealed class ConsumptionRecorder
     public ConsumptionRecord? Checkpoint(DateTimeOffset now, int divisor)
     {
         if (!_active) return null;
-        if (Cycles == 1) return Build(now, "INCOMPLETE", divisor);
+        // a crash record must say the same about the silos as the finished one would
+        if (Cycles == 1) return Build(now, "INCOMPLETE", divisor) is { } one && _redirects.Count > 0 ? BookRedirects(one, 0) : Build(now, "INCOMPLETE", divisor);
         var list = BuildCycles(now, "INCOMPLETE", divisor);
+        if (_redirects.Count > 0) list = list.Select((x, i) => BookRedirects(x, i)).ToArray();
         return list.Count == 0 ? null : Combine(list, "INCOMPLETE_MULTI");
     }
 
@@ -201,9 +203,18 @@ public sealed class ConsumptionRecorder
     public bool Redirect(int silo, int rawNet)
     {
         if (!_active) return false;
-        _redirects.Add((silo, Math.Max(0, rawNet), Cycles > 1 ? Math.Clamp(_lastMx - 1, 0, Cycles - 1) : 0));
+        _redirects.Add((silo, Math.Max(0, rawNet), RedirectCycle()));
         return true;
     }
+    /// <summary>The PLC accepted a silo change but the weight at that moment was not read: the total stays true, its split between the silos
+    /// is unknown and is not made up.</summary>
+    public bool RedirectUnknown(int silo)
+    {
+        if (!_active) return false;
+        _redirects.Add((silo, -1, RedirectCycle()));
+        return true;
+    }
+    private int RedirectCycle() => Cycles > 1 ? Math.Clamp(_lastMx - 1, 0, Cycles - 1) : 0;
 
     private decimal Kg(int raw, int divisor) => Scale is { } sc ? sc.ToKg(WeightScale.KindOf(StageMap.CemWeights[0]), raw) : raw / (decimal)Math.Max(1, divisor);
 
@@ -213,24 +224,30 @@ public sealed class ConsumptionRecorder
         decimal total = cem.Sum(x => x.ActualKg);
         var main = cem.OrderByDescending(x => x.TargetKg ?? 0).ThenByDescending(x => x.ActualKg).FirstOrDefault();
         if (main is null || total <= 0) return rec;
-        var kg = new Dictionary<string, decimal>(); string source = main.Material; decimal done = 0;
+        var kg = new Dictionary<string, decimal>(); string source = main.Material; decimal done = 0; bool mixed = false;
         foreach (var s in _redirects)
         {
             if (s.Cycle > cycle) break;
             if (s.Cycle == cycle)
             {
-                decimal part = Math.Clamp(Kg(s.Raw, rec.WeightDivisor) - done, 0, total - done);
-                kg[source] = kg.GetValueOrDefault(source) + part; done += part;
+                if (s.Raw < 0) mixed = true;   // from here to the next weight that was read, which silo is unknown
+                else
+                {
+                    decimal part = Math.Clamp(Kg(s.Raw, rec.WeightDivisor) - done, 0, total - done);
+                    var into = mixed ? ConsumptionItem.UnallocatedCement : source;
+                    kg[into] = kg.GetValueOrDefault(into) + part; done += part; mixed = false;
+                }
             }
             source = "سمنت " + s.Silo;
         }
-        kg[source] = kg.GetValueOrDefault(source) + (total - done);
+        var last = mixed ? ConsumptionItem.UnallocatedCement : source;
+        kg[last] = kg.GetValueOrDefault(last) + (total - done);
         var items = rec.Items.Select(x => x.Group == "CEM" ? x with { ActualKg = kg.GetValueOrDefault(x.Material) } : x).ToList();
         items.AddRange(kg.Where(p => p.Value > 0 && cem.All(x => x.Material != p.Key)).Select(p => new ConsumptionItem("CEM", p.Key, null, p.Value)));
         // The required weight follows the cement (reports, and the remainder of a stopped batch): each earlier silo owed what it delivered,
         // the one in use at the end owes the rest, so any excess or shortage shows on it.
         var used = kg.Where(p => p.Value > 0 || p.Key == main.Material).Select(p => p.Key).ToList();
-        if (main.TargetKg is { } owed && used.Count > 1 && cem.Count(x => x.TargetKg > 0) == 1)
+        if (!kg.ContainsKey(ConsumptionItem.UnallocatedCement) && main.TargetKg is { } owed && used.Count > 1 && cem.Count(x => x.TargetKg > 0) == 1)
             for (int i = 0; i < used.Count; i++)
             {
                 decimal share = i == used.Count - 1 ? owed : Math.Min(kg[used[i]], owed); owed -= share;

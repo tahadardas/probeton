@@ -158,26 +158,30 @@ public static class ReportService
     {
         var all = r.SelectMany(x => x.Items.Select(i => (x, i))).GroupBy(t => t.i.Material).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
         // The difference compares only weights that had a required value: a panel batch (no required weight) is listed apart, not counted as excess.
-        static decimal Targeted(IEnumerable<ConsumptionItem> i) => i.Where(x => x.TargetKg is not null).Sum(x => x.ActualKg);
-        static decimal Free(IEnumerable<ConsumptionItem> i) => i.Where(x => x.TargetKg is null).Sum(x => x.ActualKg);
+        // Cement whose silo is unknown still belongs to the cement that was asked for: it is compared in the total, and no single silo is.
+        static decimal Targeted(IEnumerable<ConsumptionItem> i) => i.Where(x => x.TargetKg is not null || x.Material == ConsumptionItem.UnallocatedCement).Sum(x => x.ActualKg);
+        static decimal Free(IEnumerable<ConsumptionItem> i) => i.Where(x => x.TargetKg is null && x.Material != ConsumptionItem.UnallocatedCement).Sum(x => x.ActualKg);
         var rows = all.Select(g =>
         {
             var items = g.Select(t => t.i).ToList(); decimal? tgt = items.Any(i => i.TargetKg is not null) ? items.Sum(i => i.TargetKg ?? 0) : null;
-            return new[] { g.Key, g.Sum(t => Batches(t.x)).ToString(Inv), tgt is null ? "—" : N(tgt.Value), N(items.Sum(i => i.ActualKg)), tgt is null ? "—" : N(Targeted(items) - tgt.Value), Pct(tgt, Targeted(items)), N(Free(items)) };
+            return new[] { g.Key, g.Sum(t => Batches(t.x)).ToString(Inv), tgt is null ? "—" : N(tgt.Value), N(items.Sum(i => i.ActualKg)), tgt is null || Split(g.Select(t => t.x), g.First().i) ? "—" : N(Targeted(items) - tgt.Value), Split(g.Select(t => t.x), g.First().i) ? "—" : Pct(tgt, Targeted(items)), N(Free(items)) };
         }).ToList();
         var every = all.SelectMany(g => g.Select(t => t.i)).ToList(); decimal? want = every.Any(i => i.TargetKg is not null) ? every.Sum(i => i.TargetKg ?? 0) : null;
         return new("مجموع المواد المصروفة (كغ)", new[] { "المادة", "الخلطات", "المطلوب", "المعطى", "الفرق", "الفرق %", "معطى بلا مطلوب" }, rows,
             new[] { "المجموع", "", want is null ? "—" : N(want.Value), N(every.Sum(i => i.ActualKg)), want is null ? "—" : N(Targeted(every) - want.Value), Pct(want, Targeted(every)), N(Free(every)) });
     }
 
+    /// <summary>A silo row of a pour whose cement split is unknown: its difference from the recipe would be an invention.</summary>
+    private static bool Split(IEnumerable<ConsumptionRecord> records, ConsumptionItem item) => item.Group == "CEM" && records.Any(r => r.Items.Any(i => i.Material == ConsumptionItem.UnallocatedCement));
+
     /// <summary>One batch as a printable consumption slip.</summary>
     public static ReportTable BatchSlip(ConsumptionRecord x)
     {
-        var rows = x.Items.Select(i => new[] { i.Material, i.TargetKg is null ? "—" : N(i.TargetKg.Value), N(i.ActualKg), i.TargetKg is null ? "—" : N(i.ActualKg - i.TargetKg.Value), Pct(i.TargetKg, i.ActualKg) }).ToList();
+        var rows = x.Items.Select(i => new[] { i.Material, i.TargetKg is null ? "—" : N(i.TargetKg.Value), N(i.ActualKg), i.TargetKg is null || Split(new[] { x }, i) ? "—" : N(i.ActualKg - i.TargetKg.Value), Split(new[] { x }, i) ? "—" : Pct(i.TargetKg, i.ActualKg) }).ToList();
         string title = $"صبّة {(x.BatchNo > 0 ? x.BatchNo.ToString(Inv) : "—")} — {x.Recipe} — {N(x.VolumeM3, 2)} م³ — {Dt(x.StartedUtc)} إلى {Clock(x.EndedUtc)} — زمن الخلطات مجتمعة {Took(x)}" + (x.BatchSeconds is { Count: > 1 } ? $" ({PerBatch(x)})" : "") + $" — {StatusAr(x.Status)}"
             + (x.Customer.Length > 0 ? " — " + x.Customer : "") + (x.Site.Length > 0 ? " — " + x.Site : "") + (x.Truck.Length > 0 ? " — " + x.Truck : "") + (x.Driver.Length > 0 ? " — " + x.Driver : "");
         decimal? req = x.Items.Any(i => i.TargetKg is not null) ? x.Items.Sum(i => i.TargetKg ?? 0) : null;
-        decimal given = x.Items.Where(i => i.TargetKg is not null).Sum(i => i.ActualKg);
+        decimal given = x.Items.Where(i => i.TargetKg is not null || i.Material == ConsumptionItem.UnallocatedCement).Sum(i => i.ActualKg);
         return new(title, new[] { "المادة", "المطلوب كغ", "المعطى كغ", "الفرق كغ", "الفرق %" }, rows,
             new[] { "المجموع", req is null ? "—" : N(req.Value), N(x.Items.Sum(i => i.ActualKg)), req is null ? "—" : N(given - req.Value), Pct(req, given) });
     }

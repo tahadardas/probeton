@@ -302,12 +302,15 @@ public sealed class HostLinkTagReader : ITagReader
             try
             {
                 string cmd = HostLink.BuildRead(_unit, area, start, count); Exchanges++;
+                long sent = Propeton.Infrastructure.Diagnostics.PerfStats.Now; Propeton.Infrastructure.Diagnostics.PerfStats.Frame();
                 string rsp = await _t.ExchangeAsync(cmd, _timeout, ct);
+                double rtt = Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(sent); Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.RoundTrip, rtt);
+                Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.PlcResponse, Math.Max(0, rtt - (cmd.Length + rsp.Length) * 11 / 19.2));   // 7E2 at 19200: 11 bits a character
                 var w = HostLink.ParseReadResponse(rsp, _unit, cmd.Substring(3, 2), count);
                 for (int i = 0; i < count; i++) cache[(area, start + i)] = w[i];
             }
             catch (Exception ex) when (ex is HostLinkException or TimeoutException or IOException or InvalidOperationException or UnauthorizedAccessException or ArgumentOutOfRangeException)
-            {
+            { if (ex is TimeoutException) Propeton.Infrastructure.Diagnostics.PerfStats.Timeout();
                 for (int i = 0; i < count; i++) failed[(area, start + i)] = ex;
             }
         }

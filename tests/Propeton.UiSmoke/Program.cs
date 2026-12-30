@@ -120,6 +120,22 @@ try
                 qty.Text = "6"; bool saved = changed is { Qty: "6", RecipeNumber: 7 };
                 go.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); bool sub = submitted is { } sb && sb.Item2.Number == 7 && sb.Item1.Qty == "6";
                 pvInfo = $"restored {restored}, grey offline {greyOffline}, saved {saved}, submit {sub}"; pvOk = restored && greyOffline && saved && sub;
+                {   // 0.10.55/10: each material unread, one at a time: its bin and counter show a dash, the required weight stays
+                    var form = new RecipeForm(0, 7, "300", "300", new decimal[] { 725, 280, 525, 370 }, new decimal[] { 260, 0, 0, 0 }, 215, 1.5m, 0);
+                    var cfg55 = new ProductionConfig(1m, 1900, 260, 215, 1500, new decimal[] { 38, 15, 27, 20 }, 0, new HashSet<int> { 1 }, 4, "", "c");
+                    var live55 = new PlantSnapshot(DateTimeOffset.UtcNow, true, "Control", ProductionPhase.Weighing, 0, 0, 0, 0, 0, 50, "");
+                    var wrong = new List<string>();
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var table = Propeton.Desktop.ViewModels.ProductionTable.Build(form, 1, 1, 1, 1, true, new Dictionary<string, decimal>(), new Dictionary<string, decimal>(), true, 0) with { Unavailable = new HashSet<string> { "AGG" + (k + 1) } };
+                        var v55 = new Propeton.Desktop.Views.ProductionView(); v55.Render(live55, cfg55, "x", table);
+                        for (int n = 0; n < 4; n++) if (v55.BinTexts[n].StartsWith('—') != (n == k) || !v55.BinTexts[n].Contains("من")) wrong.Add($"{k}/{n}:{v55.BinTexts[n]}");
+                    }
+                    var held = new Propeton.Desktop.Views.ProductionView(); held.Render(live55 with { Unavailable = 4, Held = 1 }, cfg55, "x");
+                    var bigAgg = (System.Windows.Controls.TextBlock)held.FindName("BigAgg"); var bigWat = (System.Windows.Controls.TextBlock)held.FindName("BigWat"); var bigCem = (System.Windows.Controls.TextBlock)held.FindName("BigCem");
+                    Check(wrong.Count == 0 && bigWat.Text == "—" && bigCem.Text == "0" && bigAgg.Opacity < 1 && bigCem.Opacity == 1,
+                        $"0.10.55/10: an unread material is a dash, a read zero is zero, an old reading is dimmed ({string.Join(' ', wrong)})");
+                }
                 if (Environment.GetEnvironmentVariable("PN_RENDER") is { Length: > 0 } outPng)
                 {
                     var pick = new Propeton.Desktop.Views.RecipePickerWindow(pv.RecipeSource(), 7) { Width = 780, Height = 660 }; pick.Show(); pick.UpdateLayout();
@@ -592,6 +608,7 @@ finally { SqliteCleanup(); }
     await AggExcessSim.RunResumeAsync(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunTuneAsync(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunFinalAsync(Check, TagCatalog.LoadEmbedded());
+    await AggExcessSim.Run55Async(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunFreshTareAsync(Check, TagCatalog.LoadEmbedded());
     await AggExcessSim.RunUnsavedMiddleAsync(Check, TagCatalog.LoadEmbedded());
     AggExcessSim.CheckExcessSurvivesRestart(Check);

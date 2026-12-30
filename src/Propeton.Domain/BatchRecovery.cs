@@ -36,6 +36,13 @@ public static class BatchRecovery
             lines.Add(new(key, it.Material, t, it.ActualKg, rem));
             if (it.ActualKg > t) warn.Add($"{it.Material}: نزل أكثر من الهدف بـ {(it.ActualKg - t).ToString("0.#", CultureInfo.InvariantCulture)} كغ — المتبقي صفر.");
         }
+        if (r.Items.Any(i => i.Material == ConsumptionItem.UnallocatedCement) && lines.Where(l => l.Key.StartsWith("CEM", StringComparison.Ordinal)).ToList() is { Count: > 0 } cem)
+        {   // the total still owed is known, which silo already gave what is not: it is offered once, on the silo with the largest share
+            decimal left = Math.Max(0, Math.Round(cem.Sum(l => l.Target) - r.Actual("CEM"), 1, MidpointRounding.AwayFromZero));
+            var main = cem.MaxBy(l => l.Target)!;
+            foreach (var l in cem) lines[lines.IndexOf(l)] = l with { Remaining = l == main ? left : 0 };
+            warn.Add($"توزيع الإسمنت على السايلوات غير مؤكد: المتبقي الإجمالي {left.ToString("0.#", CultureInfo.InvariantCulture)} كغ وُضع على {main.Name}. تحقق من السايلو قبل الاعتماد.");
+        }
         if (lines.Count == 0) { error = "لا توجد أهداف معروفة لهذه الخلطة (بدأت من لوحة الـPLC)؛ لا يمكن حساب المتبقي."; return null; }
         if (lines.All(l => l.Remaining <= 0)) { error = "كل المواد بلغت أهدافها؛ لا متبقي لإعادة تفعيله."; return null; }
         if (lines.All(l => l.Delivered <= 0)) warn.Add("لم يُسجَّل نزول أي مادة: الخلطة بكاملها متبقية.");

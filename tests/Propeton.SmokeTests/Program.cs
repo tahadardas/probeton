@@ -840,6 +840,53 @@ await LiveLinkTests.RunAsync((ok,d)=>Check(ok,d),cat);
   Check(!up.TryReserveCompensation(new CompensationOp("z", "new-run", 3, 2, 1, 500, 200, null, 0, 800, "o", at, at, "Pending", 1)), "Migration 20: a batch compensated by the old version is still refused");
   SqliteConnection.ClearAllPools(); foreach (var z in new[] { db, db + "-wal", db + "-shm", m19.BackupFile ?? db }) { try { File.Delete(z); } catch { } }
 }
+{ // 0.10.55: the order's own words agree with its records, and a second record of one identity is judged, not dropped
+  var db = Path.Combine(Path.GetTempPath(), "id55-" + Guid.NewGuid().ToString("N") + ".sqlite"); var st = new SqlitePlantStore(db); st.Initialize();
+  int Order(int n) { int id = st.CreateLiveBatch(new RecipeForm(0, 1, "R", "R", new decimal[] { 1, 0, 0, 0 }, new decimal[] { 1, 0, 0, 0 }, 1, 0, 0), n, "e"); st.SetLiveBatchesStarted(id, n); return id; }
+  string Field(int id, string f) { using var c = new SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = $"select {f} from live_batches where id={id}"; return Convert.ToString(q.ExecuteScalar()) ?? ""; }
+  int Audit(string type) { using var c = new SqliteConnection("Data Source=" + db); c.Open(); using var q = c.CreateCommand(); q.CommandText = $"select count(*) from audit_events where event_type='{type}'"; return Convert.ToInt32(q.ExecuteScalar()); }
+  var at = DateTimeOffset.UtcNow;
+  ConsumptionRecord R(int? order, int n, string status, string? key, decimal kg) => new(0, order, n, at.AddMinutes(n), at.AddMinutes(n + 1), status, "R", 1m, "", "", "", "", "", 1, new List<ConsumptionItem> { new("AGG", "ركام 1", 100m, kg) }) { RunKey = key };
+  decimal Kg(int order) => st.LoadOrderConsumption(order).Sum(r => r.Actual("AGG"));
+  int a = Order(3);
+  st.SaveBatch(R(a, 1, "COMPLETE", "a1", 100), out bool _); st.SaveConsumption(R(a, 2, "INCOMPLETE_CRASH", "a2", 40)); st.SaveBatch(R(a, 3, "COMPLETE", "a3", 100), out bool _);
+  Check(Field(a, "status") == "COMPLETED_PARTIAL" && Field(a, "notes") == "completed 2/3; stopped 1" && Field(a, "batches_done") == "3" && st.GetLiveBatches().First().Made == 2,
+      $"0.10.55/01: a stopped batch is never counted as completed ({Field(a, "notes")})");
+  int b = Order(2);
+  st.SaveBatch(R(b, 1, "INCOMPLETE", "b1", 40), out bool _);
+  st.StoreBatch(R(b, 1, "COMPLETE", "b1", 100), out SaveOutcome up);
+  Check(up == SaveOutcome.Updated && Kg(b) == 100 && Field(b, "batches_done") == "1" && Audit("BATCH_CONSUMPTION_UPDATED") == 1, $"0.10.55/04: the finished record of the same run replaces the partial one, once, with a trace ({up}, {Kg(b)})");
+  st.StoreBatch(R(b, 1, "INCOMPLETE_CRASH", "b1", 40), out SaveOutcome late);
+  Check(late == SaveOutcome.KeptExisting && Kg(b) == 100 && st.LoadOrderConsumption(b).Single().Status == "COMPLETE", $"0.10.55/05: a late partial record does not take the place of the finished one ({late})");
+  st.StoreBatch(R(b, 1, "COMPLETE", "b1", 100), out SaveOutcome same); st.StoreBatch(R(b, 1, "COMPLETE", "b1", 130), out SaveOutcome clash);
+  Check(same == SaveOutcome.Duplicate && clash == SaveOutcome.Conflict && Kg(b) == 100 && Audit("BATCH_CONSUMPTION_CONFLICT") == 1, $"Identity: a retry changes nothing, a contradiction is kept for review ({same}, {clash})");
+  st.SaveBatch(R(b, 2, "INCOMPLETE", "b2", 40), out bool _); st.StoreBatch(R(b, 2, "COMPLETE", "b2-rest", 60) with { StartedUtc = at.AddMinutes(20), EndedUtc = at.AddMinutes(21) }, out SaveOutcome rest);
+  Check(rest == SaveOutcome.Inserted && Kg(b) == 200 && Field(b, "status") == "COMPLETED", $"Identity: the remainder fed by another run adds to the stopped part ({Kg(b)}, {Field(b, "status")})");
+  Check(st.LoadOrderConsumption(b).All(r => r.RunKey is not null), "Identity: the run key is read back");
+  SqliteConnection.ClearAllPools(); foreach (var z in new[] { db, db + "-wal", db + "-shm" }) { try { File.Delete(z); } catch { } }
+}
+{ // 0.10.55/09: a silo change with no weight read keeps the total and invents no split
+  var at = DateTimeOffset.UtcNow;
+  Dictionary<string, TagValue> Live(params (string, int)[] v) => v.ToDictionary(x => x.Item1, x => new TagValue(x.Item1, x.Item2, SignalQuality.Fresh, at));
+  var ctx = new BatchContext(1, 1, "R", 1m, "", "", "", "", "", null, new decimal[] { 300, 0, 0, 0 }, null, null, 1);
+  var rec = new ConsumptionRecorder(); rec.ObserveRun(BatchState.Running, Live(("CM1OLC", 0)), at, () => ctx, 1); rec.RedirectUnknown(2);
+  var crash = rec.Checkpoint(at, 1)!;
+  var back = new ConsumptionRecorder(); back.Import(System.Text.Json.JsonSerializer.Deserialize<ConsumptionRecorder.Saved>(System.Text.Json.JsonSerializer.Serialize(rec.Export()))!);
+  var done = back.ObserveRun(BatchState.Completed, Live(("CM1OLC", 300)), at.AddMinutes(1), () => ctx, 1).Single();
+  var loose = done.Items.Single(i => i.Material == ConsumptionItem.UnallocatedCement);
+  Check(done.Actual("CEM") == 300 && loose.ActualKg == 300 && done.Items.Where(i => i.Group == "CEM" && i != loose).All(i => i.ActualKg == 0),
+      $"0.10.55/09: 300 kg in the total, none booked to a silo ({done.Actual("CEM")}, unallocated {loose.ActualKg})");
+  Check(CementStock.Consumed(new[] { done }).All(x => x == 0) && StockForecast.AveragePerBatch(new[] { done }).All(x => x == 0), "0.10.55/09: neither the silo ledger nor the forecast takes it as known");
+  var slip = Propeton.Infrastructure.Reports.ReportService.BatchSlip(done);
+  var sums = Propeton.Infrastructure.Reports.ReportService.MaterialTotals(new[] { done });
+  Check(slip.Totals![3].Trim('0', '.', '-') == "" && sums.Totals![4].Trim('0', '.', '-') == "" && slip.Rows.Where(x => x[0].StartsWith("سمنت", StringComparison.Ordinal)).All(x => x[3] == "—"),
+      $"0.10.55/09: the reports' total difference counts the unallocated cement; no silo gets a made-up difference ({slip.Totals![3]} / {sums.Totals![4]})");
+  var half = done with { Status = "INCOMPLETE", Items = new List<ConsumptionItem> { new("CEM", "سمنت 1", 300, 0), new("CEM", ConsumptionItem.UnallocatedCement, null, 120) } };
+  Check(BatchRecovery.Plan(half, out _)!.Lines.Sum(l => l.Remaining) == 180, "0.10.55/09: completing a stopped batch offers the true remainder, not the whole cement again");
+  var known = new ConsumptionRecorder(); known.ObserveRun(BatchState.Running, Live(("CM1OLC", 0)), at, () => ctx, 1); known.Redirect(2, 100);
+  var split = known.ObserveRun(BatchState.Completed, Live(("CM1OLC", 300)), at.AddMinutes(1), () => ctx, 1).Single();
+  Check(split.Items.Single(i => i.Material == "سمنت 1").ActualKg == 100 && split.Items.Single(i => i.Material == "سمنت 2").ActualKg == 200, "Silo change with the weight read: split 100 / 200 as before");
+}
 { // a database left by 0.10.53 (schema 20) upgrades to 21 and keeps what it held
   var db = Path.Combine(Path.GetTempPath(), "v20-" + Guid.NewGuid().ToString("N") + ".sqlite"); var st = new SqlitePlantStore(db); st.Initialize();
   var at = DateTimeOffset.UtcNow; new SettingsService(st).Set("safety.agg_excess_kg", "175", "test");

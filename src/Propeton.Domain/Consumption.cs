@@ -1,8 +1,15 @@
 namespace Propeton.Domain;
 
-public sealed record ConsumptionItem(string Group, string Material, decimal? TargetKg, decimal ActualKg);
+public sealed record ConsumptionItem(string Group, string Material, decimal? TargetKg, decimal ActualKg)
+{
+    /// <summary>Cement that was weighed but whose silo is not known (a silo change without a weight read). It counts in the total and in no silo.</summary>
+    public const string UnallocatedCement = "سمنت غير موزع";
+}
 
 /// <summary>One finished (or interrupted) batch with what was required and what the PLC weighed.</summary>
+/// <summary>What storing a record did. Only <see cref="Inserted"/> and <see cref="Updated"/> change what the database holds.</summary>
+public enum SaveOutcome { Inserted, Duplicate, Updated, KeptExisting, Conflict }
+
 public sealed record ConsumptionRecord(
     int DbId, int? LiveBatchId, int BatchNo, DateTimeOffset StartedUtc, DateTimeOffset? EndedUtc, string Status,
     string Recipe, decimal VolumeM3, string Customer, string Site, string Truck, string Driver, string OrderNo,

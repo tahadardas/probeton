@@ -119,24 +119,38 @@ public sealed partial class MonitorViewModel : ViewModelBase
         HoldCommand.RaiseCanExecuteChanged(); ReleaseCommand.RaiseCanExecuteChanged();
     }
 
-    /// <summary>Opens the link and proves the PLC answers (reads D576 with FCS check). Drives the loading indicator and the green check.</summary>
-    public async Task<ConnectionTestResult> ConnectAndVerifyAsync()
+    /// <summary>Opens the link and proves the PLC answers (reads D576 with FCS check). Drives the loading indicator and the green check.
+    /// One attempt at a time: pressing again joins the one already under way.</summary>
+    public Task<ConnectionTestResult> ConnectAndVerifyAsync()
+        => _connecting is { IsCompleted: false } running ? running : _connecting = ConnectOnceAsync();
+    private Task<ConnectionTestResult>? _connecting;
+    private async Task<ConnectionTestResult> ConnectOnceAsync()
     {
-        Disconnect(keepRun: true); await ClosedAsync();   // the old port must be free before it is opened again
+        Disconnect(keepRun: true); int attempt = _linkEpoch; Array.Clear(_scaleSeen);   // the time without a link is not a reading gap
+        SetPhase(LinkPhase.Connecting);
+        if (!await ClosedAsync()) { ConnectionText = CommandMessage = PortBusy; SetPhase(LinkPhase.Failed); return new(false, PortBusy, 0, null); }
+        if (attempt != _linkEpoch) return new(false, "أُلغي الاتصال", 0, null);   // disconnected (or the program is closing) while waiting
         Connect(); if (_link is null) { SetPhase(LinkPhase.Failed); return new(false, ConnectionText, 0, null); }
         SetPhase(LinkPhase.Connecting);
         var r = await TestConnectionAsync();
-        if (r.Ok) await RefreshAsync();
+        if (r.Ok && _link is not null) await RefreshAsync();
         SetPhase(r.Ok && _connected ? LinkPhase.Connected : LinkPhase.Failed);
         return r;
     }
     public bool IsLinkAnswering => _connected;
+    private const string PortBusy = "المنفذ لم يتحرر بعد من الاتصال السابق. انتظر لحظات ثم اضغط «اتصال»؛ إن استمر، افصل محوّل USB وأعد وصله.";
     private int _linkEpoch; private Task _closing = Task.CompletedTask;
-    /// <summary>Waits (without holding the window) for the port of a closed link, at most a few seconds.</summary>
-    public async Task ClosedAsync()
+    /// <summary>True while the port of a closed link is still being released: no second port may be opened until then.</summary>
+    public bool IsPortClosing => !_closing.IsCompleted;
+    /// <summary>Waits (without holding the window) for the port of a closed link. False when it is still not released: the close goes on and
+    /// stays tracked.</summary>
+    public async Task<bool> ClosedAsync()
     {
-        try { await _closing.WaitAsync(TimeSpan.FromMilliseconds(2500)); }
-        catch (Exception ex) when (ex is TimeoutException or IOException or InvalidOperationException or UnauthorizedAccessException) { Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("PORT_CLOSE", ex); _closing = Task.CompletedTask; }
+        var closing = _closing;
+        try { await closing.WaitAsync(TimeSpan.FromMilliseconds(2500)); }
+        catch (TimeoutException ex) { Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("PORT_CLOSE", ex); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("PORT_CLOSE", ex); }   // it ended, with an error
+        return _closing.IsCompleted;
     }
     public string LinkButtonText => _link is null ? "اتصال بالـPLC" : "قطع الاتصال";
     public string LastError => _lastError;
@@ -144,7 +158,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
     /// <summary>Creates the link from the saved settings. The port itself opens on the first exchange. Never falls back to a simulator.</summary>
     public void Connect()
     {
-        Disconnect(keepRun: true);   // reconnecting must not close the running batch: it is read again from the PLC
+        if (_link is not null) Disconnect(keepRun: true);   // reconnecting must not close the running batch: it is read again from the PLC
+        if (IsPortClosing) { ConnectionText = PortBusy; return; }
         var port = _settings.Get("plc.com_port").Trim();
         if (port.Length == 0) { ConnectionText = "لم يُحدَّد منفذ COM (الإعدادات › الاتصال)"; return; }
         var serial = new SerialSettings(port, _settings.GetInt("plc.baud"), _settings.Get("plc.parity")[0], _settings.GetInt("plc.data_bits"), _settings.GetInt("plc.stop_bits"));
@@ -178,8 +193,10 @@ public sealed partial class MonitorViewModel : ViewModelBase
     public async Task<ConnectionTestResult> TestConnectionAsync()
     {
         if (_link is null) Connect();
-        if (_link is null) return new(false, "لا يوجد منفذ مضبوط", 0, null);
+        if (_link is null) return new(false, IsPortClosing ? PortBusy : "لا يوجد منفذ مضبوط", 0, null);
+        int epoch = _linkEpoch;
         var r = await _link.TestAsync();
+        if (epoch != _linkEpoch) return new(false, "أُغلق الاتصال أثناء الفحص", 0, null);
         CommandMessage = (r.Ok ? "✔ " : "✘ ") + r.Detail + $" ({r.ElapsedMs} م.ث)";
         try { _store.RecordConnectionEvent(r.Ok ? "CONNECTION_TEST_OK" : "CONNECTION_TEST_FAILED", r.Detail); } catch { }
         return r;
@@ -440,7 +457,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
         if (Recovery.Load(Recovery.InflightPath) is { } cp)
         {
             var rec = cp with { Status = cp.Status.EndsWith("_MULTI", StringComparison.Ordinal) ? "INCOMPLETE_CRASH_MULTI" : "INCOMPLETE_CRASH", EndedUtc = File.GetLastWriteTimeUtc(Recovery.InflightPath) };
-            try { rec = rec with { DbId = _store.SaveConsumption(rec) }; }
+            var saved = SaveOutcome.Inserted;
+            try { rec = rec with { DbId = _store.SaveConsumption(rec, out saved) }; }
             catch (Exception ex)
             {
                 Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("RESTORE_RECOVERY", ex);
@@ -449,7 +467,11 @@ public sealed partial class MonitorViewModel : ViewModelBase
                 catch (Exception io) when (io is System.IO.IOException or UnauthorizedAccessException) { Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("RESTORE_RECOVERY", io); return; }   // the checkpoint stays
             }
             Recovery.Delete(Recovery.InflightPath);
-            if (BatchRecovery.Plan(rec, out _) is not null) { PendingRecovery = rec; try { Recovery.Save(Recovery.PendingPath, rec); } catch (IOException) { } }
+            if (saved is SaveOutcome.KeptExisting or SaveOutcome.Conflict)
+            {   // this run is already on the books further than the checkpoint: nothing left to offer from it
+                if (saved == SaveOutcome.Conflict) CommandMessage = $"⚠ للخلطة {rec.BatchNo} سجلان متعارضان: أُبقي المحفوظ. راجع سجل التدقيق.";
+            }
+            else if (BatchRecovery.Plan(rec, out _) is not null) { PendingRecovery = rec; try { Recovery.Save(Recovery.PendingPath, rec); } catch (IOException) { } }
         }
         else if (Recovery.Load(Recovery.PendingPath) is { } p && BatchRecovery.Plan(p, out _) is not null) PendingRecovery = p;
     }
@@ -534,8 +556,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
     public async Task TickAsync()
     {
         if (_busy || _link is null) return; _busy = true;
-        await _pollGate.WaitAsync();
-        try { await RefreshAsync(); await SettleCutsAsync(); await ApplyAirShockAsync(); }
+        long asked = Propeton.Infrastructure.Diagnostics.PerfStats.Now; await _pollGate.WaitAsync(); Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.GateWait, Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(asked)); long started = Propeton.Infrastructure.Diagnostics.PerfStats.Now;
+        try { await RefreshAsync(); Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.MainPoll, Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(started)); await SettleCutsAsync(); await ApplyAirShockAsync(); }
         finally { _pollGate.Release(); _busy = false; }
     }
 
@@ -908,6 +930,8 @@ public sealed partial class MonitorViewModel : ViewModelBase
     /// <summary>Number of batches and first batch number of the run announced by the last <see cref="BatchRecorded"/> (cycles &gt; 1 = a multi-cycle run, announced once).</summary>
     public int LastRunCycles { get; private set; } = 1;
     public int LastRunFirst { get; private set; }
+    /// <summary>How the run just finished was stored: set before <see cref="BatchRecorded"/> is raised.</summary>
+    public RunSummary LastRun { get; private set; } = new(Array.Empty<int>(), Array.Empty<int>(), "");
     private void PersistRun(IReadOnlyList<ConsumptionRecord> recs)
     {
         if (recs.Count == 0) return;
@@ -925,16 +949,22 @@ public sealed partial class MonitorViewModel : ViewModelBase
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { Propeton.Infrastructure.Diagnostics.ApplicationFailureLog.Write("RUN_JOURNAL", ex); }
         // without a journal the checkpoint goes only when every batch is in the database
         void DropCheckpoint(int saved) { if (!journaled && saved == recs.Count) Recovery?.Delete(Recovery.InflightPath); }
-        if (recs.Count == 1) { LastRunCycles = 1; LastRunFirst = recs[0].BatchNo; DropCheckpoint(Persist(recs[0]) ? 1 : 0); return; }
+        if (recs.Count == 1)
+        {
+            LastRunCycles = 1; LastRunFirst = recs[0].BatchNo; LastRun = new(new[] { recs[0].BatchNo }, Array.Empty<int>(), recs[0].Status);
+            bool one = Persist(recs[0]); if (!one) LastRun = LastRun with { Saved = Array.Empty<int>(), Pending = new[] { recs[0].BatchNo } };
+            DropCheckpoint(one ? 1 : 0); return;
+        }
         // A multi-cycle run is stored as one row per batch (reports/forecasts unchanged) but announced to the operator ONCE.
-        var stored = new List<ConsumptionRecord>();
-        foreach (var r in recs) if (Persist(r, announce: false) && LastConsumption is { } lc) stored.Add(lc);
+        var stored = new List<ConsumptionRecord>(); var pending = new List<int>();
+        foreach (var r in recs) if (Persist(r, announce: false) && LastConsumption is { } lc && lc.BatchNo == r.BatchNo) stored.Add(lc); else pending.Add(r.BatchNo);
         DropCheckpoint(stored.Count);
-        if (stored.Count == 0) return;
+        LastRun = new(stored.Select(x => x.BatchNo).ToArray(), pending.ToArray(), stored.Count == 0 ? "" : ConsumptionRecorder.Combine(stored).Status);
+        if (stored.Count == 0) { CommandMessage = "⚠ " + LastRun.Describe(); return; }
         LastRunCycles = stored.Count; LastRunFirst = stored[0].BatchNo;
         var sum = ConsumptionRecorder.Combine(stored) with { DbId = stored[^1].DbId };
         BatchRecorded?.Invoke(sum);
-        if (stored.Count < recs.Count) CommandMessage = $"⚠ حُفظ {stored.Count} من {recs.Count} خلطات؛ الملخص المعروض جزئي والباقي معلّق ويُعاد حفظه.";
+        if (LastRun.IsPartial) CommandMessage = "⚠ " + LastRun.Describe();
         if (recs.Any(x => x.Status.EndsWith("_MULTI", StringComparison.Ordinal)) && Order is { } o && recs[0].LiveBatchId == o.RowId)
         {
             o.Interrupted = stored[^1];
@@ -979,16 +1009,25 @@ public sealed partial class MonitorViewModel : ViewModelBase
         try
         {
             int id;
-            bool inserted;
-            try { id = _store.SaveBatch(rec, out inserted); }
+            SaveOutcome outcome;
+            try { long started = Propeton.Infrastructure.Diagnostics.PerfStats.Now; id = _store.StoreBatch(rec, out outcome); Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.Save, Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(started)); }
             catch (Exception ex) when (Recovery is not null)
             {
                 Recovery.Save(Recovery.UnsavedPath(rec), rec);   // nothing is lost: retried until the database accepts it (a failure here is reported below)
                 _unsaved = true; CommandMessage = "تعذر حفظ استهلاك الصبّة " + rec.BatchNo + " (حُفظ في ملف وسيُعاد المحاولة): " + ex.Message;
                 return false;
             }
-            Recovery?.Delete(Recovery.UnsavedPath(rec)); LastConsumption = rec with { DbId = id };
-            if (inserted && Order is { } o && rec.LiveBatchId == o.RowId)
+            Recovery?.Delete(Recovery.UnsavedPath(rec));
+            if (outcome is SaveOutcome.KeptExisting or SaveOutcome.Conflict)
+            {   // the stored record stands: this one is not shown as made, offered for completion or counted
+                if (outcome == SaveOutcome.Conflict) CommandMessage = $"⚠ للخلطة {rec.BatchNo} سجلان متعارضان: أُبقي المحفوظ، وحُفظ الآخر في سجل التدقيق للمراجعة.";
+                if (!retry) Recovery?.Delete(Recovery.InflightPath);
+                LastConsumption = _store.LoadConsumptionById(id) ?? LastConsumption;
+                return true;
+            }
+            LastConsumption = rec with { DbId = id };
+            if (outcome == SaveOutcome.Updated && Order is { } u && rec.LiveBatchId == u.RowId) RebuildOrderTotals(u);
+            if (outcome == SaveOutcome.Inserted && Order is { } o && rec.LiveBatchId == o.RowId)
             {
                 foreach (var it in rec.Items) if (ProductionTable.KeyOf(it) is { } k) _orderDone[k] = (_orderDone.TryGetValue(k, out var x) ? x : 0) + it.ActualKg;
                 if (rec.EndedUtc is { } e && rec.Status.StartsWith("COMPLETE", StringComparison.Ordinal))
@@ -1001,7 +1040,9 @@ public sealed partial class MonitorViewModel : ViewModelBase
             if (Order is { } made && rec.LiveBatchId == made.RowId && rec.EndedUtc is not null && rec.Status.StartsWith("COMPLETE", StringComparison.Ordinal))
                 made.Completed = Math.Max(made.Completed, rec.BatchNo);
             if (rec.Status == ConsumptionRecorder.Unwatched) CommandMessage = "⚠ لم يقرأ البرنامج الميزان أثناء جزء من التشغيل: كميات هذه الخلطات المسجلة أقل من الحقيقة. راجع المخزون يدوياً.";
-            if (announce && (inserted || !retry)) BatchRecorded?.Invoke(LastConsumption);
+            // a record stored late says so quietly: the run was announced (or reported unsaved) when it ended
+            if (retry) { if (Recovery?.Unsaved.Count == 0) CommandMessage = $"✓ حُفظت الخلطة {rec.BatchNo} بعد إعادة المحاولة؛ لا سجلات معلّقة."; }
+            else if (announce) BatchRecorded?.Invoke(LastConsumption);
             if (BatchRecovery.IsInterrupted(rec))
             {
                 if (!retry) Recovery?.Delete(Recovery.InflightPath);
@@ -1060,20 +1101,25 @@ public sealed partial class MonitorViewModel : ViewModelBase
     public string StaleScales { get; private set; } = "";
     private (int Agg, int Cem, int Wat, int AddG, int Unavailable) HoldScales((int Agg, int Cem, int Wat, int AddG) w, IReadOnlyDictionary<string, TagValue> live)
     {
-        int[] v = { w.Agg, w.Cem, w.Wat, w.AddG }; var old = new List<string>(); long now = Environment.TickCount64; int unavailable = 0;
+        int[] v = { w.Agg, w.Cem, w.Wat, w.AddG }; var old = new List<string>(); long now = Environment.TickCount64; int unavailable = 0, held = 0;
         string[] custom = { "plc.tag.agg_weight", "plc.tag.cement_weight", "plc.tag.water_weight", "plc.tag.additive_weight" };
         for (int i = 0; i < 4; i++)
         {
             var named = _settings.Get(custom[i]).Trim(); var source = named.Length > 0 ? named : StageMap.LiveScale[i];   // the word the number really comes from
             var context = source + "|" + ScaleContext(i);
-            if (live.TryGetValue(source, out var x) && x.Quality == SignalQuality.Fresh) { _scaleShown[i] = v[i]; _scaleAt[i] = now; _scaleContext[i] = context; }
-            else if (_scaleAt[i] != 0 && _scaleContext[i] == context) { v[i] = _scaleShown[i]; old.Add($"{ScaleNames[i]} منذ {(now - _scaleAt[i]) / 1000} ث"); }
+            if (live.TryGetValue(source, out var x) && x.Quality == SignalQuality.Fresh)
+            {
+                if (x.TimestampUtc > _scaleStamp[i])   // the same answer drawn again is not another reading
+                { long at = Propeton.Infrastructure.Diagnostics.PerfStats.Now; if (_scaleSeen[i] != 0 && _connected) Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.ScaleGap[i], Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(_scaleSeen[i])); _scaleSeen[i] = at; _scaleStamp[i] = x.TimestampUtc; }
+                _scaleShown[i] = v[i]; _scaleAt[i] = now; _scaleContext[i] = context; }
+            else if (_scaleAt[i] != 0 && _scaleContext[i] == context) { v[i] = _scaleShown[i]; held |= 1 << i; old.Add($"{ScaleNames[i]} منذ {(now - _scaleAt[i]) / 1000} ث"); }
             else if (_connected) { unavailable |= 1 << i; old.Add(ScaleNames[i] + " غير متاح"); }
         }
         StaleScales = string.Join("، ", old);
+        _oldScales = held;
         return (v[0], v[1], v[2], v[3], unavailable);
     }
-    private readonly string[] _scaleContext = new string[4];
+    private readonly string[] _scaleContext = new string[4]; private int _oldScales; private readonly long[] _scaleSeen = new long[4]; private readonly DateTimeOffset[] _scaleStamp = new DateTimeOffset[4];
     private ProductionTable BuildTable(IReadOnlyDictionary<string, TagValue> live, int div)
     {
         var ws = _scale ?? WeightScale.Legacy(div);
@@ -1208,6 +1254,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
                         booked = _recorder.Redirect(silo, (short)(ushort)w["CMLCR"].Value - (short)(ushort)w["DARACM1"].Value);
                 }
                 catch (Exception ex) when (ex is HostLinkException or TimeoutException or IOException or InvalidOperationException) { }
+                if (!booked) _recorder.RedirectUnknown(silo);
                 if (!booked) try { _store.RecordConnectionEvent("SILO_SPLIT_UNKNOWN", $"حُوّل إلى سايلو {silo} دون قراءة وزن لحظة التحويل"); } catch { }
             }
         }
@@ -1287,7 +1334,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
         // Live gross scale word (the number the PLC panel/HMI shows) divided by its own divisor; follows the PLC every poll (rises and falls with the scale).
         var w = HoldScales(ComputeWeights(live, div), live);
         return new PlantSnapshot(DateTimeOffset.UtcNow, _connected, "LIVE", phase, w.Agg, w.Cem, w.Wat, w.AddG, 0, progress,
-            Arabic(_sm.State), new Dictionary<string, StageState>(_stages), lit) { Unavailable = w.Unavailable };
+            Arabic(_sm.State), new Dictionary<string, StageState>(_stages), lit) { Unavailable = w.Unavailable, Held = _oldScales };
     }
 
     public static string Arabic(BatchState s) => s switch
@@ -1371,9 +1418,11 @@ public sealed partial class MonitorViewModel : ViewModelBase
         ObserveExcessReading(live);
         int div = Math.Max(1, _settings.GetInt("plc.weight_divisor"));
         var read = ComputeWeights(live, div); var lit = FastLit(live); var w = HoldScales(read, live);
-        Table = BuildTable(live, div); EvaluateGuard(Table, lit, WeightsFresh(live), true);
-        if (live.TryGetValue("CMLCR", out var cem) && cem.Quality == SignalQuality.Fresh) WatchCement(lit, read.Cem);
-        if (Snapshot is not null) Snapshot = Snapshot with { TimestampUtc = DateTimeOffset.UtcNow, AggregateKg = w.Agg, CementKg = w.Cem, WaterKg = w.Wat, AdditiveGrams = w.AddG, Unavailable = w.Unavailable };
+        // with the output words unknown, which material a weight belongs to is unknown too: the table stays as it was and nothing is judged
+        bool bits = FastBits.All(n => live.TryGetValue(n, out var b) && b.Quality == SignalQuality.Fresh);
+        if (bits) { Table = BuildTable(live, div); EvaluateGuard(Table, lit, WeightsFresh(live), true); }
+        if (live.TryGetValue("CMLCR", out var cem) && cem.Quality == SignalQuality.Fresh && bits) WatchCement(lit, read.Cem);
+        if (Snapshot is not null) Snapshot = Snapshot with { TimestampUtc = DateTimeOffset.UtcNow, AggregateKg = w.Agg, CementKg = w.Cem, WaterKg = w.Wat, AdditiveGrams = w.AddG, Unavailable = w.Unavailable, Held = _oldScales };
     }
 
     /// <summary>Splits tags into parts of about <paramref name="frames"/> read frames each (same merge rule as the reader).</summary>
@@ -1411,19 +1460,25 @@ public sealed partial class MonitorViewModel : ViewModelBase
         var all = new Dictionary<string, TagValue>(StringComparer.OrdinalIgnoreCase);
         var newest = new Dictionary<string, TagValue>(StringComparer.OrdinalIgnoreCase);
         var parts = SplitByFrames(names, 1);
-        long shown = Environment.TickCount64;
+        long shown = Environment.TickCount64; int epoch = _linkEpoch;
         for (int i = 0; i < parts.Length; i++)
         {
             foreach (var kv in await _liveReader.ReadAsync(parts[i])) all[kv.Key] = kv.Value;
+            if (epoch != _linkEpoch) break;   // closed or reopened meanwhile: the caller drops the whole answer
             if (i == parts.Length - 1 || Environment.TickCount64 - shown < 80 || !_connected || Snapshot is null) continue;
             var fresh = await ReadScaleAsync(); shown = Environment.TickCount64;
-            if (!_connected || !fresh.Values.All(v => v.Quality == SignalQuality.Fresh)) continue;
-            foreach (var kv in fresh) newest[kv.Key] = kv.Value;
+            if (!Showable(fresh, epoch)) continue;
+            foreach (var kv in fresh) if (kv.Value.Quality == SignalQuality.Fresh) newest[kv.Key] = kv.Value;
             ApplyWeights(fresh); WeightsRefreshed?.Invoke();
         }
         foreach (var kv in newest) if (!all.TryGetValue(kv.Key, out var read) || kv.Value.TimestampUtc >= read.TimestampUtc) all[kv.Key] = kv.Value;   // neither way may the picture step back to an older weight
         return all;
     }
+
+    /// <summary>A short weight read may be shown: it belongs to the link that is open and at least one scale answered. Each scale is then
+    /// shown, dated or marked unavailable on its own. This is about the screen only: every control decision checks the words it needs.</summary>
+    private bool Showable(IReadOnlyDictionary<string, TagValue> live, int epoch) =>
+        _connected && epoch == _linkEpoch && StageMap.LiveScale.Any(n => live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh);
 
     /// <summary>Fast weights-only poll (read-only): re-reads just the scale/tare/final-weight words and the few output bits the table needs, so the numbers follow the PLC within ~0.15 s instead of waiting for the full status read. Skipped while the full read holds the link.</summary>
     public async Task<bool> FastTickAsync()
@@ -1432,10 +1487,10 @@ public sealed partial class MonitorViewModel : ViewModelBase
         if (!await _pollGate.WaitAsync(0)) return false;
         try
         {
-            int epoch = _linkEpoch;
-            var live = await ReadScaleAsync();
+            int epoch = _linkEpoch; long started = Propeton.Infrastructure.Diagnostics.PerfStats.Now;
+            var live = await ReadScaleAsync(); Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.FastPoll, Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(started));
             // one silent scale does not freeze the others: each is shown, dated or marked unavailable on its own
-            if (!_connected || epoch != _linkEpoch || !StageMap.LiveScale.Any(n => live.TryGetValue(n, out var v) && v.Quality == SignalQuality.Fresh)) return false;
+            if (!Showable(live, epoch)) return false;
             ApplyWeights(live);
             return true;
         }
