@@ -40,7 +40,7 @@ public sealed class CementPurchasesView : UserControl
         var root = new DockPanel { Margin = new Thickness(18) };
         var top = new StackPanel();
         top.Children.Add(new TextBlock { Text = "مشتريات الإسمنت (فواتير الشراء)", FontSize = 26, FontWeight = FontWeights.Bold });
-        top.Children.Add(new TextBlock { Text = "أدخل كل فاتورة وكم طناً نزل منها في كل سيلو. يمكن تقسيم الفاتورة على أكثر من سيلو (اكتب كمية في كل سيلو). الكميات بالطن.", Foreground = (Brush)Application.Current.FindResource("FgMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
+        top.Children.Add(new TextBlock { Text = "أدخل كل فاتورة وكم طناً نزل منها في كل سيلو. يمكن تقسيم الفاتورة على أكثر من سيلو (اكتب كمية في كل سيلو). الكميات بالطن.", Foreground = Ui.Tok("FgMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) });
         var r1 = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
         void Add(WrapPanel p, string l, FrameworkElement e) { p.Children.Add(CementUi.Lbl(l)); e.Margin = new Thickness(6, 0, 16, 0); p.Children.Add(e); }
         Add(r1, "التاريخ", _date); Add(r1, "رقم الفاتورة", _doc); Add(r1, "المورّد", _sup); Add(r1, "ملاحظة", _note);
@@ -109,7 +109,7 @@ public sealed class CementStockView : UserControl
         _store = store; _settings = settings; FlowDirection = FlowDirection.RightToLeft;
         var top = new StackPanel();
         top.Children.Add(new TextBlock { Text = "رصيد سيلوهات الإسمنت", FontSize = 26, FontWeight = FontWeights.Bold });
-        top.Children.Add(new TextBlock { Text = "الرصيد = الجرد الافتتاحي + المشتريات − الإسمنت المصروف في الصبّات (إسمنت n = سيلو n، يُحسب تلقائياً من الصبّات المسجلة). يظهر بالموجب أو السالب.", Foreground = (Brush)Application.Current.FindResource("FgMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) });
+        top.Children.Add(new TextBlock { Text = "الرصيد = الجرد الافتتاحي + المشتريات − الإسمنت المصروف في الصبّات (إسمنت n = سيلو n، يُحسب تلقائياً من الصبّات المسجلة). يظهر بالموجب أو السالب.", Foreground = Ui.Tok("FgMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) });
         var bar = new WrapPanel();
         bar.Children.Add(CementUi.Lbl("بداية الجرد ")); _start.Margin = new Thickness(6, 0, 14, 0); bar.Children.Add(_start);
         for (int i = 0; i < 4; i++) { bar.Children.Add(CementUi.Lbl($"افتتاحي سيلو {i + 1} (طن) ")); _open[i].Margin = new Thickness(6, 0, 12, 0); bar.Children.Add(_open[i]); }

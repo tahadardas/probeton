@@ -18,7 +18,7 @@ public sealed class SiloSelectView : UserControl
         _store = store; FlowDirection = FlowDirection.RightToLeft;
         var root = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Center };
         root.Children.Add(new TextBlock { Text = "اختيار سايلو السمنت", FontSize = 27, FontWeight = FontWeights.Bold });
-        root.Children.Add(new TextBlock { Text = "يمكن اختيار سايلو واحد أو عدة سيلوهات. هذا يحدد السيلوهات المسموح استخدامها في الوصفة؛ السحب الفعلي وترتيبه يقرره PLC من أوزان الإسمنت في الوصفة وتشابكاته.", TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.FindResource("FgMuted"), Margin = new Thickness(0, 0, 0, 12) });
+        root.Children.Add(new TextBlock { Text = "يمكن اختيار سايلو واحد أو عدة سيلوهات. هذا يحدد السيلوهات المسموح استخدامها في الوصفة؛ السحب الفعلي وترتيبه يقرره PLC من أوزان الإسمنت في الوصفة وتشابكاته.", TextWrapping = TextWrapping.Wrap, Foreground = Ui.Tok("FgMuted"), Margin = new Thickness(0, 0, 0, 12) });
         var row = new UniformGrid { Rows = 1 };
         for (int i = 0; i < 4; i++)
         {

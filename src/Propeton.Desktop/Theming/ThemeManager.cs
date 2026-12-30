@@ -66,6 +66,13 @@ public static class ThemeManager
     private static readonly Dictionary<string, SolidColorBrush> Tokens = new();
     private static readonly Dictionary<(Color, Role, double), SolidColorBrush> Cache = new();
     private static readonly HashSet<Brush> Owned = new(ReferenceEqualityComparer.Instance);
+    // WPF freezes whatever sits in the application resources, so a token there is replaced, never recoloured. Code gets these instead.
+    private static readonly Dictionary<string, SolidColorBrush> Followers = new();
+    internal static Brush Follow(string name)
+    {
+        if (!Followers.TryGetValue(name, out var b)) { b = new SolidColorBrush(((SolidColorBrush)Application.Current.Resources[name]).Color); Followers[name] = b; Owned.Add(b); }
+        return b;
+    }
     private static bool _installed;
 
     /// <summary>Stored choice: theme key (or "auto") and accent key.</summary>
@@ -156,6 +163,7 @@ public static class ThemeManager
             var nb = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); Owned.Add(nb); Tokens[n] = nb; app.Resources[n] = nb;
         }
         BindAliases(app);
+        foreach (var f in Followers) f.Value.Color = Tokens[f.Key].Color;
         foreach (var kv in Cache) kv.Value.Color = Map(kv.Key.Item1, kv.Key.Item2, pal);
         if (save) Save();
         Changed?.Invoke();
@@ -247,5 +255,5 @@ public static class Ui
     public static Brush Bg(Brush? b) => ThemeManager.Themed(b, Role.Bg);
     public static Brush Bd(Brush? b) => ThemeManager.Themed(b, Role.Bd);
     /// <summary>A theme token as a live brush (follows theme changes).</summary>
-    public static Brush Tok(string name) => (Brush)Application.Current.Resources[name];
+    public static Brush Tok(string name) => ThemeManager.Follow(name);
 }

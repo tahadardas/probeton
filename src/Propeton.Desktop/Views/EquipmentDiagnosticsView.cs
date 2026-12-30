@@ -59,7 +59,7 @@ public sealed class EquipmentDiagnosticsView : UserControl
     };
     private static Button MakeButton(string value, RoutedEventHandler action, string background)
     {
-        var b = new Button { Content = value, Background = Ui.Bg(Brush(background)), Margin = new Thickness(0,0,8,0), Padding = new Thickness(16,8,16,8) };
+        var b = new Button { Content = value, Background = Ui.Bg(Brush(background)), Foreground = Ui.F(Brushes.White), Margin = new Thickness(0,0,8,0), Padding = new Thickness(16,8,16,8) };
         b.Click += action; return b;
     }
 

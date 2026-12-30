@@ -17,7 +17,7 @@ public sealed class CaptureAnalysisView : UserControl
         var root = new Grid(); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition());
         var head = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
         head.Children.Add(new TextBlock { Text = "تحليل التقاط المنفذ التسلسلي", FontSize = 27, FontWeight = FontWeights.Bold });
-        head.Children.Add(new TextBlock { Text = "حمّل ملف CSV من أداة ProbetonSerialTap (tools\\serial-tap) أو سجل Portmon. التحليل بلا اتصال بأي منفذ. هذا ما سيثبت أو ينفي أن البرنامج القديم يستخدم Host Link وأي عناوين يقرؤها/يكتبها.", Foreground = (Brush)Application.Current.FindResource("FgMuted"), TextWrapping = TextWrapping.Wrap });
+        head.Children.Add(new TextBlock { Text = "حمّل ملف CSV من أداة ProbetonSerialTap (tools\\serial-tap) أو سجل Portmon. التحليل بلا اتصال بأي منفذ. هذا ما سيثبت أو ينفي أن البرنامج القديم يستخدم Host Link وأي عناوين يقرؤها/يكتبها.", Foreground = Ui.Tok("FgMuted"), TextWrapping = TextWrapping.Wrap });
         var bar = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         bar.Children.Add(Btn("📂 فتح ملف التقاط…", Open)); bar.Children.Add(Btn("📝 حفظ التقرير (.md)", () => Save("md"))); bar.Children.Add(Btn("🧪 حفظ إطارات ذهبية (.json)", () => Save("json")));
         _status.VerticalAlignment = VerticalAlignment.Center; _status.Margin = new Thickness(10, 0, 0, 0); bar.Children.Add(_status); head.Children.Add(bar); root.Children.Add(head);
@@ -27,7 +27,7 @@ public sealed class CaptureAnalysisView : UserControl
         _grid.Columns.Add(C("الزمن م.ث", "TimeMs", 80, "0")); _grid.Columns.Add(C("الاتجاه", "Direction", 75)); _grid.Columns.Add(C("الإطار", "Frame.Summary", 330)); _grid.Columns.Add(C("FCS", "Frame.FcsOk", 50));
         _grid.Columns.Add(new DataGridTextColumn { Header = "الخام", Binding = new Binding("Frame.Raw") { Mode = BindingMode.OneWay, Converter = new RawConv() }, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         _summary.IsReadOnly = true; _summary.TextWrapping = TextWrapping.Wrap; _summary.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; _summary.Margin = new Thickness(10, 0, 0, 0); _summary.FontFamily = new FontFamily("Consolas"); _summary.AcceptsReturn = true;
-        _summary.Background = (Brush)Application.Current.FindResource("PanelBg"); _summary.Foreground = Ui.F(Brushes.Black); Grid.SetColumn(_summary, 1);
+        _summary.Background = Ui.Tok("PanelBg"); _summary.Foreground = Ui.F(Brushes.Black); Grid.SetColumn(_summary, 1);
         body.Children.Add(_grid); body.Children.Add(_summary); root.Children.Add(body); Content = root;
         _summary.Text = "لا يوجد ملف محمّل.\n\nلا توجد التقاطات حقيقية حتى الآن، لذلك بوابة القراءة وعناوين الـPLC تبقى فرضية.";
     }

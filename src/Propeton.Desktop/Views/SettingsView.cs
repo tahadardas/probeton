@@ -44,7 +44,7 @@ public sealed class SettingsView : UserControl
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition());
         var head = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
         head.Children.Add(new TextBlock { Text = "الإعدادات", FontSize = 27, FontWeight = FontWeights.Bold });
-        head.Children.Add(new TextBlock { Text = "كل قيمة قابلة للتعديل وتُحفظ في قاعدة البيانات مع سجل تدقيق. الإعدادات المقفلة (🔒) ثابتة لأسباب سلامة ولا يغيّرها البرنامج.", Foreground = (Brush)FindResource("FgMuted"), TextWrapping = TextWrapping.Wrap });
+        head.Children.Add(new TextBlock { Text = "كل قيمة قابلة للتعديل وتُحفظ في قاعدة البيانات مع سجل تدقيق. الإعدادات المقفلة (🔒) ثابتة لأسباب سلامة ولا يغيّرها البرنامج.", Foreground = Ui.Tok("FgMuted"), TextWrapping = TextWrapping.Wrap });
         var bar = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         bar.Children.Add(Btn("💾 حفظ الكل", Save, "#106B64")); bar.Children.Add(Btn("↺ تراجع عن التعديلات", () => Load(), null));
         bar.Children.Add(Btn("⭳ تصدير JSON", Export, null)); bar.Children.Add(Btn("⭱ استيراد JSON", Import, null));
@@ -54,7 +54,7 @@ public sealed class SettingsView : UserControl
         var body = new Grid(); Grid.SetRow(body, 1);
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) }); body.ColumnDefinitions.Add(new ColumnDefinition());
         _cats.ItemsSource = SettingsLayout.Sections.Select(x => x.Icon + "  " + x.Title).ToList(); _cats.SelectionChanged += (_, _) => Filter(); _cats.Margin = new Thickness(0, 0, 0, 0);
-        _cats.Background = (Brush)FindResource("PanelBg"); _cats.Foreground = (Brush)FindResource("FgMain"); _cats.FontSize = 15; _cats.BorderThickness = new Thickness(0);
+        _cats.Background = Ui.Tok("PanelBg"); _cats.Foreground = Ui.Tok("FgMain"); _cats.FontSize = 15; _cats.BorderThickness = new Thickness(0);
         _search.Margin = new Thickness(0, 0, 0, 6); _search.FontSize = 14; _search.ToolTip = "🔍 ابحث في كل الإعدادات (الاسم أو الوصف أو D208 أو المفتاح)";
         _search.TextChanged += (_, _) => Filter();
         var side = new Grid(); side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); side.RowDefinitions.Add(new RowDefinition());
@@ -72,7 +72,7 @@ public sealed class SettingsView : UserControl
     }
 
     public void ShowCategory(string category) { var i = SettingsLayout.SectionOfCategory(category); if (i >= 0) { _search.Text = ""; _cats.SelectedIndex = i; _tabs.SelectedIndex = 0; } }
-    private Button Btn(string t, Action a, string? bg) { var b = new Button { Content = t }; if (bg != null) b.Background = Ui.Bg((Brush)new BrushConverter().ConvertFromString(bg)!); b.Click += (_, _) => a(); return b; }
+    private Button Btn(string t, Action a, string? bg) { var b = new Button { Content = t }; if (bg != null) { b.Background = Ui.Bg((Brush)new BrushConverter().ConvertFromString(bg)!); b.Foreground = Ui.F(Brushes.White); } b.Click += (_, _) => a(); return b; }
 
     private void Build()
     {
@@ -89,7 +89,7 @@ public sealed class SettingsView : UserControl
             var row = new Row { Def = d };
             FrameworkElement ed = d.Kind switch
             {
-                SettingKind.Bool => new CheckBox { VerticalAlignment = VerticalAlignment.Center, Content = d.Title, Foreground = (Brush)FindResource("FgMain"), FontSize = 15 },
+                SettingKind.Bool => new CheckBox { VerticalAlignment = VerticalAlignment.Center, Content = d.Title, Foreground = Ui.Tok("FgMain"), FontSize = 15 },
                 SettingKind.Choice => new ComboBox { ItemsSource = d.Choices, MinWidth = 190, FontSize = 15, Padding = new Thickness(6) },
                 _ => new TextBox { MinWidth = 190, FontSize = 15, FlowDirection = FlowDirection.LeftToRight }
             };
@@ -97,15 +97,15 @@ public sealed class SettingsView : UserControl
             row.Editor = ed; row.Error = new TextBlock { Foreground = Ui.F(Brushes.Firebrick), FontSize = 12, TextWrapping = TextWrapping.Wrap };
             row.Reset = new Button { Content = "↺", ToolTip = d.Key.StartsWith("plc.time.d", StringComparison.Ordinal) || d.Key.StartsWith("plc.limit.", StringComparison.Ordinal) ? "الرجوع إلى القيمة الأصلية المحفوظة من الـPLC (أو الافتراضية إن لم تُحفظ)" : "القيمة الافتراضية", MinHeight = 32, Padding = new Thickness(8, 2, 8, 2), IsEnabled = d.Risk != SettingRisk.Locked };
             row.Reset.Click += (_, _) => { row.Show(Propeton.Infrastructure.Plc.PlcBaseline.OriginalText(_s, d.Key) ?? d.Default); row.Error.Text = ""; };
-            var card = new Border { Background = (Brush)FindResource("PanelBg"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 8), Tag = new CardTag(si, gi, false, (d.Title + " " + d.Description + " " + d.Key + " " + grp.Title).ToLowerInvariant()) };
+            var card = new Border { Background = Ui.Tok("PanelBg"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 8), Tag = new CardTag(si, gi, false, (d.Title + " " + d.Description + " " + d.Key + " " + grp.Title).ToLowerInvariant()) };
             var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var left = new StackPanel();
             string badge = d.Risk == SettingRisk.Locked ? "🔒 " : d.Risk == SettingRisk.Sensitive ? "⚠ " : "";
             if (d.Kind != SettingKind.Bool) left.Children.Add(new TextBlock { Text = badge + d.Title + (d.Unit != "" ? $"  ({d.Unit})" : ""), FontSize = 15, FontWeight = FontWeights.SemiBold });
             else if (badge != "") left.Children.Add(new TextBlock { Text = badge.Trim(), FontSize = 13 });
-            if (d.Description != "") left.Children.Add(new TextBlock { Text = d.Description, Foreground = (Brush)FindResource("FgMuted"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6) });
+            if (d.Description != "") left.Children.Add(new TextBlock { Text = d.Description, Foreground = Ui.Tok("FgMuted"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6) });
             if (d.Risk == SettingRisk.Locked) left.Children.Add(new TextBlock { Text = d.LockReason, Foreground = Ui.F((Brush)new BrushConverter().ConvertFromString("#9A5B00")!), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
-            if (d.Min.HasValue && d.Kind is SettingKind.Int or SettingKind.Decimal) left.Children.Add(new TextBlock { Text = $"المدى: {d.Min} – {d.Max}   |   الافتراضي: {d.Default}", FontSize = 11, Foreground = (Brush)FindResource("FgMuted") });
+            if (d.Min.HasValue && d.Kind is SettingKind.Int or SettingKind.Decimal) left.Children.Add(new TextBlock { Text = $"المدى: {d.Min} – {d.Max}   |   الافتراضي: {d.Default}", FontSize = 11, Foreground = Ui.Tok("FgMuted") });
             var ctl = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) }; ctl.Children.Add(ed); ctl.Children.Add(row.Reset);
             left.Children.Add(ctl); left.Children.Add(row.Error); g.Children.Add(left); card.Child = g; _list.Children.Add(card); _rows.Add(row);
         }
@@ -113,7 +113,7 @@ public sealed class SettingsView : UserControl
         // PLC time tools: first card of the "أزمنة PLC" category.
         var tools = new StackPanel();
         tools.Children.Add(new TextBlock { Text = "أزمنة الـPLC — قراءة / مقارنة / إرسال", FontSize = 16, FontWeight = FontWeights.Bold });
-        tools.Children.Add(new TextBlock { Text = "«قراءة من PLC» تعرض القيم الحالية في الحقول (دون حفظ). «إرسال إلى PLC» يحفظ الإعدادات ثم يرسل الكلمات المختلفة فقط، مع قراءة تحقق بعد كل كتابة، وفقط والـPLC خامل. اقرأ أولاً وقارن مع شاشة Probeton القديمة للتأكد من معامل الوحدة.", Foreground = (Brush)FindResource("FgMuted"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6) });
+        tools.Children.Add(new TextBlock { Text = "«قراءة من PLC» تعرض القيم الحالية في الحقول (دون حفظ). «إرسال إلى PLC» يحفظ الإعدادات ثم يرسل الكلمات المختلفة فقط، مع قراءة تحقق بعد كل كتابة، وفقط والـPLC خامل. اقرأ أولاً وقارن مع شاشة Probeton القديمة للتأكد من معامل الوحدة.", Foreground = Ui.Tok("FgMuted"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 6) });
         var tb = new WrapPanel();
         tb.Children.Add(Btn("⭳ قراءة من PLC", () => _ = ReadPlcTimesAsync(), null));
         tb.Children.Add(Btn("⭱ إرسال إلى PLC", () => _ = SendPlcTimesAsync(), "#6A3FA0"));
@@ -122,10 +122,10 @@ public sealed class SettingsView : UserControl
         tools.Children.Add(tb); tools.Children.Add(_plcTimesOut);
         tools.Children.Add(new Separator { Margin = new Thickness(0, 10, 0, 6) });
         tools.Children.Add(new TextBlock { Text = "حدود الوزن في الـPLC (شرح + قراءة)", FontSize = 16, FontWeight = FontWeights.Bold });
-        tools.Children.Add(new TextBlock { Text = "حدود الإبطاء والاهتزاز والميزان الفارغ التي يقارن بها السلم (BASAG / SONAG / VKNAG). تُعرض للاطلاع فقط؛ وهي قابلة للتعديل كحقول في هذا القسم (مع زر ↺ للأصلية) وتُرسل بنفس زر «إرسال إلى PLC» بعد تأكيدك؛ عدّلها بمعرفة مهندس الموقع.", TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("FgMuted"), Margin = new Thickness(0, 2, 0, 4) });
+        tools.Children.Add(new TextBlock { Text = "حدود الإبطاء والاهتزاز والميزان الفارغ التي يقارن بها السلم (BASAG / SONAG / VKNAG). تُعرض للاطلاع فقط؛ وهي قابلة للتعديل كحقول في هذا القسم (مع زر ↺ للأصلية) وتُرسل بنفس زر «إرسال إلى PLC» بعد تأكيدك؛ عدّلها بمعرفة مهندس الموقع.", TextWrapping = TextWrapping.Wrap, Foreground = Ui.Tok("FgMuted"), Margin = new Thickness(0, 2, 0, 4) });
         var lb = new WrapPanel(); lb.Children.Add(Btn("⭳ شرح حدود الوزن وقيمها الحالية", () => _ = ReadPlcLimitsAsync(), null));
         tools.Children.Add(lb); tools.Children.Add(_plcLimitsOut);
-        var toolCard = new Border { Background = (Brush)FindResource("PanelBg"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 8), Tag = new CardTag(0, 0, false, "plc أزمنة حدود قراءة إرسال أصلية baseline"), Child = tools };
+        var toolCard = new Border { Background = Ui.Tok("PanelBg"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 8), Tag = new CardTag(0, 0, false, "plc أزمنة حدود قراءة إرسال أصلية baseline"), Child = tools };
         int at = _list.Children.Cast<Border>().ToList().FindIndex(b => b.Tag is CardTag { Header: true, Sec: 0, Grp: 0 });
         _list.Children.Insert(at < 0 ? _list.Children.Count : at + 1, toolCard);
     }
@@ -187,9 +187,9 @@ public sealed class SettingsView : UserControl
         var title = new TextBlock { Text = $"{grp.Title}  ({count})", FontSize = 17, FontWeight = FontWeights.Bold, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(arrow); line.Children.Add(title);
         var body = new StackPanel(); body.Children.Add(line);
-        if (grp.Note != "") body.Children.Add(new TextBlock { Text = grp.Note, FontSize = 12, Foreground = (Brush)FindResource("FgMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(22, 2, 0, 0) });
+        if (grp.Note != "") body.Children.Add(new TextBlock { Text = grp.Note, FontSize = 12, Foreground = Ui.Tok("FgMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(22, 2, 0, 0) });
         var hdr = new Border { Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 8, 0, 6), CornerRadius = new CornerRadius(6), Cursor = System.Windows.Input.Cursors.Hand, Child = body,
-            Background = (Brush)FindResource("HeaderBg"), Tag = new CardTag(si, gi, true, ""), ToolTip = "اضغط لطيّ المجموعة أو فتحها" };
+            Background = Ui.Tok("HeaderBg"), Tag = new CardTag(si, gi, true, ""), ToolTip = "اضغط لطيّ المجموعة أو فتحها" };
         hdr.MouseLeftButtonUp += (_, _) => { if (!_collapsed.Remove((si, gi))) _collapsed.Add((si, gi)); arrow.Text = _collapsed.Contains((si, gi)) ? "◂" : "▾"; Filter(); };
         _list.Children.Add(hdr);
     }

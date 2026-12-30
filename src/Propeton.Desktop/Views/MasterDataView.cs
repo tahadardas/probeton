@@ -21,7 +21,7 @@ public sealed class MasterDataView : UserControl
         var root = new Grid(); root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) }); root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
         var form = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
         form.Children.Add(new TextBlock { Text = def.Title, FontSize = 27, FontWeight = FontWeights.Bold });
-        form.Children.Add(new TextBlock { Text = "الحقول من دليل المستخدم (" + def.ManualRef + "). تُحفظ محلياً في قاعدة البيانات.", Foreground = (Brush)Application.Current.FindResource("FgMuted"), Margin = new Thickness(0, 0, 0, 8) });
+        form.Children.Add(new TextBlock { Text = "الحقول من دليل المستخدم (" + def.ManualRef + "). تُحفظ محلياً في قاعدة البيانات.", Foreground = Ui.Tok("FgMuted"), Margin = new Thickness(0, 0, 0, 8) });
         foreach (var f in def.Fields)
         {
             if (f.Key == "code" && def.AutoCode) continue;

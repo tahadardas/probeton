@@ -140,7 +140,7 @@ public partial class ProductionView : UserControl
         BtnComp.Visibility = ci is null ? Visibility.Collapsed : Visibility.Visible;
         if (ci is null) return;
         string S(decimal v) => (v > 0 ? "+" : "") + v.ToString("N1", CultureInfo.InvariantCulture);
-        void Sign(TextBlock t, decimal v) { t.Text = S(v); t.Foreground = v > 0.05m ? Ui.F(Hex("#E53935")) : v < -0.05m ? Ui.F(Hex("#42A5F5")) : (TryFindResource("FgMuted") as Brush ?? Brushes.Gray); }
+        void Sign(TextBlock t, decimal v) { t.Text = S(v); t.Foreground = v > 0.05m ? Ui.F(Hex("#E53935")) : v < -0.05m ? Ui.F(Hex("#42A5F5")) : Ui.Tok("FgMuted"); }
         for (int i = 0; i < 4 && i < ci.Rows.Count; i++)
         {
             var r = ci.Rows[i]; _comp[i, 0].Text = r.Name; Sign(_comp[i, 1], r.LastErr); Sign(_comp[i, 2], r.Carry); _comp[i, 3].Text = r.Target.ToString("N1", CultureInfo.InvariantCulture);
@@ -209,7 +209,7 @@ public partial class ProductionView : UserControl
         Box(11, 0, new TextBlock { Text = "المجموع", Style = (Style)FindResource("Name"), FontSize = 18, FontWeight = FontWeights.Bold }, true);
         var sums = new[] { TotReq, TotMeas, TotDiff }; int[] at = { 1, 3, 4 };
         for (int i = 0; i < 3; i++) { sums[i].FontSize = 21; sums[i].VerticalAlignment = VerticalAlignment.Center; Box(11, at[i], sums[i], true); }
-        _totBatch.Style = TotMeas.Style; _totBatch.Foreground = TotMeas.Foreground; _totBatch.FontWeight = FontWeights.Bold; _totBatch.FontSize = 21; _totBatch.VerticalAlignment = VerticalAlignment.Center;
+        _totBatch.Style = TotMeas.Style; _totBatch.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = TotMeas }); _totBatch.FontWeight = FontWeights.Bold; _totBatch.FontSize = 21; _totBatch.VerticalAlignment = VerticalAlignment.Center;
         Box(11, 2, _totBatch, true);
     }
 

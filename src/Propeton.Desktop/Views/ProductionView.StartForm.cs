@@ -100,7 +100,7 @@ public partial class ProductionView
         var (sum, err) = StartPreview?.Invoke(FormState, _selRecipe) ?? ("", "غير جاهز");
         _formValid = err is null;
         StartSummary.Text = err is null ? sum : "⛔ " + err;
-        StartSummary.Foreground = (TryFindResource(err is null ? "Ok" : "Warn") as Brush) ?? Brushes.Gray;
+        StartSummary.Foreground = Ui.Tok(err is null ? "Ok" : "Warn");
         ApplyControlState();
     }
 

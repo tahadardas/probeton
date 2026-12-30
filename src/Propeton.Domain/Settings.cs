@@ -156,6 +156,7 @@ public static partial class SettingsCatalog
         C("plc.reference_profile",Comm,"ملف برنامج PLC المرجعي (للعرض)","04T هو المرجع المطلوب للتجربة؛ هذا لا يعني أنه المحمّل في المتحكم الفعلي.","PI150-04T",new[]{"PI150-01T","PI150-02T","PI150-03T","PI150-04T"},SettingRisk.Sensitive),
         T("plc.live_program_sha",Comm,"بصمة SHA-256 للبرنامج المحمّل فعلياً","تُسجَّل عند اعتماد المهندس للتحكم الفعلي؛ فارغة = غير معروف.","",SettingRisk.Sensitive),
         T("plc.com_port",Comm,"منفذ COM","من ملف INI القديم: Port=6. يتصل البرنامج بهذا المنفذ عند التشغيل.","COM6",SettingRisk.Sensitive),
+        B("plc.start_abort_samples",Comm,"تسجيل تشخيصي لإلغاء البدء","معطّل (افتراضي). للتشخيص فقط: في أول 30 ثانية بعد كل بدء يقرأ البرنامج قراءات إضافية تبطئ التحديث، ليُعرف ما طلب التصفير إن ألغى الـPLC البدء من نفسه. الإلغاء نفسه يُكتشف ويُسجَّل سواء فُعّل أم لا.",false),
         C("plc.baud",Comm,"سرعة النقل","من ملف CXP: 19200.","19200",new[]{"9600","19200","38400","57600"},SettingRisk.Sensitive),
         C("plc.parity",Comm,"التماثل","من CXP: Even.","E",new[]{"N","E","O"},SettingRisk.Sensitive),
         C("plc.data_bits",Comm,"بتات البيانات","من CXP: 7.","7",new[]{"7","8"},SettingRisk.Sensitive),

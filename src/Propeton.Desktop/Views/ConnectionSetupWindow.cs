@@ -27,7 +27,7 @@ public sealed class ConnectionSetupWindow : Window
     public ConnectionSetupWindow(SettingsService s, MonitorViewModel? monitor = null)
     {
         _s = s; _monitor = monitor; Title = "الاتصال بالـPLC"; Width = 700; SizeToContent = SizeToContent.Height; MaxHeight = 760; WindowStartupLocation = WindowStartupLocation.CenterScreen; FlowDirection = FlowDirection.RightToLeft;
-        Background = (Brush)Application.Current.FindResource("PageBg"); ResizeMode = ResizeMode.NoResize;
+        Background = Ui.Tok("PageBg"); ResizeMode = ResizeMode.NoResize;
         var p = new StackPanel { Margin = new Thickness(24) };
         p.Children.Add(new TextBlock { Text = "الاتصال بالـPLC", FontSize = 28, FontWeight = FontWeights.Bold });
         p.Children.Add(Card(new TextBlock { Text = "إعدادات ثابتة: 19200 · Even · 7 بت · 2 توقف · وحدة 0 · وضع تحكم. لا تحتاج لتغيير شيء سوى رقم المنفذ.", TextWrapping = TextWrapping.Wrap, FontSize = 14 }, "#E6EEF7", 10));
@@ -58,7 +58,7 @@ public sealed class ConnectionSetupWindow : Window
         Loaded += (_, _) => { if (_port.Text.Length == 0 && PortScanner.ListPorts().Count > 0) _ = ScanAsync(); };
     }
 
-    private static Border Card(UIElement child, string bg, double pad) => new() { Background = Ui.Bg((Brush)new BrushConverter().ConvertFromString(bg)!), CornerRadius = new CornerRadius(8), Padding = new Thickness(pad), Margin = new Thickness(0, 10, 0, 0), Child = child, BorderBrush = (Brush)Application.Current.FindResource("PanelBorder"), BorderThickness = new Thickness(1) };
+    private static Border Card(UIElement child, string bg, double pad) => new() { Background = Ui.Bg((Brush)new BrushConverter().ConvertFromString(bg)!), CornerRadius = new CornerRadius(8), Padding = new Thickness(pad), Margin = new Thickness(0, 10, 0, 0), Child = child, BorderBrush = Ui.Tok("PanelBorder"), BorderThickness = new Thickness(1) };
     private Button Btn(string t, Action a, string bg) { var b = new Button { Content = t, Margin = new Thickness(0, 0, 8, 0), Focusable = false }; b.Background = Ui.Bg((Brush)new BrushConverter().ConvertFromString(bg)!); b.Foreground = Ui.F(Brushes.White); b.Click += (_, _) => a(); return b; }
 
     private void SetStatus(string icon, Brush color, string text, string detail) { _icon.Text = icon; _icon.Foreground = Ui.F(color); _status.Text = text; _status.Foreground = Ui.F(color); _detail.Text = detail; }

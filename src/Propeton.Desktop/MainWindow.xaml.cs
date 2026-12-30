@@ -295,7 +295,7 @@ public partial class MainWindow : Window
     {
         var p = new StackPanel { Margin = new Thickness(30) };
         p.Children.Add(new TextBlock { Text = e.Title, FontSize = 28, FontWeight = FontWeights.Bold });
-        p.Children.Add(new TextBlock { Text = $"القائمة القديمة: {g.Number}. {g.Title} › {e.Title}", Foreground = (Brush)FindResource("FgMuted"), Margin = new Thickness(0, 6, 0, 16) });
+        p.Children.Add(new TextBlock { Text = $"القائمة القديمة: {g.Number}. {g.Title} › {e.Title}", Foreground = Ui.Tok("FgMuted"), Margin = new Thickness(0, 6, 0, 16) });
         p.Children.Add(new TextBlock { Text = "هذه الشاشة موجودة في برنامج XP القديم وسيُبنى معادلها لاحقاً. لم نخمّن وظيفتها أو حقولها لأننا لا نملك لقطة لها بعد — أرسل صورتها لمطابقتها بالضبط.", TextWrapping = TextWrapping.Wrap, FontSize = 16 });
         if (e.LegacyNote != "") p.Children.Add(new TextBlock { Text = e.LegacyNote, Foreground = Ui.F(new SolidColorBrush(Color.FromRgb(154, 91, 0))), Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap });
         TabPlaceholder.Content = p; Pages.SelectedItem = TabPlaceholder;

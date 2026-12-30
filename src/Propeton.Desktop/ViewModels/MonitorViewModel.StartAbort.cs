@@ -33,10 +33,11 @@ public sealed partial class MonitorViewModel
         catch (Exception) { }   // whatever goes wrong here, a diagnostic must never block the reset
     }
 
-    /// <summary>Called twice per refresh while a start is fresh: the reset request only stands for 0.8 s in the PLC.</summary>
+    /// <summary>Called twice per refresh while a start is fresh: the reset request only stands for 0.8 s in the PLC. It only feeds the log, and
+    /// its frames slow every poll, so it runs when asked for; a start taken back is noticed and handled without it.</summary>
     private async Task SampleStartAsync()
     {
-        if (!_abort.Watching || !_connected || _link is null) return;
+        if (!_abort.Watching || !_connected || _link is null || !_settings.GetBool("plc.start_abort_samples")) return;
         var v = await _link.Reader.ReadAsync(AbortTags);
         _abort.Sample(DateTimeOffset.UtcNow, v.Values.Where(t => t.Quality == SignalQuality.Fresh).ToDictionary(t => t.Name, t => t.Value));
     }

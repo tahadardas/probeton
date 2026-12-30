@@ -67,6 +67,7 @@ public static class SettingsLayout
             G("وسوم الوزن", P("plc.tag.")),
             G("تنزيل الوصفة", Or(K("recipe.plc_passes"), P("recipe.plc_param."))),
             G("المرجع والبصمة", K("plc.reference_profile", "plc.live_program_sha")),
+            G("التشخيص", K("plc.start_abort_samples")),
         }),
         new("🔔", "الإشعارات والصوت", "", new[]
         {

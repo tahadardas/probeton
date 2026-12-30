@@ -45,12 +45,59 @@ try
     string connWindowError = "not run";
     Exception? settingsFailure = null; int svTotal = 0, svFirst = 0, svSearch = 0, svBackup = 0; bool pvOk = false; string pvInfo = ""; bool bellOk = false, muteOk = false; bool basisOk = false, plainOk = false, pinkOk = false; string basisInfo = "", plainInfo = "";
     bool cutOk = false, spaceOk = false; string cutInfo = "";
+    bool liveThemeOk = false; string liveThemeInfo = "";
+    bool buttonTextOk = false; string buttonTextInfo = "not run";
     var settingsThread = new Thread(() =>
     {
         try
         {
             var app = System.Windows.Application.Current ?? new System.Windows.Application(); foreach (var tk in Propeton.Desktop.Theming.ThemeManager.Themes[0].Tokens) app.Resources[tk.Key] = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(tk.Value));   // the app's own theme file needs the packed application; the tokens are enough here
+            // a page built in one theme must follow a later change: the operator switches while the pages already exist
+            Propeton.Desktop.Theming.ThemeManager.Apply("dark", "theme", false);
             var view = new Propeton.Desktop.Views.SettingsView(settings, store);
+            Propeton.Desktop.Theming.ThemeManager.Apply("light", "theme", false);
+            {
+                const System.Reflection.BindingFlags priv = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var cards = ((System.Windows.Controls.StackPanel)view.GetType().GetField("_list", priv)!.GetValue(view)!).Children.OfType<System.Windows.Controls.Border>().ToList();
+                var cats = (System.Windows.Controls.ListBox)view.GetType().GetField("_cats", priv)!.GetValue(view)!;
+                var light = Propeton.Desktop.Theming.ThemeManager.Themes[0];
+                System.Windows.Media.Color Of(System.Windows.Media.Brush b) => ((System.Windows.Media.SolidColorBrush)b).Color;
+                System.Windows.Media.Color Want(string n) => Propeton.Desktop.Theming.ThemeManager.Token(light, n);
+                int stale = cards.Count(c => Of(c.Background) != Want("PanelBg") && Of(c.Background) != Want("HeaderBg"));
+                liveThemeOk = cards.Count > 0 && stale == 0 && Of(cats.Background) == Want("PanelBg") && Of(cats.Foreground) == Want("FgMain");
+                liveThemeInfo = $"{stale} of {cards.Count} cards kept the old colour";
+
+                // the words on a button must be drawn in the button's own text colour, and stay readable in every theme
+                var controls = new System.Windows.ResourceDictionary { Source = new Uri("/Propeton.Next;component/Theming/Controls.xaml", UriKind.Relative) };
+                app.Resources.MergedDictionaries.Add(controls);
+                static IEnumerable<T> Down<T>(System.Windows.DependencyObject d) where T : System.Windows.DependencyObject
+                {
+                    for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(d); i++)
+                    {
+                        var c = System.Windows.Media.VisualTreeHelper.GetChild(d, i);
+                        if (c is T t) yield return t;
+                        foreach (var x in Down<T>(c)) yield return x;
+                    }
+                }
+                var bad = new List<string>(); int seen = 0;
+                foreach (var th in Propeton.Desktop.Theming.ThemeManager.Themes)
+                {
+                    Propeton.Desktop.Theming.ThemeManager.Apply(th.Key, "theme", false);
+                    var page = new Propeton.Desktop.Views.SettingsView(settings, store);
+                    page.Measure(new System.Windows.Size(1500, 800)); page.Arrange(new System.Windows.Rect(0, 0, 1500, 800)); page.UpdateLayout();
+                    foreach (var b in Down<System.Windows.Controls.Button>(page).Where(x => x.Content is string))
+                    {
+                        if (Down<System.Windows.Controls.TextBlock>(b).FirstOrDefault() is not { } words || b.Background is not System.Windows.Media.SolidColorBrush face) continue;
+                        seen++;
+                        double r = Propeton.Desktop.Theming.ThemeManager.Contrast(Of(words.Foreground), Of(face));
+                        if (Of(words.Foreground) != Of(b.Foreground) || r < 3) bad.Add($"{th.Key} «{b.Content}» {r:0.0}");
+                    }
+                }
+                app.Resources.MergedDictionaries.Remove(controls);
+                Propeton.Desktop.Theming.ThemeManager.Apply("light", "theme", false);
+                buttonTextOk = seen > 20 && bad.Count == 0;
+                buttonTextInfo = $"{bad.Count} of {seen} wrong" + (bad.Count > 0 ? ": " + string.Join("; ", bad.Take(3)) : "");
+            }
             var fl = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             var list = (System.Windows.Controls.StackPanel)typeof(Propeton.Desktop.Views.SettingsView).GetField("_list", fl)!.GetValue(view)!;
             var search = (System.Windows.Controls.TextBox)typeof(Propeton.Desktop.Views.SettingsView).GetField("_search", fl)!.GetValue(view)!;
@@ -162,6 +209,8 @@ try
         catch (Exception ex) { settingsFailure = ex; }
     });
     settingsThread.SetApartmentState(ApartmentState.STA); settingsThread.Start(); settingsThread.Join();
+    Check(liveThemeOk, "UI: a page already built follows a theme change (" + liveThemeInfo + ")");
+    Check(buttonTextOk, "UI: button words use the button's text colour and stay readable in every theme (" + buttonTextInfo + ")");
     Check(cutOk, "UI: a material name sends only on a second, deliberate press while that material is feeding (" + cutInfo + ")");
     Check(spaceOk, "UI: the space bar ignores key repeat and a second press within a second");
     Check(settingsFailure is null && svTotal > 100 && svFirst > 5 && svSearch == 1 && svBackup >= 6, $"UI: settings page builds with sections/groups; search finds D212; old category link opens the backup group (cards {svTotal}, first {svFirst}, search {svSearch}, backup {svBackup}) {settingsFailure?.Message}");
@@ -439,7 +488,7 @@ try
       Check(vm.OrderHeld is not null && !vm.NextBatchDue && fake.WriteCount == writes, "UI: unconfirmed start is held, nothing resent (" + vm.OrderHeld + ")");
       fake.AckStart = true; vm.CancelOrder(); vm.Disconnect();
       Check(!vm.Snapshot!.Connected && vm.Table is null, "UI: after disconnect the screen does not keep live-looking numbers");
-      vm.Connect(); await vm.TickAsync(); await vm.TickAsync(); }
+      await vm.ClosedAsync(); vm.Connect(); Check(vm.IsLinkOpen, "UI: once the old port is released the link opens again"); await vm.TickAsync(); await vm.TickAsync(); }
     // ---- while the operator's own start is still downloading, the screen timer must not start the same batch again ----
     { fake.Cio.Clear(); fake.Cio[64] = 0b10; fake.Dm[576] = 0; fake.Dm[578] = 0; settings.Set("production.multi_cycle", "false");
       await vm.TickAsync(); await vm.TickAsync(); vm.CancelOrder();

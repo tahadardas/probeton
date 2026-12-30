@@ -9,7 +9,7 @@ namespace Propeton.Desktop.Views;
 
 public sealed class NotificationsView : UserControl
 {
-    private readonly SqlitePlantStore _store; private readonly DataGrid _grid = new(); private readonly CheckBox _only = new() { Content = "النشطة فقط", IsChecked = true, Foreground = (Brush)Application.Current.FindResource("FgMain"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly SqlitePlantStore _store; private readonly DataGrid _grid = new(); private readonly CheckBox _only = new() { Content = "النشطة فقط", IsChecked = true, Foreground = Ui.Tok("FgMain"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _summary = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) };
     public event Action? Changed;
     /// <summary>Who is acknowledging: the signed-in user.</summary>
@@ -20,7 +20,7 @@ public sealed class NotificationsView : UserControl
         var root = new Grid(); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition());
         var head = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
         head.Children.Add(new TextBlock { Text = "الإشعارات والإنذارات", FontSize = 27, FontWeight = FontWeights.Bold });
-        head.Children.Add(new TextBlock { Text = "الإنذار يبقى نشطاً ما دام شرطه قائماً، ويُسجَّل عدد مرات التكرار. «إقرار» يعني أن المشغّل اطّلع ولا يغيّر حالة الآلة.", Foreground = (Brush)FindResource("FgMuted"), TextWrapping = TextWrapping.Wrap });
+        head.Children.Add(new TextBlock { Text = "الإنذار يبقى نشطاً ما دام شرطه قائماً، ويُسجَّل عدد مرات التكرار. «إقرار» يعني أن المشغّل اطّلع ولا يغيّر حالة الآلة.", Foreground = Ui.Tok("FgMuted"), TextWrapping = TextWrapping.Wrap });
         head.Children.Add(_summary);
         var bar = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         var ack = new Button { Content = "✔ إقرار المحدد" }; ack.Click += (_, _) => { if (_grid.SelectedItem is NotificationItem n) { _store.AcknowledgeNotification(n.Id, Actor()); Reload(); } };

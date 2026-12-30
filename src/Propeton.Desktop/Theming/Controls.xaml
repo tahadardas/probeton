@@ -21,7 +21,10 @@
       <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9"/>
       <Border x:Name="Over" CornerRadius="9" Background="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
       <Border x:Name="Ring" CornerRadius="10" Margin="-2" BorderThickness="2" BorderBrush="{DynamicResource AccentText}" Opacity="0" IsHitTestVisible="False"/>
-      <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
+      <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True">
+       <!-- an empty style hides the app-wide TextBlock colour, so the words take the button's own Foreground -->
+       <ContentPresenter.Resources><Style TargetType="TextBlock"/></ContentPresenter.Resources>
+      </ContentPresenter>
      </Grid>
      <ControlTemplate.Triggers>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Over" Property="Opacity" Value="0.16"/></Trigger>
