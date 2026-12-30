@@ -1155,7 +1155,7 @@ public sealed partial class MonitorViewModel : ViewModelBase
                 // Age is that of the sample, not of the drawing. An older sample never replaces a newer one, however much older;
                 // one stamped ahead of the clock was taken before the clock was set back and is not trusted over what is shown.
                 if (!known || x.TimestampUtc > _scaleStamp[i] && x.TimestampUtc <= wall + ClockSlack)
-                { long at = Propeton.Infrastructure.Diagnostics.PerfStats.Now; if (_scaleSeen[i] != 0 && _connected) Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.ScaleGap[i], Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(_scaleSeen[i])); _scaleSeen[i] = at; _scaleStamp[i] = x.TimestampUtc < wall ? x.TimestampUtc : wall; _scaleShown[i] = v[i]; _scaleAt[i] = now; _scaleContext[i] = context; }
+                { long at = Propeton.Infrastructure.Diagnostics.PerfStats.Now; if (_scaleSeen[i] != 0 && _connected) Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.ScaleGap[i], Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(_scaleSeen[i])); _scaleSeen[i] = at; _scaleStamp[i] = x.TimestampUtc <= wall + ClockSlack ? x.TimestampUtc : wall; _scaleShown[i] = v[i]; _scaleAt[i] = now; _scaleContext[i] = context; }
                 else
                 {   // the same answer drawn again, or an older one: the newest reading stays, and grows old
                     v[i] = _scaleShown[i];

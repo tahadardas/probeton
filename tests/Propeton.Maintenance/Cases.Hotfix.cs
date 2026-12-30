@@ -26,6 +26,17 @@ static partial class Cases
         T.Equal(0, s.Rig.Vm.StaleScales.Split('،').Count(x => x.Contains("السمنت") && x.Contains("منذ")), "the cement scale borrowed nothing");
     }
 
+    public static void T39()
+    {
+        using var s = new Scales(); var wall = At; T.Set(s.Rig.Vm, "ScaleWallClock", (Func<DateTimeOffset>)(() => wall));
+        s.Draw(800, At);
+        s.Now += 1_000; wall = At.AddSeconds(1); var stamp = wall.AddSeconds(1);   // stamped slightly ahead of the clock
+        s.Draw(810, stamp);
+        s.Now += 4_000; wall = At.AddSeconds(5);                                   // the same reading drawn again
+        T.Equal(810, s.Draw(810, stamp), "value");
+        T.True(s.Note.Contains("4 ث"), "one sample is new only once, so its age runs: " + s.Note);
+    }
+
     public static void T19()
     {
         using var r = new Rig();
