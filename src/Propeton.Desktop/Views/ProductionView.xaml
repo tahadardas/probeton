@@ -2,8 +2,8 @@
  <UserControl.Resources>
   
   <Style x:Key="Lbl" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource AccentText}"/><Setter Property="FontSize" Value="16"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="FlowDirection" Value="RightToLeft"/></Style>
-  <Style x:Key="Num" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource FgMain}"/><Setter Property="FontSize" Value="18"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
-  <Style x:Key="Big" TargetType="TextBlock"><Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style x:Key="Num" TargetType="TextBlock"><Setter Property="Typography.NumeralAlignment" Value="Tabular"/><Setter Property="Foreground" Value="{DynamicResource FgMain}"/><Setter Property="FontSize" Value="18"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style x:Key="Big" TargetType="TextBlock"><Setter Property="Typography.NumeralAlignment" Value="Tabular"/><Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
   <Style x:Key="Name" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Warn}"/><Setter Property="FontSize" Value="15"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="FlowDirection" Value="RightToLeft"/></Style>
   <Style x:Key="Box" TargetType="Border"><Setter Property="Background" Value="{DynamicResource PanelBg}"/><Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Margin" Value="1"/></Style>
  </UserControl.Resources>
@@ -14,7 +14,7 @@
   <Grid x:Name="PanelGrid" Width="480" Margin="0">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <UniformGrid Columns="3" Margin="8,4,8,2"><TextBlock Style="{StaticResource Lbl}" Text="الميزان"/><TextBlock Style="{StaticResource Lbl}" Text="رقم الخلطة"/><TextBlock Style="{StaticResource Lbl}" Text="الكمية (كغ)"/></UniformGrid>
-   <Grid Grid.Row="1" Margin="8,0"><Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="32"/><RowDefinition Height="32"/><RowDefinition Height="32"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
+   <Grid x:Name="WeightRows" Grid.Row="1" Margin="8,0"><Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="32"/><RowDefinition Height="32"/><RowDefinition Height="32"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
     <Border Style="{StaticResource Box}"><TextBlock Style="{StaticResource Name}" Text="ركام"/></Border><Border Grid.Column="1" Style="{StaticResource Box}"><TextBlock x:Name="PerAgg" Style="{StaticResource Num}" FontSize="20" FontWeight="Bold"/></Border><Border Grid.Column="2" Style="{StaticResource Box}"><TextBlock x:Name="BigAgg" Style="{StaticResource Big}" Foreground="#14803C"/></Border>
     <Border Grid.Row="1" Style="{StaticResource Box}"><TextBlock Style="{StaticResource Name}" Text="سمنت"/></Border><Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Box}"><TextBlock x:Name="PerCem" Style="{StaticResource Num}" FontSize="20" FontWeight="Bold"/></Border><Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Box}"><TextBlock x:Name="BigCem" Style="{StaticResource Big}" Foreground="#C62828"/></Border>
     <Border Grid.Row="2" Style="{StaticResource Box}"><TextBlock Style="{StaticResource Name}" Text="ماء"/></Border><Border Grid.Row="2" Grid.Column="1" Style="{StaticResource Box}"><TextBlock x:Name="PerWat" Style="{StaticResource Num}" FontSize="20" FontWeight="Bold"/></Border><Border Grid.Row="2" Grid.Column="2" Style="{StaticResource Box}"><TextBlock x:Name="BigWat" Style="{StaticResource Big}" Foreground="#C62828"/></Border>
@@ -25,7 +25,12 @@
     <Button x:Name="BtnInfo" Content="معلومات الانتاج" Click="Info_Click" Background="#46525E" Foreground="#FFFFFF" FontWeight="Bold" FontSize="17" Padding="4,3"/>
    </UniformGrid>
    <Grid Grid.Row="3" Margin="8,2">
-    <Border x:Name="InfoPane" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"><Grid x:Name="Table"/></Border>
+    <Border x:Name="InfoPane" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"><DockPanel>
+     <!-- hidden, not collapsed: the table does not jump when the warning comes and goes -->
+     <Border x:Name="StaleBar" DockPanel.Dock="Top" Height="24" Visibility="Hidden" Background="{DynamicResource WarnBg}" BorderBrush="{DynamicResource Warn}" BorderThickness="0,0,0,2">
+      <TextBlock Text="⚠ بيانات جدول المواد غير محدثة" FlowDirection="RightToLeft" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Warn}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <Grid x:Name="Table"/></DockPanel></Border>
     <Border x:Name="StartPane" Visibility="Collapsed" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" Padding="3"><Grid x:Name="StartHost"/></Border>
    </Grid>
    <StackPanel Grid.Row="4" Margin="8,0">

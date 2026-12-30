@@ -18,8 +18,12 @@ public static class ReportGrid
     {
         g.Columns.Clear(); g.AutoGenerateColumns = false; g.IsReadOnly = true;
         for (int i = 0; i < t.Headers.Length; i++) g.Columns.Add(new DataGridTextColumn { Header = t.Headers[i], Binding = new Binding($"[{i}]") { Mode = BindingMode.OneWay }, Width = new DataGridLength(1, DataGridLengthUnitType.Auto) });
-        var rows = t.Rows.ToList(); if (t.Totals is not null) rows.Add(t.Totals); g.ItemsSource = rows;
+        var rows = t.Rows.ToList(); if (t.Totals is not null) rows.Add(t.Totals);
+        g.Tag = t.Totals; g.LoadingRow -= MarkTotals; g.LoadingRow += MarkTotals; g.ItemsSource = rows;
     }
+    // rows are recycled, so each one is set either way
+    private static void MarkTotals(object? sender, DataGridRowEventArgs e) =>
+        e.Row.FontWeight = sender is DataGrid g && g.Tag is not null && ReferenceEquals(e.Row.Item, g.Tag) ? FontWeights.Bold : FontWeights.Normal;
     public static void Export(ReportTable t, string plant, string period)
     {
         var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "CSV (Excel)|*.csv", FileName = $"{t.Title.Split('—')[0].Trim()}_{DateTime.Now:yyyyMMdd_HHmm}.csv" };
@@ -49,7 +53,7 @@ public sealed class ReportsView : UserControl
         _store = store; _settings = settings; FlowDirection = FlowDirection.RightToLeft;
         foreach (var (k, v) in new[] { (GroupBy.Day, "اليوم (يومي)"), (GroupBy.Month, "الشهر (شهري)"), (GroupBy.Year, "السنة (سنوي)"), (GroupBy.Recipe, "الوصفة"), (GroupBy.Customer, "المشتري"), (GroupBy.Site, "الموقع"), (GroupBy.Truck, "الشاحنة"), (GroupBy.Driver, "السائق") }) _by.Items.Add(new ComboBoxItem { Content = v, Tag = k });
         _by.SelectedIndex = 0;
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        var bar = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };   // buttons wrap on a narrow screen instead of leaving it
         void Add(string label, UIElement e) { bar.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) }); bar.Children.Add(e); ((FrameworkElement)e).Margin = new Thickness(0, 0, 14, 0); }
         Add("من", _from); Add("إلى", _to); Add("التجميع حسب", _by);
         Button B(string t, Action a) { var b = new Button { Content = t, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 8, 0) }; b.Click += (_, _) => a(); bar.Children.Add(b); return b; }
@@ -91,8 +95,8 @@ public sealed class ReportsView : UserControl
     public void Refresh()
     {
         var f = (_from.SelectedDate ?? DateTime.Today).Date; var t = (_to.SelectedDate ?? DateTime.Today).Date.AddDays(1);
-        _records = ReportService.MergeByPour(_store.LoadConsumption(new DateTimeOffset(f), new DateTimeOffset(t)));   // one row per pour (the whole order), not per batch
         var by = (_by.SelectedItem as ComboBoxItem)?.Tag is GroupBy g ? g : GroupBy.Day;
+        _records = Records(_store, _id, _m3, by, new DateTimeOffset(f), new DateTimeOffset(t));
         _table = _id switch
         {
             "ptotals" when _m3 => ReportService.PouredVolume(_records, by), "dispensed" => ReportService.Dispensed(_records), "reqgiven" => ReportService.RequiredVsGiven(_records), "ptotals" => ReportService.ProductionTotals(_records, by),
@@ -101,6 +105,14 @@ public sealed class ReportsView : UserControl
         _table = Marked(_table); _title.Text = _table.Title; ReportGrid.Fill(_grid, _table);
         _compensations.Visibility = _store.Compensations(new DateTimeOffset(f).ToUniversalTime(), new DateTimeOffset(t).ToUniversalTime()).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _msg.Text = _records.Count == 0 ? "لا توجد صبّات مسجلة في هذه الفترة. تُسجَّل الصبّة تلقائيًا عند اكتمال خلطاتها بقراءة أوزان الـPLC." : _records.Count + " صبّة (كل صبّة = الطلبية كاملة)" + (_id is "production" or "dispensed" ? " — انقر مرتين على صبّة لعرض إيصالها." : "");
+    }
+    /// <summary>Totals by day, month or year count each batch on its own date; everything else keeps one row per pour (the whole order).</summary>
+    public static IReadOnlyList<ConsumptionRecord> Records(SqlitePlantStore store, string id, bool m3, GroupBy by, DateTimeOffset from, DateTimeOffset to)
+    {
+        if (id != "ptotals" || !(m3 || by is GroupBy.Day or GroupBy.Month or GroupBy.Year))
+            return ReportService.MergeByPour(store.LoadConsumption(from, to));
+        // wider than asked: a batch belongs to the date it started even when it was completed on a later one
+        return ReportService.MergeByBatch(store.LoadConsumption(from.AddDays(-31), to.AddDays(31)), from, to);
     }
     private void OpenSlip()
     {

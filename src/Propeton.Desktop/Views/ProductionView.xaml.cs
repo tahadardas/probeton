@@ -66,8 +66,27 @@ public partial class ProductionView : UserControl
         if (w <= 0 || h <= 0) return;
         double drawing = Math.Max(0, h - 56) * 760 / 520;                                  // 56 ≈ the timing strip above the drawing
         double panel = Math.Clamp(w - drawing, Math.Min(440, w * 0.357), w * 0.357);   // the drawing gets the rest
-        PanelGrid.Width = panel / Math.Clamp(h / PanelFit.DesignHeight, PanelFit.MinScale, PanelFit.MaxScale);
+        ApplyLayoutLevel(h);
+        // never narrower than the table (its columns are fixed): the material names must not be cut
+        PanelGrid.Width = Math.Max(NameColumn + 4 * ValueColumn + 20, panel / Math.Clamp(h / PanelFit.DesignHeight, PanelFit.MinScale, PanelFit.MaxScale));
     }
+    /// <summary>On a short screen the margins and secondary rows give up height first, so the weights, warnings and buttons are scaled
+    /// down less. Nothing is hidden or moved.</summary>
+    private void ApplyLayoutLevel(double height)
+    {
+        bool compact = height < CompactBelow;
+        if (_compact == compact) return;
+        _compact = compact;
+        PanelFit.DesignHeight = compact ? 640 : 700; PanelFit.InvalidateMeasure();
+        foreach (var row in WeightRows.RowDefinitions) row.Height = new GridLength(compact ? 28 : 32);
+        foreach (var row in Table.RowDefinitions) row.MinHeight = compact ? 21 : 23;
+        BtnGo.Padding = new Thickness(8, compact ? 3 : 10, 8, compact ? 3 : 10);
+        BtnPause.Padding = BtnFullReset.Padding = new Thickness(8, compact ? 3 : 8, 8, compact ? 3 : 8);
+        ControlHint.FontSize = compact ? 13 : 16;
+        StartSummary.Margin = compact ? new Thickness(2, 0, 2, 1) : new Thickness(2, 2, 2, 4);
+    }
+    private const double CompactBelow = 600;
+    private bool? _compact;
     private static Brush Hex(string h) => (Brush)new BrushConverter().ConvertFromString(h)!;
 
     private readonly TextBlock[,] _comp = new TextBlock[4, 4];
@@ -193,8 +212,7 @@ public partial class ProductionView : UserControl
             Grid.SetRow(box, row); Grid.SetColumn(box, col); Table.Children.Add(box); return box;
         }
         string[] head = { "المطلوب", "مقاس", "المجموع", "فرق" };
-        _tableStale.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
-        Box(0, 0, _tableStale, true);   // the empty corner of the table's title row
+        Box(0, 0, new TextBlock { Text = "المادة", Style = (Style)FindResource("Lbl"), VerticalAlignment = VerticalAlignment.Center }, true);
         for (int c = 0; c < 4; c++) Box(0, c + 1, new TextBlock { Text = head[c], Style = (Style)FindResource("Lbl"), VerticalAlignment = VerticalAlignment.Center }, true);
         for (int r = 0; r < 10; r++)
         {
@@ -293,11 +311,10 @@ public partial class ProductionView : UserControl
     private static string F(decimal v, int d) => v.ToString("N" + d, CultureInfo.InvariantCulture);
     private PlantAnimator? _anim; private bool _mixerFull, _held;
     private PlantSnapshot _lastSnapshot = new(DateTimeOffset.UtcNow, false, "LIVE", ProductionPhase.UnknownUntilReconciled, 0, 0, 0, 0, 0, 0, "غير متصل بالـPLC");
-    private readonly TextBlock _tableStale = new() { Text = "⚠ بيانات الجدول غير محدثة", FontSize = 11, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     public void Render(PlantSnapshot p, ProductionConfig c, string phaseText, ProductionTable? t = null)
     {
         _lastSnapshot = p;
-        _tableStale.Visibility = t is { Stale: true } ? Visibility.Visible : Visibility.Collapsed;
+        StaleBar.Visibility = t is { Stale: true } ? Visibility.Visible : Visibility.Hidden;
         int d = c.Decimals;
         decimal agg = p.AggregateKg, cem = p.CementKg, wat = p.WaterKg, add = p.AdditiveGrams / 1000m;
         // No live link => show a dash, never a misleading 0.

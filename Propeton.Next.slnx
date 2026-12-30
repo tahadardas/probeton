@@ -4,4 +4,5 @@
   <Project Path="src/Propeton.Desktop/Propeton.Desktop.csproj" />
   <Project Path="tests/Propeton.SmokeTests/Propeton.SmokeTests.csproj" />
   <Project Path="tests/Propeton.UiSmoke/Propeton.UiSmoke.csproj" />
+  <Project Path="tests/Propeton.Maintenance/Propeton.Maintenance.csproj" />
 </Solution>

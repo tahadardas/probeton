@@ -96,7 +96,7 @@ public sealed class CementStockView : UserControl
     private readonly SqlitePlantStore _store; private readonly SettingsService _settings;
     private readonly Canvas _cv = new() { Width = 800, Height = 490, Background = Ui.Bg(Brushes.White) };
     private readonly DatePicker _start = new() { Width = 130 };
-    private readonly TextBox[] _open = Enumerable.Range(0, 4).Select(_ => new TextBox { Width = 70 }).ToArray();
+    private readonly TextBox[] _open = Enumerable.Range(0, 4).Select(_ => new TextBox { Width = 90 }).ToArray();
     private readonly TextBlock _msg = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private IReadOnlyList<SiloBalance> _bal = Array.Empty<SiloBalance>(); private IReadOnlyList<SiloForecast> _fc = Array.Empty<SiloForecast>();
     public Func<IReadOnlyList<SiloSensor>?>? Sensors { get; set; }
@@ -112,10 +112,15 @@ public sealed class CementStockView : UserControl
         top.Children.Add(new TextBlock { Text = "الرصيد = الجرد الافتتاحي + المشتريات − الإسمنت المصروف في الصبّات (إسمنت n = سيلو n، يُحسب تلقائياً من الصبّات المسجلة). يظهر بالموجب أو السالب.", Foreground = Ui.Tok("FgMuted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) });
         var bar = new WrapPanel();
         bar.Children.Add(CementUi.Lbl("بداية الجرد ")); _start.Margin = new Thickness(6, 0, 14, 0); bar.Children.Add(_start);
-        for (int i = 0; i < 4; i++) { bar.Children.Add(CementUi.Lbl($"افتتاحي سيلو {i + 1} (طن) ")); _open[i].Margin = new Thickness(6, 0, 12, 0); bar.Children.Add(_open[i]); }
-        Button B(string t, Action a) { var b = new Button { Content = t, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 4, 8, 0) }; b.Click += (_, _) => a(); bar.Children.Add(b); return b; }
+        for (int i = 0; i < 4; i++)
+        {   // a label never wraps away from its box
+            var pair = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+            pair.Children.Add(CementUi.Lbl($"افتتاحي سيلو {i + 1} (طن) ")); _open[i].Margin = new Thickness(6, 0, 12, 0); pair.Children.Add(_open[i]); bar.Children.Add(pair);
+        }
+        var actions = new WrapPanel();
+        Button B(string t, Action a) { var b = new Button { Content = t, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 4, 8, 0) }; b.Click += (_, _) => a(); actions.Children.Add(b); return b; }
         B("حفظ الجرد الافتتاحي", SaveOpening); B("تحديث", Reload); B("طباعة / HTML", () => ReportGrid.Print(AsTable(), _settings.Get("general.plant_name"), "رصيد السيلوهات")); B("تصدير CSV", () => ReportGrid.Export(AsTable(), _settings.Get("general.plant_name"), ""));
-        top.Children.Add(bar); top.Children.Add(_msg); top.Children.Add(_loose);
+        top.Children.Add(bar); top.Children.Add(actions); top.Children.Add(_msg); top.Children.Add(_loose);
         var dock = new DockPanel { Margin = new Thickness(18) }; DockPanel.SetDock(top, Dock.Top); dock.Children.Add(top);
         dock.Children.Add(new ScrollViewer { Content = new Viewbox { Child = _cv, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Center }, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = dock; Reload();
@@ -162,22 +167,30 @@ public sealed class CementStockView : UserControl
             if (neg) Add(new Rectangle { Width = bodyW - 5, Height = (bodyH - 5) * Math.Clamp(-tons / cap, 0, 1), Fill = Ui.Bg(Brush("#C62828")), Opacity = .35 }, x + 2.5, y0 + 2.5);
             Add(new Polygon { Points = new PointCollection { new(x, y0 + bodyH), new(x + bodyW, y0 + bodyH), new(x + bodyW / 2 + 14, y0 + bodyH + 40), new(x + bodyW / 2 - 14, y0 + bodyH + 40) }, Fill = Ui.Bg(Brush("#8A97A3")), Stroke = Ui.Bd(Brush("#51606E")), StrokeThickness = 2 }, 0, 0);
             Add(Txt("سيلو " + (i + 1), 17, true, "#1D2B3A", bodyW), x, 14);
-            Add(Txt((neg ? "−" : "") + Math.Abs(tons).ToString("0.00", CementUi.Inv) + " طن", 20, true, neg ? "#B71C1C" : "#10253F", bodyW + 20), x - 10, y0 + bodyH / 2 - 14);
-            string status = neg ? "عجز: خرج أكثر من المسجّل" : over ? "⚠ فوق السعة" : low ? "⚠ منخفض" : "";
-            if (status != "") Add(Txt(status, 11, true, neg ? "#B71C1C" : "#9A5B00", bodyW + 40), x - 20, y0 + bodyH / 2 + 12);
-            Add(Txt(StockForecastText.Line(_fc.FirstOrDefault(f => f.Silo == i + 1)), 11, false, "#10253F", bodyW + 20), x - 10, y0 + bodyH / 2 + 34);
-            Add(Txt($"افتتاحي {CementUi.T(b.OpeningKg)}\nمشتريات +{CementUi.T(b.PurchasedKg)}\nمصروف −{CementUi.T(b.ConsumedKg)}", 12, false, "#33424F", bodyW + 40), x - 20, y0 + bodyH + 46);
+            // one column inside the silo: a long warning wraps and pushes what follows instead of running over it
+            var body = new StackPanel { Width = bodyW - 8 };
+            string amount = (neg ? "−" : "") + Math.Abs(tons).ToString("#,0.00", CementUi.Inv);
+            body.Children.Add(Txt(amount + " طن", amount.Length > 8 ? 16 : 20, true, neg ? "#B71C1C" : "#10253F", bodyW - 8));   // a large figure stays whole
+            body.Children.Add(Txt("رصيد دفتري (ليس قياساً)", 10, false, "#51606E", bodyW - 8));
+            string status = neg ? "⚠ عجز: خرج أكثر من المسجّل" : over ? "⚠ فوق السعة" : low ? "⚠ منخفض" : "";
+            if (status != "") body.Children.Add(Txt(status, 12, true, neg ? "#B71C1C" : "#9A5B00", bodyW - 8));
+            body.Children.Add(Txt(StockForecastText.Line(_fc.FirstOrDefault(f => f.Silo == i + 1)), 11, false, "#10253F", bodyW - 8));
+            Add(new Border { Width = bodyW - 8, Padding = new Thickness(0, 2, 0, 2), Background = Ui.Bg(Brush("#E6FFFFFF")), CornerRadius = new CornerRadius(4), Child = body }, x + 4, y0 + 56);
+            var below = new StackPanel { Width = 178 };
+            below.Children.Add(Txt($"افتتاحي {Tons(b.OpeningKg)}\nمشتريات +{Tons(b.PurchasedKg)}\nمصروف −{Tons(b.ConsumedKg)}", 12, false, "#33424F", 178));
+            Add(below, x - 29, y0 + bodyH + 46);
             var sn = sens is not null && i < sens.Count ? sens[i] : null;
             string St(bool? v, string on) => v is null ? "—" : v == true ? on : "عادي";
             string conflict = sn?.Max == true && tons / cap < 0.5 ? "\n⚠ حساس الامتلاء فعّال والرصيد المسجّل منخفض" : sn?.Min == true && tons / cap > 0.3 ? "\n⚠ حساس الحد الأدنى فعّال والرصيد المسجّل مرتفع" : "";
             Add(new Ellipse { Width = 13, Height = 13, Fill = Ui.Bg(Brush(sn?.Max == true ? "#1E8F5A" : "#B0B8BF")), Stroke = Ui.Bd(Brushes.White), StrokeThickness = 1.5 }, x + bodyW - 8, y0 - 6);
             Add(new Ellipse { Width = 13, Height = 13, Fill = Ui.Bg(Brush(sn?.Min == true ? "#D9534F" : "#B0B8BF")), Stroke = Ui.Bd(Brushes.White), StrokeThickness = 1.5 }, x + bodyW - 8, y0 + bodyH - 8);
-            Add(Txt(sens is null ? "حساسات المستوى: لا قراءة حية" : $"حساس أعلى: {St(sn?.Max, "ممتلئ")}  |  أدنى: {St(sn?.Min, "منخفض")}{conflict}", 11, true, conflict != "" ? "#9A5B00" : "#51606E", bodyW + 50), x - 25, y0 + bodyH + 108);
+            below.Children.Add(Txt(sens is null ? "حساسات المستوى: لا قراءة حية" : $"حساس أعلى: {St(sn?.Max, "ممتلئ")}  |  أدنى: {St(sn?.Min, "منخفض")}{conflict}", 11, true, conflict != "" ? "#9A5B00" : "#51606E", 178));
         }
         var total = _bal.Sum(b => b.BalanceKg);
-        Add(new Border { Width = 740, Height = 44, CornerRadius = new CornerRadius(4), Background = Ui.Bg(Brush(total < 0 ? "#B71C1C" : "#0F6F73")), Child = new TextBlock { Text = "إجمالي الإسمنت الموجود: " + (total < 0 ? "−" : "") + Math.Abs(total / 1000m).ToString("0.00", CementUi.Inv) + " طن   (سعة السيلو الواحد " + cap.ToString("0") + " طن)", Foreground = Ui.F(Brushes.White), FontSize = 19, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }, 30, 438);
+        Add(new Border { Width = 740, Height = 44, CornerRadius = new CornerRadius(4), Background = Ui.Bg(Brush(total < 0 ? "#B71C1C" : "#0F6F73")), Child = new TextBlock { Text = "إجمالي الإسمنت الموجود: " + (total < 0 ? "−" : "") + Math.Abs(total / 1000m).ToString("#,0.00", CementUi.Inv) + " طن   (سعة السيلو الواحد " + cap.ToString("0") + " طن)", Foreground = Ui.F(Brushes.White), FontSize = 19, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }, 30, 438);
     }
+    private static string Tons(decimal kg) => (kg / 1000m).ToString("#,0.00", CementUi.Inv);
     private static Brush Brush(string hex) => (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
-    private TextBlock Txt(string t, double size, bool bold, string color, double width) => new() { Text = t, FontSize = size, FontWeight = bold ? FontWeights.Bold : FontWeights.Normal, Foreground = Ui.F(Brush(color)), Width = width, TextAlignment = TextAlignment.Center, FlowDirection = FlowDirection.RightToLeft };
+    private TextBlock Txt(string t, double size, bool bold, string color, double width) => new() { Text = t, FontSize = size, FontWeight = bold ? FontWeights.Bold : FontWeights.Normal, Foreground = Ui.F(Brush(color)), Width = width, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FlowDirection = FlowDirection.RightToLeft };
     private void Add(UIElement e, double x, double y) { Canvas.SetLeft(e, x); Canvas.SetTop(e, y); _cv.Children.Add(e); }
 }

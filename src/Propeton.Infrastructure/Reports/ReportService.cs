@@ -29,7 +29,7 @@ public static class ReportService
     public static string StatusAr(string s) => s switch
     {
         "COMPLETE" => "مكتملة", "COMPLETE_UNWATCHED" => "مكتملة، لكن الأوزان المسجلة ناقصة (البرنامج لم يقرأ الميزان أثناء جزء من التشغيل)", "COMPLETE_ESTIMATED" => "مكتملة (توزيع الأوزان على الخلطات تقديري)", "INCOMPLETE" => "غير مكتملة", "COMPLETE_PANEL" => "مكتملة (من لوحة PLC)", "INCOMPLETE_PANEL" => "غير مكتملة (من لوحة PLC)",
-        "INCOMPLETE_MULTI" or "INCOMPLETE_CRASH_MULTI" => "غير مكتملة (دورات متتالية)", _ => s
+        "INCOMPLETE_CRASH" => "غير مكتملة (انقطع البرنامج أثناءها)", "INCOMPLETE_MULTI" or "INCOMPLETE_CRASH_MULTI" => "غير مكتملة (دورات متتالية)", _ => s
     };
     private static string Pct(decimal? target, decimal actual) => target is { } t && t > 0 ? N((actual - t) / t * 100m, 1) + "%" : "—";
 
@@ -71,6 +71,14 @@ public static class ReportService
         }
         return res;
     }
+
+    /// <summary>For reports over time: one record per batch, its segments resolved first and dated by the batch's start, so an order that
+    /// runs past midnight is split between the days. Only batches starting in [fromInclusive, toExclusive) are kept.</summary>
+    public static IReadOnlyList<ConsumptionRecord> MergeByBatch(IReadOnlyList<ConsumptionRecord> r, DateTimeOffset fromInclusive, DateTimeOffset toExclusive) =>
+        r.GroupBy(x => x.LiveBatchId is { } id && x.BatchNo > 0 ? (id, x.BatchNo) : (-1, x.DbId))
+            .SelectMany(g => MergeByPour(g.ToList()))
+            .Where(x => x.StartedUtc >= fromInclusive && x.StartedUtc < toExclusive)
+            .OrderBy(x => x.StartedUtc).ToList();
 
     private static decimal Mat(ConsumptionRecord x, string name) => x.Items.Where(i => i.Material == name).Sum(i => i.ActualKg);
 

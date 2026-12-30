@@ -3,7 +3,7 @@
   Background="{DynamicResource PageBg}" Foreground="{DynamicResource FgMain}" FlowDirection="RightToLeft" Language="en-US"
         Icon="Assets/propeton.png">
  <DockPanel x:Name="Root" LastChildFill="True">
-  <Border DockPanel.Dock="Top" Background="{DynamicResource TopBarBg}" Padding="16,9">
+  <Border x:Name="TopBar" DockPanel.Dock="Top" Background="{DynamicResource TopBarBg}" Padding="16,9">
    <DockPanel LastChildFill="True">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Border x:Name="SimBadge" Background="#DDEFE3" CornerRadius="14" Padding="13,5" VerticalAlignment="Center"><TextBlock x:Name="LiveBadgeText" Text="LIVE - PLC" Foreground="#0F5132" FontWeight="Bold" FontSize="13"/></Border>

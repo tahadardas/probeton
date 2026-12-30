@@ -7,7 +7,14 @@ using Microsoft.Data.Sqlite;
 namespace Propeton.Infrastructure.Database;
 
 public sealed record BackupManifest(string App, string AppVersion, int SchemaVersion, DateTimeOffset CreatedUtc, string Reason,
-    string SqliteSha256, long SqliteBytes, Dictionary<string, long> Rows, string[] Extra);
+    string SqliteSha256, long SqliteBytes, Dictionary<string, long> Rows, string[] Extra)
+{
+    /// <summary>Identity of this backup; null in backups made before 0.10.59.</summary>
+    public string? BackupId { get; init; }
+    /// <summary>The recovery files that belong to the database in this backup; null before 0.10.59.</summary>
+    public RecoveryEntry[]? Recovery { get; init; }
+}
+public sealed record RecoveryEntry(string Name, long Bytes, string Sha256, DateTimeOffset CreatedUtc, string? RunKey, int? BatchNo);
 public sealed record BackupEntry(string Path, DateTime CreatedLocal, long Bytes, string Kind, BackupManifest? Manifest);
 public sealed record BackupVerify(bool Ok, string Message, BackupManifest? Manifest);
 public sealed record BackupResult(string File, string? ExtraCopy, string? ExtraError);
@@ -17,10 +24,9 @@ public sealed record BackupResult(string File, string? ExtraCopy, string? ExtraE
 /// taken with the SQLite online-backup API, plus a manifest with SHA-256 and row counts, plus the batch-recovery files if present.
 /// Restore never overwrites the live database: it is staged and applied at the next start, after the current database is set aside.
 /// </summary>
-public static class BackupService
+public static partial class BackupService
 {
     public const string SqliteEntry = "propeton.sqlite", ManifestEntry = "manifest.json", RecoveryFolder = "recovery/";
-    private static readonly string[] RecoveryNames = { "recovery_inflight.json", "recovery_pending.json" };
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     public static string DefaultDir(string dbPath) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "backups");
@@ -39,6 +45,8 @@ public static class BackupService
         string finalPath = Path.Combine(dir, name), tmpZip = finalPath + ".tmp";
         try
         {
+            // Read BEFORE the database snapshot: a record saved in between is then in one of the two (or both, and saved once), never in neither.
+            var recovery = ReadRecoveryFiles(DbDir(store.FilePath));
             store.Backup(tmpDb);                       // online backup + integrity_check
             var (schema, rows) = Inspect(tmpDb);
             string sha = Sha(tmpDb); long bytes = new FileInfo(tmpDb).Length;
@@ -46,12 +54,14 @@ public static class BackupService
             using (var zip = ZipFile.Open(tmpZip, ZipArchiveMode.Create))
             {
                 zip.CreateEntryFromFile(tmpDb, SqliteEntry, CompressionLevel.Optimal);
-                foreach (var n in RecoveryNames)
+                var entries = new List<RecoveryEntry>();
+                foreach (var (entry, content) in recovery)
                 {
-                    string p = Path.Combine(DbDir(store.FilePath), n);
-                    if (File.Exists(p)) { try { zip.CreateEntryFromFile(p, RecoveryFolder + n, CompressionLevel.Optimal); extra.Add(n); } catch (IOException) { } }
+                    using (var s = zip.CreateEntry(RecoveryFolder + entry.Name, CompressionLevel.Optimal).Open()) s.Write(content);
+                    extra.Add(entry.Name); entries.Add(entry);
                 }
-                var m = new BackupManifest("PropetonNext", appVersion, schema, DateTimeOffset.UtcNow, slug, sha, bytes, rows, extra.ToArray());
+                var m = new BackupManifest("PropetonNext", appVersion, schema, DateTimeOffset.UtcNow, slug, sha, bytes, rows, extra.ToArray())
+                { BackupId = Guid.NewGuid().ToString("N"), Recovery = entries.ToArray() };
                 var e = zip.CreateEntry(ManifestEntry); using var w = new StreamWriter(e.Open(), new System.Text.UTF8Encoding(false)); w.Write(JsonSerializer.Serialize(m, Json));
             }
             File.Move(tmpZip, finalPath, true);
@@ -116,6 +126,7 @@ public static class BackupService
                 m = ReadManifest(file); if (m is null) return new(false, "لا يوجد manifest صالح داخل الأرشيف", null);
                 using (var z = ZipFile.OpenRead(file)) { var e = z.GetEntry(SqliteEntry); if (e is null) return new(false, "لا توجد قاعدة بيانات داخل الأرشيف", m); e.ExtractToFile(tmp, true); }
                 if (!string.Equals(Sha(tmp), m.SqliteSha256, StringComparison.OrdinalIgnoreCase)) return new(false, "بصمة SHA-256 لا تطابق — الملف تالف أو معدَّل", m);
+                if (m.Recovery is not null && CheckRecoveryEntries(file, m.Recovery) is { } bad) return new(false, "ملف استعادة ناقص أو معدَّل داخل الأرشيف: " + bad, m);
             }
             else File.Copy(file, tmp, true);
             var (schema, _) = Inspect(tmp, integrity: true);
@@ -124,62 +135,6 @@ public static class BackupService
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or SqliteException or InvalidOperationException) { return new(false, "فشل الفحص: " + ex.Message, null); }
         finally { TryDelete(tmp); }
-    }
-
-    /// <summary>Stages a verified backup; it replaces the live database only at the next program start (see <see cref="ApplyPendingRestore"/>).</summary>
-    public static string StageRestore(string file, string dbPath)
-    {
-        var v = Verify(file); if (!v.Ok) throw new InvalidOperationException(v.Message);
-        string dir = RestoreDir(dbPath); if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(dir);
-        string pending = Path.Combine(dir, "pending.sqlite");
-        if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-        {
-            using var z = ZipFile.OpenRead(file);
-            z.GetEntry(SqliteEntry)!.ExtractToFile(pending, true);
-            foreach (var n in RecoveryNames) { var e = z.GetEntry(RecoveryFolder + n); if (e is not null) { Directory.CreateDirectory(Path.Combine(dir, "recovery")); e.ExtractToFile(Path.Combine(dir, "recovery", n), true); } }
-        }
-        else File.Copy(file, pending, true);
-        File.WriteAllText(Path.Combine(dir, "pending.json"), JsonSerializer.Serialize(new { source = Path.GetFileName(file), staged = DateTimeOffset.Now }));
-        return pending;
-    }
-
-    public static bool HasPendingRestore(string dbPath) => File.Exists(Path.Combine(RestoreDir(dbPath), "pending.sqlite"));
-    public static void CancelPendingRestore(string dbPath) { try { if (Directory.Exists(RestoreDir(dbPath))) Directory.Delete(RestoreDir(dbPath), true); } catch (IOException) { } }
-
-    /// <summary>Call BEFORE the database is opened. Sets the current database aside (never deletes it) and puts the staged one in place.</summary>
-    public static string? ApplyPendingRestore(string dbPath)
-    {
-        string dir = RestoreDir(dbPath), pending = Path.Combine(dir, "pending.sqlite");
-        if (!File.Exists(pending)) return null;
-        try
-        {
-            Inspect(pending, integrity: true);
-            string aside = Path.Combine(DefaultDir(dbPath), "propeton-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-before-restore-replaced.sqlite");
-            Directory.CreateDirectory(DefaultDir(dbPath));
-            if (File.Exists(dbPath))
-            {
-                using (var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadWrite }.ConnectionString))
-                { c.Open(); using var q = c.CreateCommand(); q.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)"; q.ExecuteNonQuery(); }
-                SqliteConnection.ClearAllPools();
-                File.Move(dbPath, aside);
-            }
-            TryDelete(dbPath + "-wal"); TryDelete(dbPath + "-shm");
-            File.Move(pending, dbPath);
-            SqlitePlantStore.PermitReadoption(dbPath);
-            string rec = Path.Combine(dir, "recovery");
-            foreach (var n in RecoveryNames)
-            {
-                string target = Path.Combine(DbDir(dbPath), n), src = Path.Combine(rec, n);
-                if (File.Exists(src)) File.Copy(src, target, true); else TryDelete(target);
-            }
-            TryDelete(Path.Combine(DbDir(dbPath), "run_state.json"));   // an order saved before the restore belongs to the replaced database
-            Directory.Delete(dir, true);
-            return "تمت استعادة النسخة الاحتياطية المحدَّدة. القاعدة السابقة محفوظة في: " + aside;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
-        {
-            return "تعذّرت الاستعادة (ما زالت معلّقة): " + ex.Message;
-        }
     }
 
     private static (int Schema, Dictionary<string, long> Rows) Inspect(string sqlite, bool integrity = false)

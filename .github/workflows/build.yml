@@ -1,9 +1,18 @@
 name: build-and-test
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: 'Selected maintenance tests only (T23,T28 or maintenance-0.10.59). Empty runs the full suites.'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
   test:
+    if: github.event_name != 'workflow_dispatch' || inputs.tests == ''
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,3 +21,18 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet run --project tests/Propeton.SmokeTests -c Release
       - run: dotnet run --project tests/Propeton.UiSmoke -c Release
+  selected:
+    if: github.event_name == 'workflow_dispatch' && inputs.tests != ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      # the input reaches the script as data (an environment variable), never as part of its text
+      - shell: pwsh
+        env:
+          SELECTED: ${{ inputs.tests }}
+        run: |
+          if ($env:SELECTED -cnotmatch '^[A-Za-z0-9.\-]+(,[A-Za-z0-9.\-]+)*$') { throw 'tests: comma separated test numbers or group names only' }
+          dotnet run --project tests/Propeton.Maintenance -c Release -- --only $env:SELECTED

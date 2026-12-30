@@ -42,10 +42,17 @@ public partial class MainWindow : Window
         _dbPath = Environment.GetEnvironmentVariable("PROPETON_DB") is { Length: > 0 } ovr ? ovr : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PropetonNext", "propeton.sqlite"); // PROPETON_DB: verification aid only
         // never larger than the usable screen (older XP-era monitors are often 1024x768 / 1366x768)
         var wa = SystemParameters.WorkArea; Width = Math.Min(Width, wa.Width); Height = Math.Min(Height, wa.Height); MinWidth = Math.Min(MinWidth, wa.Width); MinHeight = Math.Min(MinHeight, wa.Height);
-        _restoreNote = BackupService.ApplyPendingRestore(_dbPath);   // staged restore is applied BEFORE the database is opened
+        try { _restoreNote = BackupService.ApplyPendingRestore(_dbPath); }   // staged restore is applied BEFORE the database is opened
+        catch (RestoreBlockedException ex)
+        {   // nothing is opened: opening would create an empty database, and no run, retry or connection may start
+            ApplicationFailureLog.Write("RESTORE_BLOCKED", ex);
+            MessageBox.Show(ex.Message, "استعادة غير مكتملة", MessageBoxButton.OK, MessageBoxImage.Error);
+            Environment.Exit(1);
+        }
         _store = new SqlitePlantStore(_dbPath);
         Loaded += (_, _) => Init();
         PreviewKeyDown += SpaceHold_KeyDown;
+        SizeChanged += (_, e) => TopBar.Padding = new Thickness(16, e.NewSize.Height < 700 ? 2 : 9, 16, e.NewSize.Height < 700 ? 2 : 9);   // the header gives way first
         PreviewKeyDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseDown += (_, _) => _lastInput = DateTime.Now; PreviewMouseMove += (_, _) => _lastInput = DateTime.Now;
         Closing += (_, e) => { if (!ConfirmClose()) { e.Cancel = true; return; } _watchdog?.Dispose(); _timer.Stop(); _fast.Stop(); _monitor?.Disconnect(keepRun: _settings.GetBool("safety.resume_after_restart")); BackupOnExit(); };
     }

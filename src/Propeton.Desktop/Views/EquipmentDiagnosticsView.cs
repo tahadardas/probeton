@@ -59,7 +59,7 @@ public sealed class EquipmentDiagnosticsView : UserControl
     };
     private static Button MakeButton(string value, RoutedEventHandler action, string background)
     {
-        var b = new Button { Content = value, Background = Ui.Bg(Brush(background)), Foreground = Ui.F(Brushes.White), Margin = new Thickness(0,0,8,0), Padding = new Thickness(16,8,16,8) };
+        var b = new Button { Content = value, Background = Ui.Bg(Brush(background)), Foreground = Ui.F(Brushes.White), Margin = new Thickness(0,0,8,6), Padding = new Thickness(16,8,16,8), MinHeight = 36 };
         b.Click += action; return b;
     }
 
@@ -67,8 +67,8 @@ public sealed class EquipmentDiagnosticsView : UserControl
     private void ShowPerformance()
     {
         var all = Propeton.Infrastructure.Diagnostics.PerfStats.Snapshot();
-        _details.Text = "أداء الاتصال والواجهة (م.ث)\n\n" + (all.Count == 0 ? "لا قياسات بعد." : string.Join("\n\n", all.Select(x =>
-            $"{x.Label}\n   المتوسط {x.Average:0} · P50 {x.P50:0} · P95 {x.P95:0} · P99 {x.P99:0} · الأقصى {x.Max:0}  (العينات {x.Samples})")))
+        _details.Text = "أداء الاتصال والواجهة (ms)\n\n" + (all.Count == 0 ? "لا قياسات بعد." : string.Join("\n\n", all.Select(x =>
+            $"{x.Label}\n   Average {x.Average:0} ms · P50 {x.P50:0} ms · P95 {x.P95:0} ms\n   P99 {x.P99:0} ms · Maximum {x.Max:0} ms · Samples {x.Samples}")))
             + $"\n\nإطارات القراءة: {Propeton.Infrastructure.Diagnostics.PerfStats.Frames} · انتهت مهلتها: {Propeton.Infrastructure.Diagnostics.PerfStats.Timeouts}";
     }
 
@@ -89,17 +89,29 @@ public sealed class EquipmentDiagnosticsView : UserControl
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         var toolbar = new WrapPanel { Margin = new Thickness(0,0,0,10) };
         var t = Label("بحث: ",14); t.VerticalAlignment=VerticalAlignment.Center; toolbar.Children.Add(t);
-        _search.Width = 240; _search.Margin = new Thickness(0,0,12,0); _search.TextChanged += (_,_) => ApplyFilter(); toolbar.Children.Add(_search);
-        toolbar.Children.Add(MakeButton("فحص جميع الخرائط Offline", (_,_) => Run(_rows), "#146A74"));
-        toolbar.Children.Add(MakeButton("فحص العنصر المحدد", (_,_) => { if (_grid.SelectedItem is DiagnosticListRow r) Run(new[]{r}); }, "#1E5B9B"));
-        toolbar.Children.Add(MakeButton("تصدير النتائج CSV", (_,_) => Export(), "#334E68"));
-        toolbar.Children.Add(MakeButton("أداء الاتصال", (_,_) => ShowPerformance(), "#4A5568"));
-        toolbar.Children.Add(MakeButton("قراءة Online (PLC حقيقي)", async (_,_) => await RunReadbackAsync(), "#2D7A4F"));
+        _search.Width = 240; _search.VerticalAlignment = VerticalAlignment.Center; _search.Margin = new Thickness(0,0,12,0); _search.TextChanged += (_,_) => ApplyFilter(); toolbar.Children.Add(_search);
+        // three kinds of action, each framed and named: what only reads files, what reads the PLC, and what sends a command to it
+        WrapPanel Group(string caption, string color)
+        {
+            var inside = new WrapPanel();
+            var box = new StackPanel(); box.Children.Add(new TextBlock { Text = caption, FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Ui.F(Brush(color)), Margin = new Thickness(0,0,0,4) }); box.Children.Add(inside);
+            toolbar.Children.Add(new Border { Child = box, BorderBrush = Ui.Bd(Brush(color)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8,4,0,0), Margin = new Thickness(0,0,8,6) });
+            return inside;
+        }
+        var local = Group("محلياً — ملفات المشروع فقط", "#146A74");
+        local.Children.Add(MakeButton("فحص جميع الخرائط Offline", (_,_) => Run(_rows), "#146A74"));
+        local.Children.Add(MakeButton("فحص العنصر المحدد", (_,_) => { if (_grid.SelectedItem is DiagnosticListRow r) Run(new[]{r}); }, "#1E5B9B"));
+        local.Children.Add(MakeButton("تصدير النتائج CSV", (_,_) => Export(), "#334E68"));
+        local.Children.Add(MakeButton("أداء الاتصال", (_,_) => ShowPerformance(), "#4A5568"));
+        var reading = Group("قراءة من PLC الحقيقي", "#2D7A4F");
+        reading.Children.Add(MakeButton("قراءة Online (PLC حقيقي)", async (_,_) => await RunReadbackAsync(), "#2D7A4F"));
         if (_monitor is not null)
         {
             foreach (var c in _monitor.Registry.All.Where(c => c.Status != CommandStatus.OutOfService)) _cmd.Items.Add(c.CommandId);
-            _cmd.SelectedIndex = 0; toolbar.Children.Add(_cmd);
-            toolbar.Children.Add(MakeButton("اختبار وظيفي (مهندس — حقيقي)", async (_,_) => await RunFunctionalAsync(), "#9B3C20"));
+            _cmd.SelectedIndex = 0;
+            var writing = Group("أمر على PLC الحقيقي (مهندس)", "#9B3C20");
+            _cmd.Margin = new Thickness(0,0,8,6); writing.Children.Add(_cmd);
+            writing.Children.Add(MakeButton("اختبار وظيفي (مهندس — حقيقي)", async (_,_) => await RunFunctionalAsync(), "#9B3C20"));
         }
         DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
 
@@ -111,9 +123,11 @@ public sealed class EquipmentDiagnosticsView : UserControl
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
         _grid.AutoGenerateColumns = false; _grid.IsReadOnly = true; _grid.MinHeight = 250;
         _grid.SelectionChanged += (_,_) => ShowSelection();
-        _grid.Columns.Add(new DataGridTextColumn { Header = "المجموعة", Binding = new Binding("Area"), Width = 125 });
-        _grid.Columns.Add(new DataGridTextColumn { Header = "الاختبار", Binding = new Binding("Title"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        _grid.Columns.Add(new DataGridTextColumn { Header = "نتيجة فحص التعريف", Binding = new Binding("Status"), Width = 185 });
+        var wrap = new Style(typeof(TextBlock)); wrap.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));   // long equipment names are shown whole
+        _grid.RowHeight = double.NaN;
+        _grid.Columns.Add(new DataGridTextColumn { Header = "المجموعة", Binding = new Binding("Area"), Width = 110, ElementStyle = wrap });
+        _grid.Columns.Add(new DataGridTextColumn { Header = "الاختبار", Binding = new Binding("Title"), Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 180, ElementStyle = wrap });
+        _grid.Columns.Add(new DataGridTextColumn { Header = "نتيجة فحص التعريف", Binding = new Binding("Status"), Width = 150, ElementStyle = wrap });
         Grid.SetColumn(_grid,0); body.Children.Add(_grid);
         var detailCard = new Border { Background = Ui.Bg(Brushes.White), BorderBrush = Ui.Bd(Brush("#CBD9E6")), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(15), Margin = new Thickness(12,0,0,0) };
         var detailsStack = new StackPanel(); detailsStack.Children.Add(Label("إجراءات التحقق والمخاطر", 18, true));

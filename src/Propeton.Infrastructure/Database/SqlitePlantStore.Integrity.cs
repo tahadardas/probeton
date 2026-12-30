@@ -261,6 +261,19 @@ public sealed partial class SqlitePlantStore
         foreach (var (n, _) in SealDomains) ForceSeal(n);
         AppendChain("RECOVERY_READOPT", "seals re-created after signed recovery token");
     }
+    /// <summary>A restore that was undone: the database keeps its own seals, so a missing one is tampering again.</summary>
+    public static void RestoreOwnSeals(string dbPath)
+    {
+        try
+        {
+            using var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ConnectionString); c.Open();
+            using var q = c.CreateCommand(); q.CommandText = "SELECT COUNT(*) FROM integrity_seals";
+            if (Convert.ToInt64(q.ExecuteScalar(), CultureInfo.InvariantCulture) == 0) return;
+        }
+        catch (SqliteException) { return; }
+        var key = KeyPathFor(dbPath);
+        var (k, _) = IntegrityKey.Load(key); IntegrityKey.Save(key, k, true);
+    }
     /// <summary>A restored backup carries the seals of another key: wipe them and let the next start adopt the restored data (the replaced DB is kept aside by the restore).</summary>
     public static void PermitReadoption(string dbPath)
     {
