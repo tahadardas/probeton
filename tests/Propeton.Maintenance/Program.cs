@@ -1,26 +1,25 @@
-// Targeted checks for the 0.10.57 maintenance release. Only the selected cases are built and run.
-//   dotnet run --project tests/Propeton.Maintenance -c Release -- --only <group>
+﻿// Targeted checks for the 0.10.57 maintenance release. Only the selected cases are built and run.
+//   dotnet run --project tests/Propeton.Maintenance -c Release -- --only <group or T01,T02…>
 // Temporary SQLite and a fake PLC only: no real port, no plant data.
 using System.Diagnostics;
 
-var groups = new Dictionary<string, (string Name, Action Run)[]>
+var cases = new Dictionary<string, Action>
 {
-    ["consumption-reconcile"] = [("T01", Cases.T01), ("T02", Cases.T02), ("T03", Cases.T03)],
-    ["consumption-conflict"] = [("T04", Cases.T04), ("T05", Cases.T05), ("T06", Cases.T06), ("T07", Cases.T07)],
-    ["scale-freshness"] = [("T08", Cases.T08), ("T09", Cases.T09), ("T10", Cases.T10)],
-    ["materials-staleness"] = [("T11", Cases.T11), ("T12", Cases.T12)],
-    ["serial-timing"] = [("T13", Cases.T13), ("T14", Cases.T14)],
-    ["theme-resources"] = [("T15", Cases.T15), ("T16", Cases.T16)],
+    ["T01"] = Cases.T01, ["T02"] = Cases.T02, ["T03"] = Cases.T03, ["T04"] = Cases.T04, ["T05"] = Cases.T05, ["T06"] = Cases.T06,
+    ["T07"] = Cases.T07, ["T08"] = Cases.T08, ["T09"] = Cases.T09, ["T10"] = Cases.T10, ["T11"] = Cases.T11, ["T12"] = Cases.T12,
+    ["T13"] = Cases.T13, ["T14"] = Cases.T14, ["T15"] = Cases.T15, ["T16"] = Cases.T16, ["T17"] = Cases.T17, ["T18"] = Cases.T18,
+    ["T19"] = Cases.T19, ["T20"] = Cases.T20, ["T21"] = Cases.T21, ["T22"] = Cases.T22,
 };
-var all = groups.Values.SelectMany(x => x).ToArray();
-(string Name, Action Run)[] chosen = all;
+// the whole selection is settled before anything is built or run
+IReadOnlyList<string> ids = cases.Keys.ToArray();
 if (args.Length > 0)
 {
-    if (args.Length != 2 || args[0] != "--only") { Console.WriteLine("usage: --only <group>"); return 2; }
-    if (args[1] == "maintenance-0.10.57") chosen = all;
-    else if (groups.TryGetValue(args[1], out var g)) chosen = g;
-    else { Console.WriteLine($"unknown test group: {args[1]}. Known: maintenance-0.10.57, {string.Join(", ", groups.Keys)}"); return 2; }
+    // PowerShell hands an unquoted T17,T18 over as separate arguments
+    if (args.Length < 2 || args[0] != "--only") { Console.WriteLine("usage: --only <T01[,T02…] or group>"); return 2; }
+    if (Selection.Resolve(string.Join(",", args.Skip(1)), cases.Keys, out var error) is not { } picked) { Console.WriteLine(error); return 2; }
+    ids = picked;
 }
+var chosen = ids.Select(id => (Name: id, Run: cases[id])).ToArray();
 
 int passed = 0, failed = 0; var watch = Stopwatch.StartNew();
 var thread = new Thread(() =>
@@ -32,5 +31,5 @@ var thread = new Thread(() =>
     }
 });
 thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
-Console.WriteLine($"{passed} passed, {failed} failed, {chosen.Length} selected, {watch.Elapsed.TotalSeconds:0.0} s");
+Console.WriteLine($"Selected: {chosen.Length}  Passed: {passed}  Failed: {failed}  Elapsed Time: {watch.Elapsed.TotalSeconds:0.0} s");
 return failed > 0 ? 1 : passed == 0 ? 3 : 0;

@@ -1121,11 +1121,29 @@ public sealed partial class MonitorViewModel : ViewModelBase
     private readonly long[] _scaleAt = new long[4]; private readonly int[] _scaleShown = new int[4];
     /// <summary>Milliseconds that date the scale readings; replaced by tests.</summary>
     public Func<long> ScaleClock { get; set; } = () => Environment.TickCount64;
+    /// <summary>The computer's clock, which stamps the samples; replaced by tests.</summary>
+    public Func<DateTimeOffset> ScaleWallClock { get; set; } = () => DateTimeOffset.UtcNow;
+    private TimeSpan? _scaleWallOffset;
+    private static readonly TimeSpan ClockSlack = TimeSpan.FromSeconds(2);
+    /// <summary>The monotonic clock cannot be set, the computer's clock can. Only a change between the two proves it was moved: the kept
+    /// stamps are then moved by the same step, so old and new samples keep their order.</summary>
+    private DateTimeOffset FollowWallClock(long mono)
+    {
+        var wall = ScaleWallClock(); var offset = wall - DateTimeOffset.UnixEpoch - TimeSpan.FromMilliseconds(mono);
+        if (_scaleWallOffset is not { } before) _scaleWallOffset = offset;
+        else if ((offset - before).Duration() > ClockSlack)
+        {
+            for (int i = 0; i < _scaleStamp.Length; i++) if (_scaleStamp[i] != default) _scaleStamp[i] += offset - before;
+            _scaleWallOffset = offset;
+        }
+        return wall;
+    }
     /// <summary>Scales on screen that show an older reading, with its age; empty when all are live.</summary>
     public string StaleScales { get; private set; } = "";
     private (int Agg, int Cem, int Wat, int AddG, int Unavailable) HoldScales((int Agg, int Cem, int Wat, int AddG) w, IReadOnlyDictionary<string, TagValue> live)
     {
         int[] v = { w.Agg, w.Cem, w.Wat, w.AddG }; var old = new List<string>(); long now = ScaleClock(); int unavailable = 0, held = 0;
+        var wall = FollowWallClock(now);
         string[] custom = { "plc.tag.agg_weight", "plc.tag.cement_weight", "plc.tag.water_weight", "plc.tag.additive_weight" };
         for (int i = 0; i < 4; i++)
         {
@@ -1134,9 +1152,10 @@ public sealed partial class MonitorViewModel : ViewModelBase
             bool known = _scaleAt[i] != 0 && _scaleContext[i] == context;
             if (live.TryGetValue(source, out var x) && x.Quality == SignalQuality.Fresh)
             {
-                // Age is that of the sample, not of the drawing. A much older stamp means the computer's clock was set back: accept it.
-                if (!known || x.TimestampUtc > _scaleStamp[i] || _scaleStamp[i] - x.TimestampUtc > TimeSpan.FromSeconds(30))
-                { long at = Propeton.Infrastructure.Diagnostics.PerfStats.Now; if (_scaleSeen[i] != 0 && _connected) Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.ScaleGap[i], Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(_scaleSeen[i])); _scaleSeen[i] = at; _scaleStamp[i] = x.TimestampUtc; _scaleShown[i] = v[i]; _scaleAt[i] = now; _scaleContext[i] = context; }
+                // Age is that of the sample, not of the drawing. An older sample never replaces a newer one, however much older;
+                // one stamped ahead of the clock was taken before the clock was set back and is not trusted over what is shown.
+                if (!known || x.TimestampUtc > _scaleStamp[i] && x.TimestampUtc <= wall + ClockSlack)
+                { long at = Propeton.Infrastructure.Diagnostics.PerfStats.Now; if (_scaleSeen[i] != 0 && _connected) Propeton.Infrastructure.Diagnostics.PerfStats.Add(Propeton.Infrastructure.Diagnostics.PerfStats.ScaleGap[i], Propeton.Infrastructure.Diagnostics.PerfStats.MsSince(_scaleSeen[i])); _scaleSeen[i] = at; _scaleStamp[i] = x.TimestampUtc < wall ? x.TimestampUtc : wall; _scaleShown[i] = v[i]; _scaleAt[i] = now; _scaleContext[i] = context; }
                 else
                 {   // the same answer drawn again, or an older one: the newest reading stays, and grows old
                     v[i] = _scaleShown[i];

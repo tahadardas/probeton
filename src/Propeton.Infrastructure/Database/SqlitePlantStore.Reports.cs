@@ -127,10 +127,12 @@ UPDATE live_batches SET status=CASE WHEN batches_done<batches_requested THEN 'BA
         // Only that record carries this status. The per-batch records of the same run replace it; it never replaces one of them.
         const string Combined = "INCOMPLETE_CRASH_MULTI";
         bool split = status == Combined && r.Status != Combined && r.RunKey is not null && r.RunKey == oldRun;
-        if (r.Status == Combined && status != Combined) { outcome = SaveOutcome.KeptExisting; Audit(c, tx, "BATCH_CONSUMPTION_IGNORED", id, "kept " + before + " => ignored " + after); return id; }
+        // Two different recipes are two different batches, whatever their weights say. Unknown (empty) proves nothing.
+        bool otherRecipe = oldRecipe.Trim().Length > 0 && r.Recipe.Trim().Length > 0 && !string.Equals(oldRecipe.Trim(), r.Recipe.Trim(), StringComparison.Ordinal);
+        if (r.Status == Combined && status != Combined && !otherRecipe) { outcome = SaveOutcome.KeptExisting; Audit(c, tx, "BATCH_CONSUMPTION_IGNORED", id, "kept " + before + " => ignored " + after); return id; }
         bool newer = split || (!Done(status) && Done(r.Status)) || (!Done(status) && !Done(r.Status) && NoLess(r.Items, old));
         // a replacement that would move the record to another order, or lose a known volume, is not certain
-        if (newer && r.LiveBatchId == oldOrder && (milli > 0 || oldMilli == 0))
+        if (newer && !otherRecipe && r.LiveBatchId == oldOrder && (milli > 0 || oldMilli == 0))
         {
             outcome = SaveOutcome.Updated;
             using (var q = c.CreateCommand())
@@ -143,7 +145,7 @@ UPDATE live_batches SET status=CASE WHEN batches_done<batches_requested THEN 'BA
             Audit(c, tx, "BATCH_CONSUMPTION_UPDATED", id, "was " + before + " => now " + after);
             return id;
         }
-        if (Done(status) && !Done(r.Status)) { outcome = SaveOutcome.KeptExisting; Audit(c, tx, "BATCH_CONSUMPTION_IGNORED", id, "kept " + before + " => ignored " + after); return id; }
+        if (Done(status) && !Done(r.Status) && !otherRecipe) { outcome = SaveOutcome.KeptExisting; Audit(c, tx, "BATCH_CONSUMPTION_IGNORED", id, "kept " + before + " => ignored " + after); return id; }
         outcome = SaveOutcome.Conflict; Audit(c, tx, "BATCH_CONSUMPTION_CONFLICT", id, "kept " + before + " => not applied " + after + " | " + System.Text.Json.JsonSerializer.Serialize(r));   // whole, for review
         return id;
     }

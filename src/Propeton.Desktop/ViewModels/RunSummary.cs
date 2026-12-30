@@ -13,8 +13,12 @@ public sealed record RunSummary(IReadOnlyList<int> Saved, IReadOnlyList<int> Pen
     {
         if (!IsPartial) return $"حُفظت {Saved.Count} من {Total}.";
         var parts = new List<string>();
-        if (Conflicts.Count > 0) parts.Add($"اكتمل الإنتاج، لكن توجد بيانات متعارضة للجبلة رقم {Numbers(Conflicts)}. تم الاحتفاظ بالسجل الأصلي وتحتاج البيانات إلى المراجعة.");
-        if (Pending.Count > 0) parts.Add($"تم إنتاج {Total} خلطات، حُفظت {Saved.Count}. بانتظار إعادة الحفظ: {Numbers(Pending)}. الأوزان المعروضة للمحفوظ فقط وليست إجمالي التشغيل.");
+        // neutral: a contradiction says nothing about whether the batch was finished
+        if (Conflicts.Count > 0) parts.Add(Conflicts.Count == 1
+            ? $"توجد بيانات متعارضة للجبلة رقم {Conflicts[0]}. تم الاحتفاظ بالسجل الأصلي، وتحتاج البيانات إلى المراجعة."
+            : $"توجد بيانات متعارضة للجبلات رقم {string.Join("، ", Conflicts)}. تم الاحتفاظ بالسجلات الأصلية، وتحتاج البيانات إلى المراجعة.");
+        if (Pending.Count > 0) parts.Add((Conflicts.Count == 0 ? $"تم إنتاج {Total} خلطات، حُفظت {Saved.Count}. " : $"حُفظت {Saved.Count}. ")
+            + $"بانتظار إعادة الحفظ: {Numbers(Pending)}. الأوزان المعروضة للمحفوظ فقط وليست إجمالي التشغيل.");
         return string.Join(" ", parts);
     }
 }
